@@ -14,7 +14,8 @@
  * - orbits on drag (a flung drag coasts to a stop), grab-pans on
  *   right-drag or Shift+drag (the ground point under the pointer stays
  *   under it), and zooms toward the cursor on the wheel (eased) or a pinch;
- *   on a trackpad a two-finger scroll orbits, Shift or Option + scroll pans,
+ *   on a trackpad a two-finger scroll orbits, Shift or Option + scroll pans
+ *   (the ground under the cursor moves with the fingers),
  *   and a pinch zooms; double-click moves the orbit center to the clicked spot;
  *   never below the ground; any of these clears the active camera;
  * - in pick-a-seat mode, raycasts the kit's `pickTargets`, snaps to the
@@ -401,10 +402,19 @@ export default function CameraRig() {
                 // deltaX; orbit and pan as if the fingers dragged the scene
                 const dx = -wheelPixels(e.deltaX, e.deltaMode);
                 const dy = -wheelPixels(e.deltaY, e.deltaMode);
-                changed =
-                    e.shiftKey || e.altKey
-                        ? rig.pan(dx, dy, focus())
-                        : rig.orbit(dx, dy);
+                if (e.shiftKey || e.altKey) {
+                    const rect = el.getBoundingClientRect();
+                    const toNdc = (x: number, y: number): [number, number] => [
+                        ((x - rect.left) / rect.width) * 2 - 1,
+                        -((y - rect.top) / rect.height) * 2 + 1,
+                    ];
+                    changed = rig.scrollPan(
+                        toNdc(e.clientX, e.clientY),
+                        toNdc(e.clientX + dx, e.clientY + dy),
+                        focus(),
+                        [dx, dy],
+                    );
+                } else changed = rig.orbit(dx, dy);
             } else {
                 changed = rig.zoomWheelAt(
                     wheelPixels(e.deltaY, e.deltaMode),

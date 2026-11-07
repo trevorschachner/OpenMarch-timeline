@@ -3,7 +3,15 @@
  * an optional fly-to tween. It owns no React and no DOM; `CameraRig.tsx`
  * feeds it input and calls `update` once per frame.
  */
-import { PerspectiveCamera, type Camera, type Vector3Tuple } from "three";
+// cspell:ignore raycaster
+import {
+    PerspectiveCamera,
+    Raycaster,
+    Vector2,
+    type Camera,
+    type Vector3Tuple,
+} from "three";
+// cspell:ignore raycaster
 import {
     clampRadius,
     FLY_MS,
@@ -24,7 +32,7 @@ import {
     type Spherical,
     type Tween,
 } from "./rigMath";
-import { damp, zoomAbout, zoomRatioLimits } from "./inputMath";
+import { damp, groundHit, zoomAbout, zoomRatioLimits } from "./inputMath";
 
 /** A wheel zoom eases in with this half-life (ms): quick, but not a jump. */
 export const ZOOM_HALF_LIFE_MS = 45;
@@ -67,6 +75,7 @@ export class RigController {
     private velocity = { theta: 0, phi: 0 };
     /** Recent drag steps, for the fling speed on release. */
     private samples: { t: number; theta: number; phi: number }[] = [];
+    private readonly raycaster = new Raycaster();
 
     constructor(private readonly camera: Camera) {}
 
@@ -250,6 +259,33 @@ export class RigController {
         }
         this.target = [x, this.target[1], z];
         return true;
+    }
+
+    /**
+     * A scroll pan from screen point `from` to `to` (normalized device
+     * coordinates): the ground point under `from` slides to `to`, so the
+     * scene moves with the fingers at any distance. Above the horizon,
+     * where there's no ground to hold, it pans by `pixels` scaled by the
+     * orbit distance.
+     */
+    scrollPan(
+        from: [number, number],
+        to: [number, number],
+        focus: Vector3Tuple,
+        pixels: [number, number] = [0, 0],
+    ): boolean {
+        if (this.active) return false;
+        const a = this.groundAtNdc(from);
+        const b = a && this.groundAtNdc(to);
+        if (a && b) return this.grabPan(a, b, focus);
+        return this.pan(pixels[0], pixels[1], focus);
+    }
+
+    private groundAtNdc(ndc: [number, number]): Vector3Tuple | null {
+        this.apply();
+        this.raycaster.setFromCamera(new Vector2(...ndc), this.camera);
+        const { origin: o, direction: d } = this.raycaster.ray;
+        return groundHit([o.x, o.y, o.z], [d.x, d.y, d.z]);
     }
 
     /** Moves the camera for this frame: the tween, or the orbit pose. */

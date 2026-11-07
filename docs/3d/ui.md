@@ -53,7 +53,8 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
     stays under it;
   - mouse wheel to zoom toward the cursor, eased over a few frames;
   - on a trackpad: two-finger scroll orbits, Shift or Option plus scroll
-    pans, pinch zooms toward the cursor (owner, 2026-10-09: the controls
+    pans with the ground under the cursor following the fingers, pinch
+    zooms toward the cursor (owner, 2026-10-09: the controls
     should feel good on a trackpad and a mouse alike);
   - zooming works as in CAD tools (owner, 2026-10-09): the camera and the
     orbit center scale about the point under the cursor (the nearest
