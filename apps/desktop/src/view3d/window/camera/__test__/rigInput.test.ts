@@ -269,6 +269,32 @@ describe("scroll pan on a trackpad", () => {
     });
 });
 
+describe("with reduced motion", () => {
+    it("applies a wheel zoom at once instead of easing it in", () => {
+        const { rig } = rigAt([0, 60, 80], [0, 0, 0]);
+        rig.reducedMotion = true;
+        const r0 = rig.spherical.radius;
+        rig.zoomWheelAt(-200, null, 0);
+        expect(rig.spherical.radius).toBeCloseTo(
+            r0 * Math.exp(-200 * 0.0012),
+            6,
+        );
+        expect(rig.moving).toBe(false);
+    });
+
+    it("stops a flung orbit where the drag let go", () => {
+        const { rig } = rigAt([0, 60, 80], [0, 0, 0]);
+        rig.reducedMotion = true;
+        let t = 0;
+        for (let i = 0; i < 6; i++) rig.orbitDrag(12, 0, (t += 16));
+        const atRelease = rig.spherical.theta;
+        rig.release(t);
+        rig.update(t + 16);
+        expect(rig.spherical.theta).toBeCloseTo(atRelease, 9);
+        expect(rig.moving).toBe(false);
+    });
+});
+
 describe("input while flying", () => {
     it("ignores the new inputs during a fly-to", () => {
         const { rig } = rigAt([0, 60, 80], [0, 0, 0]);

@@ -52,6 +52,8 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
   - right-drag or Shift+drag to pan; the ground point under the pointer
     stays under it;
   - mouse wheel to zoom toward the cursor, eased over a few frames;
+  - with reduced motion, wheel zooms land at once and a flung drag stops
+    where it was let go;
   - on a trackpad: two-finger scroll orbits, Shift or Option plus scroll
     pans with the ground under the cursor following the fingers, pinch
     zooms toward the cursor (owner, 2026-10-09: the controls

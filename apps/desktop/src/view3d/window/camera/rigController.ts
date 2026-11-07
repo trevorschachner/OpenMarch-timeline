@@ -65,6 +65,8 @@ interface ActiveTween {
 
 export class RigController {
     target: Vector3Tuple = [0, 0, 0];
+    /** prefers-reduced-motion: wheel zooms land at once and flung orbits don't coast. */
+    reducedMotion = false;
     spherical: Spherical = { radius: 100, phi: 1, theta: 0 };
     private active: ActiveTween | null = null;
     private lastUpdateMs: number | null = null;
@@ -183,6 +185,10 @@ export class RigController {
     ): boolean {
         if (this.active) return false;
         void nowMs;
+        if (this.reducedMotion) {
+            this.zoomBy(Math.exp(pixels * ZOOM_PER_WHEEL), point);
+            return true;
+        }
         this.pendingZoom += pixels * ZOOM_PER_WHEEL;
         this.zoomAnchor = point ? [...point] : null;
         return true;
@@ -218,7 +224,7 @@ export class RigController {
             (s) => nowMs - s.t <= FLING_WINDOW_MS,
         );
         this.samples = [];
-        if (recent.length === 0 || this.active) return;
+        if (recent.length === 0 || this.active || this.reducedMotion) return;
         // the first step covers the frame before its own timestamp
         const span = Math.max(16, nowMs - recent[0].t + 16);
         this.velocity = {

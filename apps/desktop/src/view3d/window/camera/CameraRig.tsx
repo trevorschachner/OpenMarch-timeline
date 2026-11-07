@@ -11,7 +11,8 @@
  *   upward arc, or jumps under reduced motion;
  * - tells `useCameraStore().currentPose()` where the view is, for saving
  *   cameras;
- * - orbits on drag (a flung drag coasts to a stop), grab-pans on
+ * - orbits on drag (a flung drag coasts to a stop, unless motion is
+ *   reduced), grab-pans on
  *   right-drag or Shift+drag (the ground point under the pointer stays
  *   under it), and zooms toward the cursor on the wheel (eased) or a pinch;
  *   on a trackpad a two-finger scroll orbits, Shift or Option + scroll pans
@@ -226,6 +227,18 @@ export default function CameraRig() {
             }),
         [],
     );
+
+    // Reduced motion: no eased zoom or coasting orbit, and it can change live.
+    useEffect(() => {
+        if (typeof window.matchMedia !== "function") return;
+        const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+        const apply = () => {
+            rig.reducedMotion = query.matches;
+        };
+        apply();
+        query.addEventListener("change", apply);
+        return () => query.removeEventListener("change", apply);
+    }, [rig]);
 
     // Crosshair while picking.
     useEffect(() => {
