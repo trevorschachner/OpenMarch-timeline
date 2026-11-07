@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     classifyWheel,
     damp,
+    focusSpot,
     groundHit,
     wheelPixels,
     MARCHER_PICK_HEIGHT,
@@ -215,5 +216,28 @@ describe("the point a zoom moves toward", () => {
         expect(
             zoomAnchor(origin, down, ZOOM_ANCHOR_MIN_REACH + 1, 0.3),
         ).toBeNull();
+    });
+});
+
+describe("the spot a double-click centers on", () => {
+    // from a press box, through a marcher's chest at (0, 1.2, 0)
+    const origin: [number, number, number] = [0, 13.2, 40];
+    const dir: [number, number, number] = [0, -0.287, -0.958];
+    const pickT = Math.hypot(12, 40) - 0.3;
+
+    it("is the marcher's spot on the ground, not the ground behind it", () => {
+        const spot = focusSpot(origin, dir, pickT)!;
+        expect(spot[1]).toBe(0);
+        expect(Math.abs(spot[2])).toBeLessThan(0.5);
+    });
+
+    it("is the ground point when no marcher is in the way", () => {
+        const spot = focusSpot(origin, dir, null)!;
+        expect(spot[1]).toBe(0);
+        expect(spot[2]).toBeCloseTo(40 - (13.2 / 0.287) * 0.958, 6);
+    });
+
+    it("is none above the horizon", () => {
+        expect(focusSpot(origin, [0, 0.1, -1], null)).toBeNull();
     });
 });

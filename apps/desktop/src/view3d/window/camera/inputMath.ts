@@ -68,6 +68,31 @@ export function groundHit(
     return hit;
 }
 
+/**
+ * The ground spot a double-click centers on: under the marcher the ray hits
+ * first (`pickT` along it), else where the ray meets the ground, else null.
+ * A ray through a marcher lands meters behind it on the ground.
+ */
+export function focusSpot(
+    origin: Vector3Tuple,
+    dir: Vector3Tuple,
+    pickT: number | null,
+): Vector3Tuple | null {
+    const ground = groundHit(origin, dir);
+    if (pickT !== null) {
+        const groundT = ground
+            ? Math.hypot(
+                  ground[0] - origin[0],
+                  ground[1] - origin[1],
+                  ground[2] - origin[2],
+              )
+            : Infinity;
+        if (pickT < groundT)
+            return [origin[0] + dir[0] * pickT, 0, origin[2] + dir[2] * pickT];
+    }
+    return ground;
+}
+
 /** `value` after `dtMs` of exponential decay with the given half-life. */
 export function damp(value: number, dtMs: number, halfLifeMs: number): number {
     return value * Math.pow(0.5, dtMs / halfLifeMs);

@@ -17,7 +17,8 @@
  *   under it), and zooms toward the cursor on the wheel (eased) or a pinch;
  *   on a trackpad a two-finger scroll orbits, Shift or Option + scroll pans
  *   (the ground under the cursor moves with the fingers),
- *   and a pinch zooms; double-click moves the orbit center to the clicked spot;
+ *   and a pinch zooms; double-click moves the orbit center to the clicked spot
+ *   (under a clicked marcher, not the ground behind it);
  *   never below the ground; any of these clears the active camera;
  * - in pick-a-seat mode, raycasts the kit's `pickTargets`, snaps to the
  *   nearest seat row and flies to a seated eye looking at the focus; Esc
@@ -41,7 +42,13 @@ import type { CameraSeat, KitResult } from "@/view3d/core/types";
 import { CROWD_CLEAR_RADIUS, useView3dSceneStore } from "../sceneStore";
 import { useCameraStore } from "./cameraStore";
 import { RigController } from "./rigController";
-import { classifyWheel, groundHit, wheelPixels, zoomAnchor } from "./inputMath";
+import {
+    classifyWheel,
+    focusSpot,
+    groundHit,
+    wheelPixels,
+    zoomAnchor,
+} from "./inputMath";
 import { requestDraw } from "../drawWake";
 import { pickAlong } from "../scenePick";
 import {
@@ -438,7 +445,19 @@ export default function CameraRig() {
             if (changed) manualMove();
         };
         const onDoubleClick = (e: MouseEvent) => {
-            const hit = groundAt(e.clientX, e.clientY);
+            const rect = el.getBoundingClientRect();
+            rig.sync();
+            raycaster.setFromCamera(
+                new Vector2(
+                    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+                    -((e.clientY - rect.top) / rect.height) * 2 + 1,
+                ),
+                camera,
+            );
+            const { origin, direction } = raycaster.ray;
+            const o: Vector3Tuple = [origin.x, origin.y, origin.z];
+            const d: Vector3Tuple = [direction.x, direction.y, direction.z];
+            const hit = focusSpot(o, d, pickAlong(o, d));
             if (!hit || rig.flying) return;
             const p = camera.position;
             const t = rig.target;
