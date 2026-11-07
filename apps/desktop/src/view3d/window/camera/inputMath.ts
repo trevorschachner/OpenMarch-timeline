@@ -18,13 +18,22 @@ export interface WheelLike {
 export type WheelKind = "pinch" | "trackpad" | "mouse";
 
 /**
+ * Chromium on macOS reports a mouse wheel's deltaY in multiples of this
+ * (an accelerated tick times 40 px); a trackpad's pixel deltas never are.
+ */
+export const MAC_WHEEL_DELTA = 4.000244140625;
+
+/**
  * What produced a wheel event. macOS reports a trackpad pinch as a wheel
  * with `ctrlKey`; a trackpad's two-finger scroll is pixel-mode with
- * fine-grained or horizontal deltas; a mouse wheel moves in notches.
+ * fine-grained or horizontal deltas; a mouse wheel moves in notches, or on
+ * macOS in multiples of `MAC_WHEEL_DELTA`.
  */
 export function classifyWheel(e: WheelLike): WheelKind {
     if (e.ctrlKey) return "pinch";
     if (e.deltaMode !== 0) return "mouse";
+    if (e.deltaX === 0 && e.deltaY !== 0 && e.deltaY % MAC_WHEEL_DELTA === 0)
+        return "mouse";
     if (e.deltaX !== 0) return "trackpad";
     if (!Number.isInteger(e.deltaY)) return "trackpad";
     if (e.wheelDeltaY !== undefined && e.wheelDeltaY !== 0)

@@ -48,6 +48,24 @@ describe("classifyWheel", () => {
         ).toBe("mouse");
     });
 
+    it("reads a macOS mouse wheel in Chromium as a mouse", () => {
+        // deltaY comes in multiples of 4.000244140625 (MapLibre keys on the
+        // same fingerprint), and wheelDeltaY is −3 × deltaY as for a trackpad
+        for (const n of [1, 3, 25])
+            for (const sign of [1, -1]) {
+                const deltaY = sign * n * 4.000244140625;
+                expect(
+                    classifyWheel({
+                        deltaX: 0,
+                        deltaY,
+                        deltaMode: 0,
+                        ctrlKey: false,
+                        wheelDeltaY: -3 * deltaY,
+                    }),
+                ).toBe("mouse");
+            }
+    });
+
     it("reads fine-grained two-finger scrolls as a trackpad", () => {
         expect(
             classifyWheel({
