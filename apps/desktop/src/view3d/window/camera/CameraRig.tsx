@@ -39,7 +39,7 @@ import type { CameraSeat, KitResult } from "@/view3d/core/types";
 import { CROWD_CLEAR_RADIUS, useView3dSceneStore } from "../sceneStore";
 import { useCameraStore } from "./cameraStore";
 import { RigController } from "./rigController";
-import { classifyWheel, groundHit, wheelPixels } from "./inputMath";
+import { classifyWheel, groundHit, wheelPixels, zoomAnchor } from "./inputMath";
 import { requestDraw } from "../drawWake";
 import { pickAlong } from "../scenePick";
 import {
@@ -269,13 +269,14 @@ export default function CameraRig() {
 
         /**
          * The point to zoom toward under a client position: the nearest
-         * marcher or ground along the cursor's ray, or, looking at the sky,
-         * the point at the orbit's distance along it.
+         * marcher or ground along the cursor's ray, or null when the ray
+         * finds nothing within reach (the sky, the far distance), and the
+         * zoom then moves toward the orbit target.
          */
         const zoomPointAt = (
             clientX: number,
             clientY: number,
-        ): Vector3Tuple => {
+        ): Vector3Tuple | null => {
             const rect = el.getBoundingClientRect();
             const ndc = new Vector2(
                 ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -303,8 +304,7 @@ export default function CameraRig() {
                 );
                 if (t === null || tg < t) t = tg;
             }
-            if (t === null) t = rig.spherical.radius;
-            return [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t];
+            return zoomAnchor(o, d, t, rig.spherical.radius);
         };
         /** The ground point grabbed by a pan drag, or null when the drag started above the horizon. */
         let grab: Vector3Tuple | null = null;

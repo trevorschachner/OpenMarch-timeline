@@ -9,6 +9,9 @@ import {
     MARCHER_PICK_RADIUS,
     pickMarchers,
     zoomAbout,
+    zoomAnchor,
+    ZOOM_ANCHOR_MIN_REACH,
+    ZOOM_ANCHOR_REACH,
     zoomRatioLimits,
 } from "../inputMath";
 
@@ -154,9 +157,45 @@ describe("scaling the view about a point", () => {
         expect(
             zoomRatioLimits([0, 2, 30], [0, 0, 0], [0, 0, -20], limits)[0],
         ).toBeCloseTo(0.25, 6);
+        // looking up at a point: zooming out lowers the eye, down to 0.5 m
+        expect(
+            zoomRatioLimits([0, 2, 10], [0, 10, 0], [0, 10, 0], limits)[1],
+        ).toBeCloseTo(9.5 / 8, 6);
         // 50 m out: at most twice as far
         expect(
             zoomRatioLimits([0, 0, 50], [0, 0, 0], [0, 0, 0], limits)[1],
         ).toBeCloseTo(2, 6);
+    });
+});
+
+describe("the point a zoom moves toward", () => {
+    const origin: [number, number, number] = [0, 10, 40];
+    const down: [number, number, number] = [0, -0.6, -0.8];
+
+    it("is the hit along the cursor's ray when it's within reach", () => {
+        expect(zoomAnchor(origin, down, 10, 50)).toEqual([0, 4, 32]);
+    });
+
+    it("is none when the ray hits nothing (the cursor is in the sky)", () => {
+        expect(zoomAnchor(origin, [0, 0.2, -1], null, 50)).toBeNull();
+    });
+
+    it("is none when the hit is far beyond the orbit target, near the horizon", () => {
+        const radius = 60;
+        expect(
+            zoomAnchor(origin, down, radius * ZOOM_ANCHOR_REACH + 1, radius),
+        ).toBeNull();
+        expect(
+            zoomAnchor(origin, down, radius * ZOOM_ANCHOR_REACH - 1, radius),
+        ).not.toBeNull();
+    });
+
+    it("still reaches across the field when zoomed right in", () => {
+        expect(
+            zoomAnchor(origin, down, ZOOM_ANCHOR_MIN_REACH - 1, 0.3),
+        ).not.toBeNull();
+        expect(
+            zoomAnchor(origin, down, ZOOM_ANCHOR_MIN_REACH + 1, 0.3),
+        ).toBeNull();
     });
 });

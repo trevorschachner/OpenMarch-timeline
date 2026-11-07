@@ -131,6 +131,27 @@ describe("zooming about the point under the cursor, as CAD tools do", () => {
     });
 });
 
+describe("zooming with nothing under the cursor", () => {
+    it("dollies toward the orbit target, never under the ground", () => {
+        // a press-box view; the cursor is in the sky, so there's no point
+        const { camera, rig } = rigAt([0, 14, 37], [0, 10, -29]);
+        for (let i = 0; i < 20; i++) rig.zoomRatioAt(1.4, null);
+        rig.update(16);
+        expect(camera.position.y).toBeGreaterThan(MIN_EYE_Y);
+        expect(rig.target).toEqual([0, 10, -29]);
+        expect(rig.spherical.radius).toBeCloseTo(MAX_RADIUS, 6);
+    });
+
+    it("zooms in past the orbit's closest radius when already closer", () => {
+        // zoomed up to a marcher, 0.5 m away
+        const { rig } = rigAt([0, 1.7, 0.5], [0, 1.7, 0]);
+        rig.zoomRatioAt(0.8, null);
+        expect(rig.spherical.radius).toBeCloseTo(0.4, 6);
+        for (let i = 0; i < 20; i++) rig.zoomRatioAt(0.5, null);
+        expect(rig.spherical.radius).toBeCloseTo(MIN_ZOOM_DISTANCE, 6);
+    });
+});
+
 describe("pinch zoom toward a point", () => {
     it("zooms at once and moves the target toward the point", () => {
         const { rig } = rigAt([0, 60, 80], [0, 0, 0]);

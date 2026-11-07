@@ -322,12 +322,11 @@ export class RigController {
      * CAD tools zoom: the view keeps its angle and the point stays where it
      * is on screen, the zoom stopping `MIN_ZOOM_DISTANCE` short of it, with
      * the eye above the ground and within `MAX_RADIUS` of the target.
+     * Without one, the camera moves toward or away from the orbit target
+     * under the same limits.
      */
-    private zoomBy(ratio: number, point: Vector3Tuple | null) {
-        if (!point) {
-            this.setRadius(clampRadius(this.spherical.radius * ratio));
-            return;
-        }
+    private zoomBy(ratio: number, anchor: Vector3Tuple | null) {
+        const point = anchor ?? this.target;
         const position = positionFromSpherical(this.spherical, this.target);
         const [lo, hi] = zoomRatioLimits(position, this.target, point, {
             minDistance: MIN_ZOOM_DISTANCE,

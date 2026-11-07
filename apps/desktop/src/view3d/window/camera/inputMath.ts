@@ -134,6 +134,37 @@ export function zoomAbout(
     return { position: scale(position), target: scale(target) };
 }
 
+/**
+ * A zoom moves toward a hit up to this many orbit radii away. Past that the
+ * cursor is near the horizon, where a ground hit is hundreds of meters off
+ * and a step toward it would fling the camera across the venue.
+ */
+export const ZOOM_ANCHOR_REACH = 3;
+/** ... but always reaches this far (m), so a close-up can still zoom across the field. */
+export const ZOOM_ANCHOR_MIN_REACH = 120;
+
+/**
+ * The point a zoom moves toward: the hit `hitT` along the cursor's ray
+ * (`dir` a unit vector), when there is one within reach of a camera
+ * `radius` from its orbit target. Null otherwise (the cursor is in the sky
+ * or near the horizon), and the zoom then moves toward the orbit target.
+ */
+export function zoomAnchor(
+    origin: Vector3Tuple,
+    dir: Vector3Tuple,
+    hitT: number | null,
+    radius: number,
+): Vector3Tuple | null {
+    if (hitT === null) return null;
+    if (hitT > Math.max(ZOOM_ANCHOR_REACH * radius, ZOOM_ANCHOR_MIN_REACH))
+        return null;
+    return [
+        origin[0] + dir[0] * hitT,
+        origin[1] + dir[1] * hitT,
+        origin[2] + dir[2] * hitT,
+    ];
+}
+
 export interface ZoomLimits {
     /** The camera stops this far (m) from the point it zooms toward. */
     minDistance: number;
@@ -164,6 +195,9 @@ export function zoomRatioLimits(
         position[1] - target[1],
         position[2] - target[2],
     );
-    const hi = radius > 0 ? limits.maxRadius / radius : Infinity;
+    let hi = radius > 0 ? limits.maxRadius / radius : Infinity;
+    // a camera below the point sinks as it backs away
+    if (above < 0 && point[1] > limits.minEyeY)
+        hi = Math.min(hi, (point[1] - limits.minEyeY) / -above);
     return [Math.min(lo, 1), Math.max(hi, 1)];
 }

@@ -57,8 +57,11 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
     should feel good on a trackpad and a mouse alike);
   - zooming works as in CAD tools (owner, 2026-10-09): the camera and the
     orbit center scale about the point under the cursor (the nearest
-    performer, else the ground, else a point at the orbit's distance), so
-    that point stays put on screen and the view keeps its angle. It goes
+    performer, else the ground), so that point stays put on screen and the
+    view keeps its angle. With nothing under the cursor within reach (the
+    sky, or ground near the horizon more than three orbit distances and
+    120 m away), the zoom moves toward the orbit center instead, so it never
+    flings the camera across the venue or under the ground. It goes
     right up to the point, stopping 0.3 m short, and the orbit center comes
     along, so orbiting afterward turns about what you zoomed into. The near
     plane follows the distance in, down to 5 cm, so a close-up isn't
