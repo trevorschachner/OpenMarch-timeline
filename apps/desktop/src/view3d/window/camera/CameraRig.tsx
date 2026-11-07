@@ -8,7 +8,8 @@
  *   view;
  * - flies to a listed camera (`useView3dSceneStore().cameras`) on
  *   `useCameraStore().selectCamera(id)` and on keys 1–9, over 1.1 s with an
- *   upward arc, or jumps under reduced motion;
+ *   upward arc, or jumps under reduced motion; a press mid-flight stops it
+ *   there and takes over;
  * - tells `useCameraStore().currentPose()` where the view is, for saving
  *   cameras;
  * - orbits on drag (a flung drag coasts to a stop, unless motion is
@@ -335,7 +336,9 @@ export default function CameraRig() {
             el.setPointerCapture?.(e.pointerId);
             pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             moved = 0;
-            rig.stopMotion();
+            // a press catches a camera in flight; it's now a free view
+            if (rig.flying) manualMove();
+            rig.grab();
             orbiting = false;
             grab =
                 e.shiftKey || (e.buttons & 2) !== 0

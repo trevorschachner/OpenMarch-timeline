@@ -140,7 +140,7 @@ export class RigController {
         this.active = null;
     }
 
-    /** Drag orbit. Returns false while flying (input is ignored then). */
+    /** Drag orbit. Returns false while flying (only a press, `grab`, takes over then). */
     orbit(dxPx: number, dyPx: number): boolean {
         if (this.active) return false;
         const s = this.spherical;
@@ -238,7 +238,13 @@ export class RigController {
         if (!this.active) this.apply();
     }
 
-    /** Stops coasting (a new press catches the camera). */
+    /** A press catches the camera: a fly-to stops where it is and coasting stops. */
+    grab() {
+        this.cancelFly();
+        this.stopMotion();
+    }
+
+    /** Stops coasting. */
     stopMotion() {
         this.velocity = { theta: 0, phi: 0 };
         this.samples = [];
