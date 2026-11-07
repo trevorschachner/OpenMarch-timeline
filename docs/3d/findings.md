@@ -514,6 +514,57 @@ a flat silk needs few cells, and `guard.test.ts` pins their own budgets.
 - Next for battery: find what the GPU spends 14 ms on at high (turf,
   shadows, crowd, body fill), by toggling each; draw calls aren't it.
 
+### 2026-11-07 · 3d-worker (3d/idle-battery) · idle frames and the 120 Hz cap (P7.2)
+
+- Result: **a paused, still window now does no per-frame work at all**, and
+  playback on a 120 Hz display draws half the frames. Idle drew 0 frames
+  before too (`DrawWhenNeeded`), but the readout's show-time loop still ran
+  `requestAnimationFrame` at the display rate (120 calls a second on
+  ProMotion). That keeps the renderer waking on every display frame. Playback on mains
+  power drew every display frame: 120 fps on this screen.
+- Change: the readout runs its frame loop only while the show plays and
+  otherwise updates on a clock or selection from the editor. On mains power
+  drawing holds to 60 fps (`MAINS_FPS` in `drawPolicy.ts`) except while the
+  camera moves. `DrawWhenNeeded` notices a move by comparing the camera's
+  matrices each frame, so the camera rig gained no hook. Battery stays at 30.
+- Counts, 5 s windows, frames that issued WebGL draws and
+  `requestAnimationFrame` callbacks in the 3D window:
+
+  | State                             | Before: frames / rAF | After: frames / rAF |
+  | --------------------------------- | -------------------- | ------------------- |
+  | Paused, still camera              | 0 / 600              | 0 / 0               |
+  | Seek to a page in the editor      | 122 / 723            | 63 / 63             |
+  | Playing                           | 600 / 1,200          | 306 / 906           |
+  | Orbit drag (input every 45 ms)    | 694 / 1,396          | 398 / 398           |
+  | After the drag (coast, then wake) | 174 / 775            | 145 / 145           |
+  | Resize while paused               | 75 / 676             | 39 / 39             |
+  | Venue change, then undo in editor | not measured         | 303, 303            |
+
+  Every state settles back to 0 / 0 within its wake window. The orbit
+  drops because frames where the pointer hadn't moved the camera are now
+  capped; a trackpad sending input every display frame still draws at 120.
+  Draw calls follow frames (about 50 a frame on this fixture).
+
+- Hidden, minimized and covered: Electron's Chromium stops animation frames
+  for all three (checked in a bare Electron window: 121 rAF/s visible, 0
+  minimized, hidden or covered, `visibilityState` "hidden"), so the demand
+  loop draws nothing even while playing. Playwright's focus emulation
+  (`Emulation.setFocusEmulationEnabled`) keeps a window "visible" and its
+  frames running, so an e2e spec can't measure this.
+- Not stale: a seek, an edit and its undo in the editor, a resize and the
+  camera coasting to rest each drew and then stopped; the existing
+  `view3d.spec.mts` (paused and playing sync within 50 ms) passes.
+- Machine and commit: Apple M1 Pro, built-in 120 Hz display, on AC, macOS
+  26.6. Branch `3d/idle-battery` on `timeline/main` `46df58c85`. Built
+  Electron app driven by a temporary Playwright spec (not committed): a
+  60-marcher, 4-page seeded show (trumpets, guard with silks, snares), 3D
+  window 1280 × 800, high school venue. Frames were counted by wrapping the
+  WebGL draw functions in an init script and counting synchronous bursts;
+  wall-clock fps wasn't used (other jobs loaded the machine).
+- Not run: an energy reading (`powermetrics` or Activity Monitor) on
+  battery; a 60 Hz display, where the 60 fps cap's timer (it wakes 6 ms
+  early) should be a no-op but wasn't checked.
+
 ### 2026-10-11 · trevor (3d/cue-layering) · step 6, the layered renderer
 
 <!-- cspell:ignore readPixels -->

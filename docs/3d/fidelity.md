@@ -236,7 +236,7 @@ automatically.
 | Anisotropy                       | 2               | 8                      | max              | ●        | live                           |
 | Crowd density / detail           | 50%, boxes      | 100%, boxes            | 100%, shaped     | ●●       | rebuild:crowd (≤20 ms)         |
 | Performer detail                 | low, no shadow  | full, shadow           | full, shadow     | ●        | rebuild:performers             |
-| Frame rate limit                 | display         | display                | display          |          | live                           |
+| Frame rate limit                 | 60              | 60                     | 60               |          | live (display rate for camera) |
 | Pause drawing when nothing moves | on              | on                     | on               |          | live (`frameloop="demand"`)    |
 | Save power on battery            | on              | on                     | on               |          | live                           |
 
@@ -309,6 +309,11 @@ relative to the tier's cap. Keep today's sampler (0.5 s windows, frames over
 - **Hidden, minimized, or paused with a still camera:** `frameloop` goes to
   `demand`; `invalidate()` on clock play, camera move, kit animation,
   selection, show invalidation. No frames, no samples, readout shows "—".
+  Paused, the readout schedules no animation frames either. A hidden,
+  minimized or covered window gets no animation frames from Chromium, so it
+  draws nothing even while the show plays.
+- **Mains power:** playback and wake windows hold to 60 fps (`MAINS_FPS`); a
+  camera the viewer is moving draws at the display's rate.
 - **Context loss:** `preventDefault` on `webglcontextlost`, toast "Graphics
   restarted", recreate PMREM and composer targets on restore, step down one
   rung, persist `fieldTexture ≤ 4096` for this machine.
