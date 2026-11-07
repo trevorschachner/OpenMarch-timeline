@@ -6,7 +6,10 @@
  *
  * It keeps drawing while the show plays or the camera moves, and for a while
  * after anything that changes the picture: input, a store change, a show
- * edit, a resize. A paused show with a still camera draws nothing.
+ * edit, a resize. A paused show with a still camera draws nothing. Playback
+ * holds to 60 fps (30 on battery); a moving camera draws every display frame
+ * on mains power. It notices a camera move by comparing the camera's
+ * matrices each frame, so the camera rig needs no hook of its own.
  */
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -15,6 +18,8 @@ import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import { useView3dSceneStore } from "./sceneStore";
 import { useCameraStore } from "./camera/cameraStore";
 import {
+    type CameraPose,
+    cameraPoseChanged,
     createDrawState,
     createShadowState,
     nextFrameDelay,
@@ -50,6 +55,7 @@ export default function DrawWhenNeeded() {
     const state = useRef(createDrawState());
     const shadows = useRef(createShadowState());
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const pose = useRef<CameraPose>([]);
 
     // Every request goes through here: extend the wake window and draw.
     useEffect(() => {
@@ -115,9 +121,18 @@ export default function DrawWhenNeeded() {
 
     // Before each render: decide whether the shadow map redraws. Then draw
     // again now, after the frame cap, or sleep.
-    useFrame(() => {
+    useFrame((root) => {
         const now = performance.now();
         noteFrame(state.current, now);
+        // The rig moved the camera earlier this frame (priority -1); the
+        // renderer would update its matrix anyway, a moment later.
+        const camera = root.camera;
+        camera.updateMatrixWorld();
+        const cameraMoving = cameraPoseChanged(
+            pose.current,
+            camera.matrixWorld.elements,
+            camera.projectionMatrix.elements,
+        );
         const scene = useView3dSceneStore.getState();
         const clock = useView3dSyncStore.getState().clock;
         gl.shadowMap.autoUpdate = false;
@@ -126,6 +141,7 @@ export default function DrawWhenNeeded() {
         const delay = nextFrameDelay(state.current, now, {
             moving: !!clock?.playing,
             onBattery: scene.onBattery,
+            cameraMoving,
         });
         if (delay === null) return;
         if (delay === 0) {
