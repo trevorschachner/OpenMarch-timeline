@@ -25,7 +25,11 @@ export type StepStop = PixelPoint & {
     ray: string;
 };
 
-const EPSILON_STEPS = 1e-6;
+/**
+ * How close to a whole step counts as on it. Positions are stored as pixels rounded
+ * to a few decimals, so a whole step can read as e.g. 15.99995 steps.
+ */
+const EPSILON_STEPS = 1e-3;
 const DEFAULT_MAX_STEPS_PER_MARCHER = 4;
 
 const isWhole = (n: number) => Math.abs(n - Math.round(n)) < EPSILON_STEPS;

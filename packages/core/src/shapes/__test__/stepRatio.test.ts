@@ -159,3 +159,37 @@ describe("stepRatioStops", () => {
         ).toEqual([]);
     });
 });
+
+describe("positions stored with rounded pixels", () => {
+    // Real field: the front sideline sits at 959.9625 px and positions are
+    // stored to 4 decimals, so a whole step can read as 15.99995 steps.
+    const field = { xPixels: 900, yPixels: 959.9625 };
+    const anchor = { x: 900, y: 959.9625 - 16 * 11.25 + 0.0005 };
+
+    it("still counts as on the grid", () => {
+        expect(isOnStepGrid(anchor, field, 11.25)).toBe(true);
+    });
+
+    it("still offers stops", () => {
+        expect(
+            stepRatioStops({
+                anchor,
+                intervals: 3,
+                pixelsPerStep: 11.25,
+                origin: field,
+                bounds: { width: 1800, height: 959.9625 },
+            }).length,
+        ).toBeGreaterThan(0);
+    });
+
+    it("still reads as clean spacing", () => {
+        expect(
+            stepSpacing({
+                from: anchor,
+                to: { x: 900 - 6 * 11.25, y: anchor.y - 9 * 11.25 - 0.0004 },
+                intervals: 3,
+                pixelsPerStep: 11.25,
+            })?.clean,
+        ).toBe(true);
+    });
+});
