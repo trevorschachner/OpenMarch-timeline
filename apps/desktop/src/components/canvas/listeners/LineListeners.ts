@@ -9,6 +9,7 @@ import Endpoint from "@/global/classes/canvasObjects/Endpoint";
 import { rgbaToString } from "@openmarch/core";
 import MarcherPage from "@/global/classes/MarcherPage";
 import { isSnapOff } from "@/components/canvas/touch/canvasModifiers";
+import StepRatioGuides from "@/global/classes/canvasObjects/StepRatioGuides";
 
 /** A finger or pen that drags further than this (screen px) draws the line in one stroke */
 const STROKE_MIN_PX = 10;
@@ -34,9 +35,12 @@ export default class LineListeners
     private _endpoints = new Map<number, fabric.Object>();
     /** Where (client px) the press that started the active line went down */
     private _lineStartedAt: { x: number; y: number } | null = null;
+    /** Step spacing and clean stops shown while the line's end is moving */
+    private readonly _stepGuides: StepRatioGuides;
 
     constructor({ canvas }: { canvas: OpenMarchCanvas }) {
         super({ canvas });
+        this._stepGuides = new StepRatioGuides(canvas);
         this.canvas.setCursor("crosshair");
         this.canvas.staticGridRef.hoverCursor = "crosshair";
 
@@ -68,6 +72,7 @@ export default class LineListeners
     /** Discards the current active line */
     clearLine = () => {
         this._lineStartedAt = null;
+        this._stepGuides.clear();
         if (this._activeLine) {
             this.canvas.remove(this._activeLine);
             this._activeLine = null;
@@ -98,11 +103,28 @@ export default class LineListeners
                 pointTwo: { x: pointer.x, y: pointer.y },
             });
         }
+        this.showStepGuides();
+    }
+
+    /** Shows the spacing between marchers and the clean stops for the line's free end */
+    private showStepGuides() {
+        if (!this._activeLine) return;
+        const { x1, y1, x2, y2 } = this._activeLine.getCoordinates();
+        this._stepGuides.update({
+            segments: [
+                {
+                    from: { x: x1, y: y1 },
+                    to: { x: x2, y: y2 },
+                    intervals: this.canvas.eventMarchers.length - 1,
+                },
+            ],
+        });
     }
 
     /** Ends drawing and shows where the marchers would go */
     private finishLine() {
         this._lineStartedAt = null;
+        this._stepGuides.clear();
         this.drawNewMarcherPaths();
 
         this._isDrawing = false;
