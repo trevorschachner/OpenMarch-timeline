@@ -362,27 +362,29 @@ export class StaticMarcherShape {
     }
 
     /**
-     * Distributes a set of items (e.g. marchers) evenly along an SVG path.
-     *
-     * @param itemIds - An array of objects with `id` properties, representing the items to be distributed.
-     * @param svgPath - The SVG path along which the items will be distributed.
-     * @returns An array of objects with `id`, `x`, and `y` properties, representing the coordinates where the items should be placed.
+     * Splits a path into its drawn segments and decides how many items sit on each one.
+     * Shared by `distributeAlongPath` and `segmentIntervals` so both always agree.
      */
     // eslint-disable-next-line max-lines-per-function
-    static distributeAlongPath({
-        itemIds,
+    private static layoutSegments({
+        itemCount,
         svgPath,
     }: {
-        itemIds: { id: number }[];
+        itemCount: number;
         svgPath: string | ShapePath;
-    }): { id: number; x: number; y: number }[] {
+    }): {
+        shapePath: ShapePath;
+        svgPathObjects: Path[];
+        itemsPerSegment: number[];
+        isLastSegment: boolean[];
+    } | null {
         const shapePath =
             typeof svgPath === "string"
                 ? new ShapePath(ShapePoint.fromString(svgPath))
                 : svgPath;
 
         if (!shapePath.points || shapePath.points.length === 0) {
-            return [];
+            return null;
         }
 
         const separatePaths: string[] = [];
@@ -416,14 +418,14 @@ export class StaticMarcherShape {
             svgSegmentLengths.push(pathObj.getTotalLength());
         }
 
-        // The itemIds check is just to prevent printing on initial creation
-        if (itemIds.length < svgSegmentLengths.length + 1 && itemIds.length > 0)
+        // The itemCount check is just to prevent printing on initial creation
+        if (itemCount < svgSegmentLengths.length + 1 && itemCount > 0)
             console.warn(
                 "The number of marchers is less than the number of segments in the path. This means there are not enough marchers to place on each point. The shape will be distributed unevenly.",
             );
 
         const totalLength = svgSegmentLengths.reduce((a, b) => a + b, 0);
-        let itemsRemaining = itemIds.length;
+        let itemsRemaining = itemCount;
         const itemsPerSegment: number[] = svgSegmentLengths.map((_) => 0);
         // Add one marcher to each segment
         for (let i = 0; i < svgSegmentLengths.length; i++) {
@@ -443,51 +445,98 @@ export class StaticMarcherShape {
             );
         }
         const totalItems = itemsPerSegment.reduce((a, b) => a + b, 0);
-        if (totalItems === itemIds.length + 1) {
+        if (totalItems === itemCount + 1) {
             // find the segment with the most items and reduce it by 1
             const maxIndex = itemsPerSegment.indexOf(
                 Math.max(...itemsPerSegment),
             );
             itemsPerSegment[maxIndex] -= 1;
-        } else if (totalItems === itemIds.length - 1) {
+        } else if (totalItems === itemCount - 1) {
             // find the segment with the most items and reduce it by 1
             const minIndex = itemsPerSegment.indexOf(
                 Math.min(...itemsPerSegment),
             );
             itemsPerSegment[minIndex] += 1;
-        } else if (totalItems !== itemIds.length) {
+        } else if (totalItems !== itemCount) {
             console.warn(
                 "Mismatch between number of marchers and number of segments.",
                 {
                     totalItems,
-                    itemIds: itemIds.length,
+                    itemIds: itemCount,
                 },
             );
         }
+
+        const isLastSegment = itemsPerSegment.map(
+            (_, i) =>
+                i === itemsPerSegment.length - 1 &&
+                shapePath.points[i + 1].command !== SvgCommandEnum.CLOSE,
+        );
+        return { shapePath, svgPathObjects, itemsPerSegment, isLastSegment };
+    }
+
+    /**
+     * The number of gaps between neighboring items on each drawn segment of a path,
+     * matching where `distributeAlongPath` puts them.
+     * A segment's last gap ends on the next segment's first item, except on the last segment.
+     */
+    static segmentIntervals({
+        itemCount,
+        svgPath,
+    }: {
+        itemCount: number;
+        svgPath: string | ShapePath;
+    }): number[] {
+        const layout = StaticMarcherShape.layoutSegments({
+            itemCount,
+            svgPath,
+        });
+        if (!layout) return [];
+        return layout.itemsPerSegment.map((items, i) =>
+            items < 1 ? 0 : layout.isLastSegment[i] ? items - 1 : items,
+        );
+    }
+
+    /**
+     * Distributes a set of items (e.g. marchers) evenly along an SVG path.
+     *
+     * @param itemIds - An array of objects with `id` properties, representing the items to be distributed.
+     * @param svgPath - The SVG path along which the items will be distributed.
+     * @returns An array of objects with `id`, `x`, and `y` properties, representing the coordinates where the items should be placed.
+     */
+    // eslint-disable-next-line max-lines-per-function
+    static distributeAlongPath({
+        itemIds,
+        svgPath,
+    }: {
+        itemIds: { id: number }[];
+        svgPath: string | ShapePath;
+    }): { id: number; x: number; y: number }[] {
+        const layout = StaticMarcherShape.layoutSegments({
+            itemCount: itemIds.length,
+            svgPath,
+        });
+        if (!layout) return [];
+        const { shapePath, svgPathObjects, itemsPerSegment, isLastSegment } =
+            layout;
 
         // Place marchers evenly on each segment based on length
         // Ensure that every segment has at least one marcher (on the point) and that the last point has a marcher on it.
 
         const output: { id: number; x: number; y: number }[] = [];
         let currentItemIndex = 0;
-        for (let i = 0; i < svgSegmentLengths.length; i++) {
+        for (let i = 0; i < itemsPerSegment.length; i++) {
             const itemsOnSegment = itemsPerSegment[i];
             if (itemsOnSegment < 1) continue;
-            const command = shapePath.points[i + 1].command;
             const isAfterClose =
                 i > 0 && shapePath.points[i].command === SvgCommandEnum.CLOSE;
             if (isAfterClose) currentItemIndex = 1;
-
-            // If this is the last segment and we are including the end point, we need to reduce the spacing by 1
-            const isLastSegment =
-                i === svgSegmentLengths.length - 1 &&
-                command !== SvgCommandEnum.CLOSE;
 
             const pathObj = svgPathObjects[i];
 
             // If this is not the last segment we need to add 1 segment to account for the space of the next point
             const itemsOnSegmentAdjusted =
-                itemsOnSegment + (!isLastSegment ? 1 : 0);
+                itemsOnSegment + (!isLastSegment[i] ? 1 : 0);
 
             if (pathObj.segments.length > 1)
                 console.warn(

@@ -3,7 +3,7 @@ import OpenMarchCanvas from "../OpenMarchCanvas";
 import FieldPropertiesTemplates from "../../FieldProperties.templates";
 import { ShapePath } from "../ShapePath";
 import { ShapePoint } from "../ShapePoint";
-import { VanillaPoint } from "../StaticMarcherShape";
+import { StaticMarcherShape, VanillaPoint } from "../StaticMarcherShape";
 import { defaultSettings } from "@/stores/UiSettingsStore";
 
 describe.todo("StaticMarcherShape", () => {
@@ -242,5 +242,40 @@ describe("ShapePath", () => {
         ];
 
         expect(shapePath.points).toEqual(newPoints);
+    });
+});
+
+describe("StaticMarcherShape.segmentIntervals", () => {
+    it("gives a single straight line marchers − 1 gaps", () => {
+        expect(
+            StaticMarcherShape.segmentIntervals({
+                itemCount: 4,
+                svgPath: "M 0 0 L 60 90",
+            }),
+        ).toEqual([3]);
+    });
+
+    it("splits the gaps between two equal straight segments", () => {
+        expect(
+            StaticMarcherShape.segmentIntervals({
+                itemCount: 5,
+                svgPath: "M 0 0 L 40 0 L 40 40",
+            }),
+        ).toEqual([2, 2]);
+    });
+
+    it("matches where distributeAlongPath puts the marchers", () => {
+        const svgPath = "M 0 0 L 30 0 L 30 90";
+        const out = StaticMarcherShape.distributeAlongPath({
+            itemIds: [1, 2, 3, 4, 5, 6].map((id) => ({ id })),
+            svgPath,
+        });
+        const gaps = StaticMarcherShape.segmentIntervals({
+            itemCount: 6,
+            svgPath,
+        });
+        expect(gaps.reduce((a, b) => a + b, 0)).toBe(out.length - 1);
+        // the shared corner is where the first segment's gaps end
+        expect(out[gaps[0]]).toMatchObject({ x: 30, y: 0 });
     });
 });
