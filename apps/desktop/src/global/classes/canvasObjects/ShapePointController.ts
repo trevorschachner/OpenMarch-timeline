@@ -192,6 +192,7 @@ export class ShapePointController extends fabric.Circle {
         ) {
             this.refreshParentPathCoordinates();
             this.marcherShape.distributeMarchers();
+            this.marcherShape.showStepGuides(this.pointIndex, this.coordIndex);
             this.marcherShape.bringControlPointsToFront();
         }
         this.marcherShape.dirty = true;
@@ -206,6 +207,7 @@ export class ShapePointController extends fabric.Circle {
      * @param path - The path of the parent object, as an array of (string | number)[][] elements.
      */
     modifiedHandler(e: fabric.IEvent) {
+        this.marcherShape.clearStepGuides();
         if (!this.marcherShape.shapePath.path) {
             console.error("The parent path does not have a path");
             return;

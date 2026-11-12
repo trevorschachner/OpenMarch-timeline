@@ -7,7 +7,8 @@ import { Coordinate, SvgCommandEnum } from "./SvgCommand";
 import { ShapePath } from "./ShapePath";
 import { ShapePointController } from "./ShapePointController";
 import { roundCoordinatesHandler } from "./handlers/RoundCoordinates";
-import { Path } from "@openmarch/core";
+import { isOnStepGrid, Path, PixelPoint } from "@openmarch/core";
+import StepRatioGuides, { GuideSegment } from "./StepRatioGuides";
 
 /**
  * An SVG point in the StaticMarcherShape path.
@@ -55,6 +56,9 @@ export class StaticMarcherShape {
 
     /** The marchers that are currently on this shape in the order that they are on the shape */
     private _canvasMarchers: CanvasMarcher[];
+
+    /** Step spacing and clean stops shown while a straight-segment point is dragged */
+    private _stepGuides?: StepRatioGuides;
 
     /**
      * Constructs a new `StaticMarcherShape` instance with the provided canvas, canvas marchers, and shape points.
@@ -143,6 +147,7 @@ export class StaticMarcherShape {
      * Disables the control of the StaticMarcherShape by destroying the control points, disabling control on the shape path, and setting the control enabled flag to false.
      */
     disableControl() {
+        this.clearStepGuides();
         if (!this._controlEnabled) return; // Control already disabled
         for (const controlPoint of this.controlPoints) controlPoint.destroy();
         this._shapePath.disableControl();
@@ -302,11 +307,107 @@ export class StaticMarcherShape {
             return;
         }
         this.disableControl();
+        this.clearStepGuides();
         if (this._shapePath) this.canvas.remove(this._shapePath);
         for (const point of this.controlPoints) {
             this.canvas.remove(point);
             if (point.outgoingLine) this.canvas.remove(point.outgoingLine);
         }
+    }
+
+    /**
+     * Shows step spacing and clean stops for a point being dragged, when every segment
+     * touching it is a straight line in an open path. Otherwise shows nothing.
+     *
+     * @param pointIndex the index of the dragged point in the path
+     * @param coordIndex the index of the dragged coordinate in that point
+     */
+    showStepGuides(pointIndex: number, coordIndex: number) {
+        const segments = this.straightSegmentsAt(pointIndex, coordIndex);
+        if (!this.canvas || segments.length === 0) {
+            this.clearStepGuides();
+            return;
+        }
+        this._stepGuides ??= new StepRatioGuides(this.canvas);
+        const canvas = this.canvas;
+        const itemIds = this.canvasMarchers.map((m) => ({ id: m.id }));
+        const path = this._shapePath.path as unknown as VanillaPoint[];
+        this._stepGuides.update({
+            segments,
+            // Moving a corner can shift marchers between segments: lay them all out again
+            verify: (stop) => {
+                const moved = path.map((p) => [...p]) as VanillaPoint[];
+                moved[pointIndex][coordIndex] = stop.x;
+                moved[pointIndex][coordIndex + 1] = stop.y;
+                const svgPath = ShapePoint.fromArray(moved)
+                    .map((p) => p.toString())
+                    .join(" ");
+                return StaticMarcherShape.distributeAlongPath({
+                    itemIds,
+                    svgPath,
+                }).every((m) =>
+                    isOnStepGrid(
+                        m,
+                        canvas.fieldProperties.centerFrontPoint,
+                        canvas.fieldProperties.pixelsPerStep,
+                    ),
+                );
+            },
+        });
+    }
+
+    /** Removes the step spacing guides, if any are showing */
+    clearStepGuides() {
+        this._stepGuides?.clear();
+    }
+
+    /**
+     * The straight segments that end at a point, each from its fixed far end to the point.
+     * Empty when the point is a curve control, touches a curve, or the path is closed.
+     */
+    private straightSegmentsAt(
+        pointIndex: number,
+        coordIndex: number,
+    ): GuideSegment[] {
+        const path = this._shapePath.path as unknown as VanillaPoint[];
+        if (!path || path.some((p) => p[0] === SvgCommandEnum.CLOSE)) return [];
+        const command = (i: number) => path[i]?.[0];
+        const end = (i: number): PixelPoint => {
+            const p = path[i];
+            return {
+                x: p[p.length - 2] as number,
+                y: p[p.length - 1] as number,
+            };
+        };
+        const isStraight = (c?: string) =>
+            c === SvgCommandEnum.MOVE || c === SvgCommandEnum.LINE;
+        if (!isStraight(command(pointIndex)) || coordIndex !== 1) return [];
+        const next = command(pointIndex + 1);
+        if (next !== undefined && !isStraight(next)) return [];
+
+        const gaps = StaticMarcherShape.segmentIntervals({
+            itemCount: this.canvasMarchers.length,
+            svgPath: this._shapePath,
+        });
+        // A drawn segment ends at every point after the first that isn't a move
+        const segmentEndingAt = (i: number) =>
+            path.slice(1, i + 1).filter((p) => p[0] !== SvgCommandEnum.MOVE)
+                .length - 1;
+        const here = end(pointIndex);
+        const segments: GuideSegment[] = [];
+        if (command(pointIndex) === SvgCommandEnum.LINE)
+            segments.push({
+                from: end(pointIndex - 1),
+                to: here,
+                intervals: gaps[segmentEndingAt(pointIndex)] ?? 0,
+            });
+        if (next === SvgCommandEnum.LINE)
+            segments.push({
+                from: end(pointIndex + 1),
+                to: here,
+                intervals: gaps[segmentEndingAt(pointIndex + 1)] ?? 0,
+            });
+        return segments;
     }
 
     /**
