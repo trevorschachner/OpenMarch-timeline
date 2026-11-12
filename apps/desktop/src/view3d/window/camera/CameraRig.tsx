@@ -8,7 +8,8 @@
  *   view;
  * - flies to a listed camera (`useView3dSceneStore().cameras`) on
  *   `useCameraStore().selectCamera(id)` and on keys 1–9, over 1.1 s with an
- *   upward arc, or jumps under reduced motion;
+ *   upward arc, or jumps under reduced motion; a drag mid-flight stops it
+ *   there and takes over, a click doesn't;
  * - tells `useCameraStore().currentPose()` where the view is, for saving
  *   cameras;
  * - moves on drag and scroll as the viewer's control scheme says
@@ -352,6 +353,8 @@ export default function CameraRig() {
             moved = 0;
             rig.stopMotion();
             orbiting = false;
+            // Mid-flight the ground is still moving under the pointer: a
+            // drag that catches the flight takes its point then.
             grab =
                 dragAction(scheme(), e) === "pan" && !rig.flying
                     ? nearGroundAt(e.clientX, e.clientY)
@@ -371,6 +374,16 @@ export default function CameraRig() {
             p.y = e.clientY;
             moved += Math.abs(dx) + Math.abs(dy);
             if (dx === 0 && dy === 0) return;
+            // A drag catches a camera in flight; a click doesn't. The view
+            // is free from here, and a pan holds the ground it's over now.
+            if (rig.catchFlight(moved, CLICK_SLOP_PX)) {
+                manualMove();
+                grab =
+                    pointers.size === 1 && dragAction(scheme(), e) === "pan"
+                        ? nearGroundAt(e.clientX, e.clientY)
+                        : null;
+                return;
+            }
             let changed: boolean;
             if (pointers.size >= 2) {
                 const [a, b] = [...pointers.values()];

@@ -319,6 +319,75 @@ describe("input while flying", () => {
     });
 });
 
+describe("a drag during a fly-to", () => {
+    const SLOP = 6;
+
+    it("leaves the flight alone while the press is still a click", () => {
+        const { camera, rig } = rigAt([0, 60, 80], [0, 0, 0]);
+        let arrived = 0;
+        rig.flyTo([50, 20, 40], [10, 0, 0], {
+            nowMs: 0,
+            onArrive: () => arrived++,
+        });
+        rig.update(400);
+        expect(rig.catchFlight(0, SLOP)).toBe(false);
+        expect(rig.catchFlight(SLOP - 1, SLOP)).toBe(false);
+        expect(rig.flying).toBe(true);
+        expect(arrived).toBe(0);
+        for (let t = 416; t < 3000; t += 16) rig.update(t);
+        expect(
+            camera.position.distanceTo(new Vector3(50, 20, 40)),
+        ).toBeLessThan(1e-6);
+        expect(arrived).toBe(1);
+    });
+
+    it("stops the flight where it is once the drag passes the click slop", () => {
+        const { camera, rig } = rigAt([0, 60, 80], [0, 0, 0]);
+        rig.flyTo([50, 20, 40], [10, 0, 0], { nowMs: 0 });
+        rig.update(400);
+        const mid = camera.position.clone();
+        expect(rig.catchFlight(SLOP, SLOP)).toBe(true);
+        expect(rig.flying).toBe(false);
+        rig.update(416);
+        expect(camera.position.distanceTo(mid)).toBeLessThan(1e-6);
+        expect(rig.orbitDrag(10, 0, 432)).toBe(true);
+        rig.update(448);
+        expect(camera.position.distanceTo(mid)).toBeGreaterThan(0.1);
+    });
+
+    it("settles on the field of view the flight was heading for", () => {
+        const { camera, rig } = rigAt([0, 60, 80], [0, 0, 0]);
+        rig.flyTo([50, 20, 40], [10, 0, 0], { nowMs: 0, fovDeg: 30 });
+        rig.update(400);
+        expect(camera.fov).toBeGreaterThan(30);
+        expect(camera.fov).toBeLessThan(45);
+        rig.catchFlight(SLOP, SLOP);
+        expect(camera.fov).toBe(30);
+        rig.update(416);
+        expect(camera.fov).toBe(30);
+    });
+
+    it("reports where the camera stopped, once, and not again later", () => {
+        const { camera, rig } = rigAt([0, 60, 80], [0, 0, 0]);
+        const stops: [number, number, number][] = [];
+        rig.flyTo([50, 20, 40], [0, 0, 0], {
+            nowMs: 0,
+            onArrive: (p) => stops.push(p),
+        });
+        rig.update(300);
+        const mid = camera.position.clone();
+        rig.catchFlight(SLOP, SLOP);
+        for (let t = 316; t < 3000; t += 16) rig.update(t);
+        expect(stops).toHaveLength(1);
+        expect(new Vector3(...stops[0]).distanceTo(mid)).toBeLessThan(1e-6);
+    });
+
+    it("does nothing when no flight is under way", () => {
+        const { rig } = rigAt([0, 60, 80], [0, 0, 0]);
+        expect(rig.catchFlight(100, SLOP)).toBe(false);
+    });
+});
+
 describe("moving", () => {
     it("is true while a zoom eases, a fling coasts or a fly-to runs, and false at rest", () => {
         const { rig } = rigAt([0, 60, 80], [0, 0, 0]);

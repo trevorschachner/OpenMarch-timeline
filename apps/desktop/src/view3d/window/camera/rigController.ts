@@ -41,7 +41,10 @@ export interface FlyOptions {
     instant?: boolean;
     /** Field of view to arrive with; keeps the current one when omitted. */
     fovDeg?: number;
-    /** Called once when the camera lands. */
+    /**
+     * Called once when the camera lands, or when a drag catches it
+     * mid-flight, with where it stopped.
+     */
     onArrive?: (position: Vector3Tuple) => void;
 }
 
@@ -131,7 +134,27 @@ export class RigController {
         this.active = null;
     }
 
-    /** Drag orbit. Returns false while flying (input is ignored then). */
+    /**
+     * A drag during a fly-to. A press that has moved less than `slopPx`
+     * is still a click and leaves the flight alone; past it, the drag
+     * catches the camera, which stops where it is as a free orbit pose. The
+     * field of view goes straight to the one the flight was heading for, so
+     * the view isn't left on a lens between two cameras, and `onArrive`
+     * runs for the place the camera stopped. Returns true when it caught
+     * the flight; later input then moves the camera as usual.
+     */
+    catchFlight(travelPx: number, slopPx: number): boolean {
+        const a = this.active;
+        if (!a || travelPx < slopPx) return false;
+        this.cancelFly();
+        this.setFov(a.toFov);
+        this.apply();
+        const p = this.camera.position;
+        a.onArrive?.([p.x, p.y, p.z]);
+        return true;
+    }
+
+    /** Drag orbit. Returns false while flying (only a drag that `catchFlight` accepts takes over then). */
     orbit(dxPx: number, dyPx: number): boolean {
         if (this.active) return false;
         const s = this.spherical;
