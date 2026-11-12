@@ -14,6 +14,7 @@ export const LABEL_FONT_PX = 12;
 const LABEL_PAD_X_PX = 6;
 const LABEL_PAD_Y_PX = 3;
 const LABEL_OFFSET_PX = 14;
+const LABEL_GAP_PX = 4;
 const STOP_DOT_RADIUS_PX = 2;
 const STOP_RING_RADIUS_PX = 6;
 const MUTED_FILL = "rgba(90, 90, 90, 0.85)";
@@ -64,6 +65,9 @@ export default class StepRatioGuides {
         const zoom = this.canvas.getZoom() || 1;
         const color = rgbaToString(field.theme.shape);
 
+        // Segments meeting at a corner share stops: draw each spot once
+        const stops = new Map<string, StepStop>();
+        const labels: { to: PixelPoint; text: string; clean: boolean }[] = [];
         for (const segment of segments) {
             const spacing = stepSpacing({
                 ...segment,
@@ -71,18 +75,32 @@ export default class StepRatioGuides {
             });
             if (!spacing) continue;
 
-            const stops = stepRatioStops({
+            for (const stop of stepRatioStops({
                 anchor: segment.from,
                 intervals: segment.intervals,
                 pixelsPerStep: field.pixelsPerStep,
                 origin: field.centerFrontPoint,
                 bounds: { width: field.width, height: field.height },
-            }).filter((stop) => !verify || verify(stop));
-            this.drawStops(segment, stops, color, zoom);
+            })) {
+                const key = `${Math.round(stop.x)},${Math.round(stop.y)}`;
+                if (!stops.has(key) && (!verify || verify(stop)))
+                    stops.set(key, stop);
+            }
 
             const text = formatStepSpacing(spacing, field.sideDescriptions);
-            if (text) this.drawLabel(segment, text, spacing.clean, color, zoom);
+            if (text)
+                labels.push({ to: segment.to, text, clean: spacing.clean });
         }
+        this.drawStops(
+            [...stops.values()],
+            segments.map((s) => s.to),
+            color,
+            zoom,
+        );
+        // Stack the labels so a corner's two pills don't cover each other
+        let row = 0;
+        for (const label of labels)
+            row += this.drawLabel(label, row, color, zoom);
         this.canvas.requestRenderAll();
     }
 
@@ -105,13 +123,13 @@ export default class StepRatioGuides {
      * (marchers − 1) steps. The stop the dragged end is on gets a ring.
      */
     private drawStops(
-        segment: GuideSegment,
         stops: StepStop[],
+        draggedEnds: PixelPoint[],
         color: string,
         zoom: number,
     ) {
         for (const stop of stops) {
-            const on = sameSpot(stop, segment.to);
+            const on = draggedEnds.some((end) => sameSpot(stop, end));
             this.add(
                 new fabric.Circle({
                     left: stop.x,
@@ -129,13 +147,17 @@ export default class StepRatioGuides {
         }
     }
 
+    /**
+     * Draws one pill beside the dragged end, pushed down by `offsetY` (canvas units).
+     *
+     * @returns the vertical room the pill took, to stack the next one below it
+     */
     private drawLabel(
-        segment: GuideSegment,
-        text: string,
-        clean: boolean,
+        { to, text, clean }: { to: PixelPoint; text: string; clean: boolean },
+        offsetY: number,
         color: string,
         zoom: number,
-    ) {
+    ): number {
         const label = new fabric.Text(text, {
             fontSize: LABEL_FONT_PX / zoom,
             fontFamily: "sans-serif",
@@ -147,8 +169,8 @@ export default class StepRatioGuides {
         const width = (label.width ?? 0) + (2 * LABEL_PAD_X_PX) / zoom;
         const height = (label.height ?? 0) + (2 * LABEL_PAD_Y_PX) / zoom;
         // Beside the dragged end, so the hand doesn't cover it
-        const left = segment.to.x + LABEL_OFFSET_PX / zoom;
-        const top = segment.to.y - LABEL_OFFSET_PX / zoom;
+        const left = to.x + LABEL_OFFSET_PX / zoom;
+        const top = to.y - LABEL_OFFSET_PX / zoom + offsetY;
 
         this.add(
             new fabric.Rect({
@@ -165,5 +187,6 @@ export default class StepRatioGuides {
         );
         label.set({ left: left + LABEL_PAD_X_PX / zoom, top });
         this.add(label);
+        return height + LABEL_GAP_PX / zoom;
     }
 }

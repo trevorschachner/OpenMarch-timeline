@@ -149,3 +149,59 @@ describe("StepRatioGuides look", () => {
         ).toBe(false);
     });
 });
+
+describe("StepRatioGuides at a corner", () => {
+    let canvas: OpenMarchCanvas;
+    // Two segments meeting at `corner`, with fixed ends 3 steps apart so
+    // their stop grids land on the same spots
+    const corner = { x: anchor.x - 6 * pps, y: anchor.y - 9 * pps };
+    const segments = [
+        { from: anchor, to: corner, intervals: 3 },
+        {
+            from: { x: anchor.x + 3 * pps, y: anchor.y },
+            to: corner,
+            intervals: 3,
+        },
+    ];
+
+    beforeEach(() => {
+        canvas = new OpenMarchCanvas({
+            canvasRef: null,
+            fieldProperties: field,
+            uiSettings: defaultSettings,
+        });
+    });
+
+    it("keeps the two labels from covering each other", () => {
+        const g = new StepRatioGuides(canvas);
+        g.update({ segments });
+        const pills = g.objects
+            .filter((o): o is fabric.Rect => o instanceof fabric.Rect)
+            .map((o) => {
+                const top = o.top! - o.height! / 2;
+                return {
+                    left: o.left!,
+                    right: o.left! + o.width!,
+                    top,
+                    bottom: top + o.height!,
+                };
+            });
+        expect(pills).toHaveLength(2);
+        const [p, q] = pills;
+        const overlap =
+            p.left < q.right &&
+            q.left < p.right &&
+            p.top < q.bottom &&
+            q.top < p.bottom;
+        expect(overlap).toBe(false);
+    });
+
+    it("draws a stop both segments share only once", () => {
+        const g = new StepRatioGuides(canvas);
+        g.update({ segments });
+        const spots = g.objects
+            .filter((o) => o instanceof fabric.Circle)
+            .map((o) => `${Math.round(o.left!)},${Math.round(o.top!)}`);
+        expect(new Set(spots).size).toBe(spots.length);
+    });
+});
