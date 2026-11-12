@@ -46,9 +46,7 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
 ## UI-3 Cameras
 
 - **Selecting a camera** flies to it over 1.1 s, ease-in-out, with a small
-  upward arc on long moves. With reduced motion, it jumps. Pressing on the
-  scene mid-flight stops the camera where it is, so a drag takes over from
-  there; the wheel and pinch wait for the flight to land.
+  upward arc on long moves. With reduced motion, it jumps.
 - **Moving freely:**
   - the viewer picks a control scheme in the View settings panel or Settings >
     3D View, because a

@@ -319,35 +319,6 @@ describe("input while flying", () => {
     });
 });
 
-describe("grabbing the camera mid-flight", () => {
-    it("stops a fly-to where it is, and drags from there", () => {
-        const { camera, rig } = rigAt([0, 60, 80], [0, 0, 0]);
-        rig.flyTo([50, 20, 40], [10, 0, 0], { nowMs: 0 });
-        rig.update(400);
-        const mid = camera.position.clone();
-        rig.grab();
-        expect(rig.flying).toBe(false);
-        rig.update(416);
-        expect(camera.position.distanceTo(mid)).toBeLessThan(1e-6);
-        expect(rig.orbitDrag(10, 0, 432)).toBe(true);
-        rig.update(448);
-        expect(camera.position.distanceTo(mid)).toBeGreaterThan(0.1);
-    });
-
-    it("doesn't call the arrival callback for a flight it stopped", () => {
-        const { rig } = rigAt([0, 60, 80], [0, 0, 0]);
-        let arrived = 0;
-        rig.flyTo([50, 20, 40], [0, 0, 0], {
-            nowMs: 0,
-            onArrive: () => arrived++,
-        });
-        rig.update(300);
-        rig.grab();
-        for (let t = 316; t < 3000; t += 16) rig.update(t);
-        expect(arrived).toBe(0);
-    });
-});
-
 describe("moving", () => {
     it("is true while a zoom eases, a fling coasts or a fly-to runs, and false at rest", () => {
         const { rig } = rigAt([0, 60, 80], [0, 0, 0]);
