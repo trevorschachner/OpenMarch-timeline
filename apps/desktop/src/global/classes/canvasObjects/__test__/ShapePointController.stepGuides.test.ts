@@ -144,4 +144,15 @@ describe("shape step guides", () => {
         shape.destroy();
         expect(labelsOn(canvas)).toEqual([]);
     });
+
+    it("dragging an inner point of a long straight shape doesn't throw", () => {
+        // 7 points in a row, 2 steps apart, with 13 marchers: some probed
+        // stops are layouts the marcher distribution can't handle
+        const svg = [0, 1, 2, 3, 4, 5, 6]
+            .map((k, i) => `${i === 0 ? "M" : "L"} ${a.x + k * 2 * pps} ${a.y}`)
+            .join(" ");
+        const shape = makeShape(svg, 13);
+        expect(() => drag(shape, 2)).not.toThrow();
+        expect(labelsOn(canvas)).toHaveLength(2);
+    });
 });

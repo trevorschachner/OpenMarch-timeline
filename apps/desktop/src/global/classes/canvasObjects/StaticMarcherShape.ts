@@ -342,16 +342,26 @@ export class StaticMarcherShape {
                 const svgPath = ShapePoint.fromArray(moved)
                     .map((p) => p.toString())
                     .join(" ");
-                return StaticMarcherShape.distributeAlongPath({
-                    itemIds,
-                    svgPath,
-                }).every((m) =>
-                    isOnStepGrid(
-                        m,
-                        canvas.fieldProperties.centerFrontPoint,
-                        canvas.fieldProperties.pixelsPerStep,
-                    ),
-                );
+                // Some layouts can't hold every marcher (distributeAlongPath
+                // can throw or drop some); those aren't clean stops
+                try {
+                    const placed = StaticMarcherShape.distributeAlongPath({
+                        itemIds,
+                        svgPath,
+                    });
+                    return (
+                        placed.length === itemIds.length &&
+                        placed.every((m) =>
+                            isOnStepGrid(
+                                m,
+                                canvas.fieldProperties.centerFrontPoint,
+                                canvas.fieldProperties.pixelsPerStep,
+                            ),
+                        )
+                    );
+                } catch {
+                    return false;
+                }
             },
         });
     }
