@@ -101,3 +101,51 @@ describe("StepRatioGuides", () => {
         expect(label.fontSize! * 2).toBeCloseTo(LABEL_FONT_PX);
     });
 });
+
+describe("StepRatioGuides look", () => {
+    let canvas: OpenMarchCanvas;
+    const onStop = {
+        from: anchor,
+        to: { x: anchor.x - 2 * pps * 3, y: anchor.y - 3 * pps * 3 },
+        intervals: 3,
+    };
+
+    beforeEach(() => {
+        canvas = new OpenMarchCanvas({
+            canvasRef: null,
+            fieldProperties: field,
+            uiSettings: defaultSettings,
+        });
+    });
+
+    it("draws no rays, only dots", () => {
+        const g = new StepRatioGuides(canvas);
+        g.update({ segments: [onStop] });
+        expect(g.objects.some((o) => o instanceof fabric.Line)).toBe(false);
+    });
+
+    it("rings only the stop the dragged end is on", () => {
+        const g = new StepRatioGuides(canvas);
+        g.update({ segments: [onStop] });
+        const rings = g.objects.filter(
+            (o) => o instanceof fabric.Circle && o.fill === "transparent",
+        );
+        expect(rings).toHaveLength(1);
+        expect(rings[0].left).toBeCloseTo(onStop.to.x);
+        expect(rings[0].top).toBeCloseTo(onStop.to.y);
+    });
+
+    it("rings nothing when the dragged end is between stops", () => {
+        const g = new StepRatioGuides(canvas);
+        g.update({
+            segments: [
+                { ...onStop, to: { x: onStop.to.x - pps, y: onStop.to.y } },
+            ],
+        });
+        expect(
+            g.objects.some(
+                (o) => o instanceof fabric.Circle && o.fill === "transparent",
+            ),
+        ).toBe(false);
+    });
+});

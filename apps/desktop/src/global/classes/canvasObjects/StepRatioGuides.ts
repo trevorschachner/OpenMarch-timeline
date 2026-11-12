@@ -14,9 +14,8 @@ export const LABEL_FONT_PX = 12;
 const LABEL_PAD_X_PX = 6;
 const LABEL_PAD_Y_PX = 3;
 const LABEL_OFFSET_PX = 14;
-const STOP_RADIUS_PX = 4;
-const STOP_RADIUS_LIT_PX = 6;
-const RAY_STROKE_PX = 1;
+const STOP_DOT_RADIUS_PX = 2;
+const STOP_RING_RADIUS_PX = 6;
 const MUTED_FILL = "rgba(90, 90, 90, 0.85)";
 
 /** A straight segment being dragged: `from` stays put, `to` is the dragged end */
@@ -101,50 +100,30 @@ export default class StepRatioGuides {
         this.canvas.add(object);
     }
 
+    /**
+     * Draws the stops as faint dots: together they form a coarser grid, every
+     * (marchers − 1) steps. The stop the dragged end is on gets a ring.
+     */
     private drawStops(
         segment: GuideSegment,
         stops: StepStop[],
         color: string,
         zoom: number,
     ) {
-        const litRay = stops.find((stop) => sameSpot(stop, segment.to))?.ray;
-        const farthest = new Map<string, StepStop>();
-        const distance = (p: PixelPoint) =>
-            Math.hypot(p.x - segment.from.x, p.y - segment.from.y);
         for (const stop of stops) {
-            const current = farthest.get(stop.ray);
-            if (!current || distance(stop) > distance(current))
-                farthest.set(stop.ray, stop);
-        }
-
-        for (const [ray, end] of farthest) {
-            const lit = ray === litRay;
-            this.add(
-                new fabric.Line(
-                    [segment.from.x, segment.from.y, end.x, end.y],
-                    {
-                        stroke: color,
-                        strokeWidth: RAY_STROKE_PX / zoom,
-                        strokeDashArray: lit ? undefined : [2 / zoom, 3 / zoom],
-                        opacity: lit ? 0.6 : 0.25,
-                    },
-                ),
-            );
-        }
-        for (const stop of stops) {
-            const lit = stop.ray === litRay;
-            const radius = (lit ? STOP_RADIUS_LIT_PX : STOP_RADIUS_PX) / zoom;
+            const on = sameSpot(stop, segment.to);
             this.add(
                 new fabric.Circle({
                     left: stop.x,
                     top: stop.y,
                     originX: "center",
                     originY: "center",
-                    radius,
-                    fill: "transparent",
-                    stroke: color,
-                    strokeWidth: 1.5 / zoom,
-                    opacity: lit ? 1 : 0.7,
+                    radius:
+                        (on ? STOP_RING_RADIUS_PX : STOP_DOT_RADIUS_PX) / zoom,
+                    fill: on ? "transparent" : color,
+                    stroke: on ? color : undefined,
+                    strokeWidth: on ? 1.5 / zoom : 0,
+                    opacity: on ? 1 : 0.55,
                 }),
             );
         }
