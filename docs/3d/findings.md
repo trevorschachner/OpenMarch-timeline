@@ -527,6 +527,8 @@ a flat silk needs few cells, and `guard.test.ts` pins their own budgets.
   drawing holds to 60 fps (`MAINS_FPS` in `drawPolicy.ts`) except while the
   camera moves. `DrawWhenNeeded` notices a move by comparing the camera's
   matrices each frame, so the camera rig gained no hook. Battery stays at 30.
+  The counts below were taken with the cap as first built, a timer that woke
+  6 ms before the next frame was due; see "Cap rebuilt" under the table.
 - Counts, 5 s windows, frames that issued WebGL draws and
   `requestAnimationFrame` callbacks in the 3D window:
 
@@ -540,11 +542,30 @@ a flat silk needs few cells, and `guard.test.ts` pins their own budgets.
   | Resize while paused               | 75 / 676             | 39 / 39             |
   | Venue change, then undo in editor | not measured         | 303, 303            |
 
+  The animation-frame counts include the readout's own loop, which runs at
+  the display's rate while the show plays: Playing's 906 after is the 306
+  drawn frames plus its 600.
+
   Every state settles back to 0 / 0 within its wake window. The orbit
   drops because frames where the pointer hadn't moved the camera are now
   capped; a trackpad sending input every display frame still draws at 120.
   Draw calls follow frames (about 50 a frame on this fixture).
 
+- Cap rebuilt (2026-11-12, same branch, not measured in the app): the timer
+  only landed on 60 fps at 120 Hz. Simulated against `drawPolicy.ts`, a
+  frame whose work plus the timer's lateness passed about 6 ms fell to
+  31 fps at 60 Hz, and 75 and 144 Hz displays mixed two frame gaps. The cap
+  now counts display refreshes: it measures the display's interval from
+  animation-frame timestamps and draws every Nth refresh (N is the target
+  interval over the display's, rounded, at least 1). The same simulation
+  gives one even gap at every rate: 60 fps at 60 Hz, 75 at 75, 60 at 120,
+  72 at 144, and on battery 30 at 60 and 120 Hz. A frame that a wake draws
+  early restarts the count, so the cap adds no frame after it (probably the
+  6 frames over 300 in Playing). Counting costs one more animation-frame callback
+  per refresh while the window draws, and stops two refreshes after the last
+  frame, so the idle row stays 0 / 0. Expected and not measured: Playing
+  near 300 / 1,500 at 120 Hz, since the counter's callbacks join the
+  readout's.
 - Hidden, minimized and covered: Electron's Chromium stops animation frames
   for all three (checked in a bare Electron window: 121 rAF/s visible, 0
   minimized, hidden or covered, `visibilityState` "hidden"), so the demand
@@ -562,8 +583,9 @@ a flat silk needs few cells, and `guard.test.ts` pins their own budgets.
   WebGL draw functions in an init script and counting synchronous bursts;
   wall-clock fps wasn't used (other jobs loaded the machine).
 - Not run: an energy reading (`powermetrics` or Activity Monitor) on
-  battery; a 60 Hz display, where the 60 fps cap's timer (it wakes 6 ms
-  early) should be a no-op but wasn't checked.
+  battery; the table again after the cap was rebuilt; a real 60, 75 or
+  144 Hz display, where the new cadence is simulated and unit-tested but
+  not seen.
 
 ### 2026-10-11 · trevor (3d/cue-layering) · step 6, the layered renderer
 

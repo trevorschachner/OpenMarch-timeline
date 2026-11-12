@@ -1,18 +1,23 @@
 /**
  * Draws the 3D View only when something changes (docs/3d/fidelity.md P7.2).
  * The canvas runs with `frameloop="demand"`; this component decides, after
- * each frame, whether to ask for another one now, after a frame-cap delay,
- * or not at all (`drawPolicy.ts`).
+ * each frame, whether to ask for another one now, after skipping some
+ * display refreshes for the frame cap, or not at all (`drawPolicy.ts`).
  *
  * It keeps drawing while the show plays or the camera moves, and for a while
  * after anything that changes the picture: input, a store change, a show
  * edit, a resize. A paused show with a still camera draws nothing. Playback
- * holds to 60 fps (30 on battery); a moving camera draws every display frame
- * on mains power. It notices a camera move by comparing the camera's
- * matrices each frame, so the camera rig needs no hook of its own.
+ * holds to about 60 fps (30 on battery) by drawing every Nth display
+ * refresh; a moving camera draws every display frame on mains power. It
+ * notices a camera move by comparing the camera's matrices each frame, so
+ * the camera rig needs no hook of its own.
+ *
+ * While it draws, one `requestAnimationFrame` chain counts the display's
+ * refreshes: that measures the display's rate and times the capped frames.
+ * The chain stops itself two refreshes after the last frame.
  */
 import { useEffect, useRef } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { addEffect, useFrame, useThree } from "@react-three/fiber";
 import { useQueryClient } from "@tanstack/react-query";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import { useView3dSceneStore } from "./sceneStore";
@@ -22,8 +27,9 @@ import {
     cameraPoseChanged,
     createDrawState,
     createShadowState,
-    nextFrameDelay,
+    nextFrameWait,
     noteFrame,
+    noteRefresh,
     refreshShadows,
     shadowsNeedUpdate,
     wake,
@@ -54,7 +60,8 @@ export default function DrawWhenNeeded() {
     const queryClient = useQueryClient();
     const state = useRef(createDrawState());
     const shadows = useRef(createShadowState());
-    const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** The pending refresh count's animation frame, or 0 when not counting. */
+    const counting = useRef(0);
     const pose = useRef<CameraPose>([]);
 
     // Every request goes through here: extend the wake window and draw.
@@ -87,7 +94,6 @@ export default function DrawWhenNeeded() {
             window.removeEventListener("resize", onWindow);
             window.removeEventListener("focus", onWindow);
             document.removeEventListener("visibilitychange", onWindow);
-            if (timer.current) clearTimeout(timer.current);
         };
     }, [invalidate, queryClient]);
 
@@ -119,11 +125,44 @@ export default function DrawWhenNeeded() {
         };
     }, []);
 
+    // Counts display refreshes while the window draws, and asks for the
+    // capped frame when its wait runs out (`noteRefresh`).
+    const countRefreshes = useRef(() => {});
+    // The animation-frame timestamp of the frame being drawn, which names
+    // its display refresh. `useFrame` isn't given it; a frame effect is.
+    const refreshMs = useRef(0);
+    useEffect(
+        () =>
+            addEffect((timestamp) => {
+                refreshMs.current = timestamp;
+            }),
+        [],
+    );
+    useEffect(() => {
+        const onRefresh = (timestamp: number) => {
+            counting.current = 0;
+            const action = noteRefresh(state.current, timestamp);
+            if (action === "draw") invalidate();
+            if (action !== "stop")
+                counting.current = requestAnimationFrame(onRefresh);
+        };
+        countRefreshes.current = () => {
+            if (counting.current === 0)
+                counting.current = requestAnimationFrame(onRefresh);
+        };
+        return () => {
+            cancelAnimationFrame(counting.current);
+            counting.current = 0;
+            countRefreshes.current = () => {};
+        };
+    }, [invalidate]);
+
     // Before each render: decide whether the shadow map redraws. Then draw
-    // again now, after the frame cap, or sleep.
+    // again on the next refresh, a few refreshes on for the frame cap, or
+    // sleep.
     useFrame((root) => {
         const now = performance.now();
-        noteFrame(state.current, now);
+        noteFrame(state.current, refreshMs.current);
         // The rig moved the camera earlier this frame (priority -1); the
         // renderer would update its matrix anyway, a moment later.
         const camera = root.camera;
@@ -138,21 +177,16 @@ export default function DrawWhenNeeded() {
         gl.shadowMap.autoUpdate = false;
         if (clock?.playing || shadowsNeedUpdate(shadows.current, now))
             gl.shadowMap.needsUpdate = true;
-        const delay = nextFrameDelay(state.current, now, {
+        const wait = nextFrameWait(state.current, now, {
             moving: !!clock?.playing,
             onBattery: scene.onBattery,
             cameraMoving,
         });
-        if (delay === null) return;
-        if (delay === 0) {
-            invalidate();
-            return;
-        }
-        if (timer.current) return;
-        timer.current = setTimeout(() => {
-            timer.current = null;
-            invalidate();
-        }, delay);
+        if (wait === null) return;
+        // 0: draw on the next refresh. Otherwise the counter asks for the
+        // frame once `wait` refreshes have passed.
+        if (wait === 0) invalidate();
+        countRefreshes.current();
     });
 
     return null;
