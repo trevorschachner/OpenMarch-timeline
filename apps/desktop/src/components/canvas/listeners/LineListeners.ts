@@ -329,7 +329,8 @@ export default class LineListeners
         );
 
         this.canvas.sendCanvasMarchersToFront();
-        this.canvas.setGlobalNewMarcherPages(newDots);
+        // The line is drawn half a grid stroke off its true position; save the true one
+        this.canvas.setGlobalNewMarcherPages(offsetNewDots);
     }
 
     handleMouseMove(fabricEvent: fabric.IEvent<MouseEvent>) {

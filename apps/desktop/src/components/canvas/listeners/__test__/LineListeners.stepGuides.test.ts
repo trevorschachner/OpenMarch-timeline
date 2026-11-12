@@ -4,6 +4,8 @@ import OpenMarchCanvas from "@/global/classes/canvasObjects/OpenMarchCanvas";
 import CanvasMarcher from "@/global/classes/canvasObjects/CanvasMarcher";
 import FieldPropertiesTemplates from "@/global/classes/FieldProperties.templates";
 import { defaultSettings } from "@/stores/UiSettingsStore";
+import { isOnStepGrid } from "@openmarch/core";
+import MarcherPage from "@/global/classes/MarcherPage";
 import LineListeners from "../LineListeners";
 
 const field = FieldPropertiesTemplates.COLLEGE_FOOTBALL_FIELD_NO_END_ZONES;
@@ -61,6 +63,19 @@ describe("LineListeners step guides", () => {
 
     it("shows the spacing while drawing", () => {
         expect(labelsOn(canvas)).toEqual(["2 to S1 · 3 back"]);
+    });
+
+    it("hands on marcher positions that sit on grid dots", () => {
+        let saved: MarcherPage[] = [];
+        canvas.setGlobalNewMarcherPages = (pages) => {
+            saved = pages;
+        };
+        listeners.handleMouseDown(
+            mouse(start.x - 2 * 3 * pps, start.y - 3 * 3 * pps),
+        );
+        expect(saved).toHaveLength(4);
+        for (const page of saved)
+            expect(isOnStepGrid(page, field.centerFrontPoint, pps)).toBe(true);
     });
 
     it("removes the guides when the line is finished", () => {
