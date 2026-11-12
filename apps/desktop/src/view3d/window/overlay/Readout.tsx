@@ -5,8 +5,8 @@
  *
  * The show time is written every frame through a ref while the show plays;
  * React re-renders only when the page or count changes. Paused, nothing
- * runs per frame: it updates when the editor sends a clock or selection. The test ids are the ones P1.4's debug
- * readout used.
+ * runs per frame: it updates when the editor sends a clock or selection.
+ * The test ids are the ones P1.4's debug readout used.
  */
 import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@tolgee/react";
@@ -53,7 +53,7 @@ const samePageCount = (a: ReadoutCount | null, b: ReadoutCount | null) =>
  * when the sync store or its inputs change, so a still window schedules no
  * animation frames (fidelity.md P7.2).
  */
-function useLivePageCount(
+export function useLivePageCount(
     pages: readonly ReadoutPage[],
     timeRef: React.RefObject<HTMLSpanElement | null>,
     clock: CountClock,
