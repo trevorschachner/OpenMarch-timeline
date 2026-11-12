@@ -451,17 +451,15 @@ export default function CameraRig() {
                 const dx = -wheelPixels(e.deltaX, e.deltaMode);
                 const dy = -wheelPixels(e.deltaY, e.deltaMode);
                 if (action === "pan") {
-                    const rect = el.getBoundingClientRect();
-                    const toNdc = (x: number, y: number): [number, number] => [
-                        ((x - rect.left) / rect.width) * 2 - 1,
-                        -((y - rect.top) / rect.height) * 2 + 1,
-                    ];
-                    changed = rig.scrollPan(
-                        toNdc(e.clientX, e.clientY),
-                        toNdc(e.clientX + dx, e.clientY + dy),
-                        focus(),
-                        [dx, dy],
-                    );
+                    // Like a pan drag: the ground under the cursor follows
+                    // the scroll while it's near enough to hold.
+                    const from = nearGroundAt(e.clientX, e.clientY);
+                    const to =
+                        from && nearGroundAt(e.clientX + dx, e.clientY + dy);
+                    changed =
+                        from && to
+                            ? rig.grabPan(from, to, focus())
+                            : rig.pan(dx, dy, focus());
                 } else changed = rig.orbit(dx, dy);
             } else {
                 // A sideways-only swipe has nothing to zoom by.

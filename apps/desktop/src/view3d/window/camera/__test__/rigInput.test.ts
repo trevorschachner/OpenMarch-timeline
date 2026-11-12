@@ -227,45 +227,58 @@ describe("grab pan", () => {
     });
 });
 
-describe("scroll pan on a trackpad", () => {
-    /** The ground point under `ndc` (normalized device coordinates). */
-    function groundUnder(camera: PerspectiveCamera, ndc: [number, number]) {
+describe("a scroll pan between two points on screen", () => {
+    /** The ground point under `at` (normalized device coordinates). */
+    function groundUnder(
+        camera: PerspectiveCamera,
+        at: [number, number],
+    ): [number, number, number] {
         camera.updateMatrixWorld();
-        const near = new Vector3(ndc[0], ndc[1], -1).unproject(camera);
-        const far = new Vector3(ndc[0], ndc[1], 1).unproject(camera);
-        const t = near.y / (near.y - far.y);
-        return near.lerp(far, t);
+        const near = new Vector3(at[0], at[1], -1).unproject(camera);
+        const far = new Vector3(at[0], at[1], 1).unproject(camera);
+        const hit = near.lerp(far, near.y / (near.y - far.y));
+        return [hit.x, 0, hit.z];
     }
 
-    it("slides the ground point under the cursor along with the fingers", () => {
-        const { camera, rig } = rigAt([0, 14, 37], [0, 0, -29]);
+    /** What the rig is fed for a scroll from `from` to `to`: a grab pan between the ground under each. */
+    function scrollPan(
+        { camera, rig }: ReturnType<typeof rigAt>,
+        from: [number, number],
+        to: [number, number],
+    ) {
+        return rig.grabPan(
+            groundUnder(camera, from),
+            groundUnder(camera, to),
+            [0, 0, 0],
+        );
+    }
+
+    it("slides the ground point under the cursor along with the scroll", () => {
+        const view = rigAt([0, 14, 37], [0, 0, -29]);
         const from: [number, number] = [0.1, -0.4];
         const to: [number, number] = [0.25, -0.3];
-        const p = groundUnder(camera, from);
-        expect(rig.scrollPan(from, to, [0, 0, 0])).toBe(true);
-        rig.update(16);
-        const now = ndc(camera, [p.x, p.y, p.z]);
+        const held = groundUnder(view.camera, from);
+        expect(scrollPan(view, from, to)).toBe(true);
+        view.rig.update(16);
+        const now = ndc(view.camera, held);
         expect(now[0]).toBeCloseTo(to[0], 6);
         expect(now[1]).toBeCloseTo(to[1], 6);
     });
 
-    it("moves farther for the same finger travel on distant ground", () => {
+    it("moves farther for the same scroll on distant ground", () => {
         const near = rigAt([0, 14, 37], [0, 0, -29]);
-        near.rig.scrollPan([0, -0.8], [0.1, -0.8], [0, 0, 0]);
+        scrollPan(near, [0, -0.8], [0.1, -0.8]);
         const far = rigAt([0, 14, 37], [0, 0, -29]);
-        far.rig.scrollPan([0, 0.1], [0.1, 0.1], [0, 0, 0]);
+        scrollPan(far, [0, 0.1], [0.1, 0.1]);
         expect(Math.abs(far.rig.target[0])).toBeGreaterThan(
             Math.abs(near.rig.target[0]) * 2,
         );
     });
 
-    it("falls back to a pan scaled by the orbit distance above the horizon", () => {
-        const { rig } = rigAt([0, 14, 37], [0, 10, -29]);
-        expect(rig.scrollPan([0, 0.9], [0.1, 0.9], [0, 0, 0], [64, 0])).toBe(
-            true,
-        );
-        expect(rig.target[0]).toBeLessThan(0);
-        expect(rig.target[2]).toBeCloseTo(-29, 6);
+    it("is ignored during a fly-to", () => {
+        const view = rigAt([0, 14, 37], [0, 0, -29]);
+        view.rig.flyTo([50, 20, 40], [0, 0, 0], { nowMs: 0 });
+        expect(view.rig.grabPan([1, 0, 0], [0, 0, 0], [0, 0, 0])).toBe(false);
     });
 });
 

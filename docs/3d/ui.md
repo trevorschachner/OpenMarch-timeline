@@ -61,7 +61,8 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
     scroll to zoom;
   - Trackpad: scroll or drag to orbit; Shift or right-drag to pan;
   - a pan keeps the ground point under the pointer under it, on a drag and
-    on a scroll pan alike;
+    on a scroll pan alike, while that point is within 250 m; farther out,
+    near the horizon, it pans at its ordinary speed;
   - in all three, a flung orbit coasts to a stop, Ctrl or Alt + drag orbits, Shift
     or Option plus scroll pans, and a pinch zooms toward the cursor; touch
     and pen orbit with one finger, and two fingers pan and pinch;
