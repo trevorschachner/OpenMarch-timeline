@@ -183,6 +183,8 @@ export class ShapePointController extends fabric.Circle {
      * @param e - The fabric.js event object containing information about the move event.
      */
     moveHandler(event: fabric.IEvent<MouseEvent>) {
+        // fabric keeps sending moves to a point removed mid-drag (e.g. Escape deselects the shape)
+        if (!this.canvas) return;
         roundCoordinatesHandler(this, event);
         this.marcherShape.shapePath.objectCaching = false;
         if (

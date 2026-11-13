@@ -137,6 +137,20 @@ describe("shape step guides", () => {
         expect(stopsOn(canvas)).toEqual([]);
     });
 
+    it("a drag that keeps going after the shape is deselected (Escape) shows nothing and doesn't throw", () => {
+        const b = along(3);
+        const shape = makeShape(`M ${a.x} ${a.y} L ${b.x} ${b.y}`, 4);
+        const controller = drag(shape, 1);
+        shape.disableControl();
+        expect(() =>
+            controller.moveHandler({
+                e: { shiftKey: false },
+            } as fabric.IEvent<MouseEvent>),
+        ).not.toThrow();
+        expect(labelsOn(canvas)).toEqual([]);
+        expect(stopsOn(canvas)).toEqual([]);
+    });
+
     it("removing the shape clears the guides", () => {
         const b = along(3);
         const shape = makeShape(`M ${a.x} ${a.y} L ${b.x} ${b.y}`, 4);
