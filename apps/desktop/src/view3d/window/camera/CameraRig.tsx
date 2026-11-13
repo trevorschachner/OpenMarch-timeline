@@ -15,10 +15,10 @@
  *   (`controlScheme.ts`): orbits (a flung drag coasts to a stop, unless
  *   motion is reduced), grab-pans (the ground point under the pointer stays
  *   under it, on a drag and on a scroll pan alike), zooms toward the
- *   cursor on the wheel (eased) or a pinch; double-click moves the orbit
- *   center to the clicked spot (under a clicked marcher, not the ground
- *   behind it); never below the ground; any of these clears the active
- *   camera;
+ *   cursor on the wheel (eased) or a pinch; double-click turns the view
+ *   to the clicked spot and orbits about it from then on (under a clicked
+ *   marcher, not the ground behind it), the eye staying where it is; never
+ *   below the ground; any of these clears the active camera;
  * - in pick-a-seat mode, raycasts the kit's `pickTargets`, snaps to the
  *   nearest seat row and flies to a seated eye looking at the focus; Esc
  *   cancels;
@@ -484,17 +484,11 @@ export default function CameraRig() {
             const d: Vector3Tuple = [direction.x, direction.y, direction.z];
             const hit = focusSpot(o, d, pickAlong(o, d));
             if (!hit || rig.flying) return;
-            const p = camera.position;
-            const t = rig.target;
-            const target: Vector3Tuple = [hit[0], t[1], hit[2]];
-            rig.flyTo(
-                [p.x + target[0] - t[0], p.y, p.z + target[2] - t[2]],
-                target,
-                {
-                    nowMs: performance.now(),
-                    instant: prefersReducedMotion(),
-                },
-            );
+            // The eye stays where it is and the view turns to the spot.
+            rig.turnTo(hit, {
+                nowMs: performance.now(),
+                instant: prefersReducedMotion(),
+            });
             manualMove();
         };
         const onContextMenu = (e: Event) => e.preventDefault();

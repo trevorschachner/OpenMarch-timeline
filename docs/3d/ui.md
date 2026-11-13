@@ -77,8 +77,12 @@ replacing the first layout's venue and lighting bars and the wide camera bar.
     along, so orbiting afterward turns about what you zoomed into. The near
     plane follows the distance in, down to 5 cm, so a close-up isn't
     clipped;
-  - double-click to move the orbit center to the clicked spot; on a
-    performer, to the spot they stand on.
+  - double-click to orbit about the clicked spot; on a performer, about the
+    spot they stand on. The view turns to put the spot in the middle and the
+    eye stays where it is, so the orbit distance becomes the distance to the
+    spot. (It used to keep the old orbit distance and slide the eye along
+    with the center, which from the press box carried the camera back
+    through the box and the stands.)
 
   The camera can't go below ground level. Moving manually deselects the camera
   chip.

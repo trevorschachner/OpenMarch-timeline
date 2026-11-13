@@ -319,6 +319,59 @@ describe("input while flying", () => {
     });
 });
 
+describe("turning to a double-clicked spot", () => {
+    // the high school press box, aimed past the far sideline
+    const pressBox: [number, number, number] = [0, 13.9, 37.43];
+    const aim: [number, number, number] = [0, 10.26, -29.4];
+    // a marcher on the near side of the field
+    const spot: [number, number, number] = [-7.2, 0, 9];
+
+    it("keeps the eye where it is for the whole turn", () => {
+        const { camera, rig } = rigAt(pressBox, aim);
+        rig.turnTo(spot, { nowMs: 0 });
+        for (let t = 16; t < 2000; t += 16) {
+            rig.update(t);
+            expect(
+                camera.position.distanceTo(new Vector3(...pressBox)),
+            ).toBeLessThan(1e-6);
+        }
+        expect(rig.flying).toBe(false);
+    });
+
+    it("orbits about the spot afterward, at the eye's distance from it", () => {
+        const { camera, rig } = rigAt(pressBox, aim);
+        rig.turnTo(spot, { nowMs: 0 });
+        for (let t = 16; t < 2000; t += 16) rig.update(t);
+        expect(rig.target).toEqual(spot);
+        expect(rig.spherical.radius).toBeCloseTo(
+            new Vector3(...pressBox).distanceTo(new Vector3(...spot)),
+            6,
+        );
+        // the spot sits in the middle of the view
+        const at = ndc(camera, spot);
+        expect(at[0]).toBeCloseTo(0, 6);
+        expect(at[1]).toBeCloseTo(0, 6);
+    });
+
+    it("never backs away from the field, however near the spot is", () => {
+        // the old move kept the 67 m orbit distance, which put the eye 20 m
+        // behind the press box for this spot
+        const { camera, rig } = rigAt(pressBox, aim);
+        rig.turnTo(spot, { nowMs: 0, instant: true });
+        rig.update(16);
+        expect(camera.position.z).toBeCloseTo(pressBox[2], 6);
+        expect(rig.spherical.radius).toBeLessThan(40);
+    });
+
+    it("jumps at once under reduced motion", () => {
+        const { rig } = rigAt(pressBox, aim);
+        rig.turnTo(spot, { nowMs: 0, instant: true });
+        rig.update(1);
+        expect(rig.flying).toBe(false);
+        expect(rig.target).toEqual(spot);
+    });
+});
+
 describe("moving", () => {
     it("is true while a zoom eases, a fling coasts or a fly-to runs, and false at rest", () => {
         const { rig } = rigAt([0, 60, 80], [0, 0, 0]);
