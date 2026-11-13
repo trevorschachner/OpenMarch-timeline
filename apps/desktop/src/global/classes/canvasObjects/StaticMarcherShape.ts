@@ -442,27 +442,21 @@ export class StaticMarcherShape {
                 (svgSegmentLength / totalLength) * itemsRemaining,
             );
         }
-        const totalItems = itemsPerSegment.reduce((a, b) => a + b, 0);
-        if (totalItems === itemIds.length + 1) {
-            // find the segment with the most items and reduce it by 1
+        // Rounding each segment's share can leave too many or too few marchers in total
+        // (e.g. four segments each rounding 0.5 up). Take from the fullest segment, or
+        // give to the emptiest, until every marcher has exactly one place.
+        const sum = () => itemsPerSegment.reduce((a, b) => a + b, 0);
+        while (sum() > itemIds.length) {
             const maxIndex = itemsPerSegment.indexOf(
                 Math.max(...itemsPerSegment),
             );
             itemsPerSegment[maxIndex] -= 1;
-        } else if (totalItems === itemIds.length - 1) {
-            // find the segment with the most items and reduce it by 1
+        }
+        while (sum() < itemIds.length) {
             const minIndex = itemsPerSegment.indexOf(
                 Math.min(...itemsPerSegment),
             );
             itemsPerSegment[minIndex] += 1;
-        } else if (totalItems !== itemIds.length) {
-            console.warn(
-                "Mismatch between number of marchers and number of segments.",
-                {
-                    totalItems,
-                    itemIds: itemIds.length,
-                },
-            );
         }
 
         // Place marchers evenly on each segment based on length

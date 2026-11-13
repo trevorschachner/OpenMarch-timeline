@@ -3,7 +3,7 @@ import OpenMarchCanvas from "../OpenMarchCanvas";
 import FieldPropertiesTemplates from "../../FieldProperties.templates";
 import { ShapePath } from "../ShapePath";
 import { ShapePoint } from "../ShapePoint";
-import { VanillaPoint } from "../StaticMarcherShape";
+import { StaticMarcherShape, VanillaPoint } from "../StaticMarcherShape";
 import { defaultSettings } from "@/stores/UiSettingsStore";
 
 describe.todo("StaticMarcherShape", () => {
@@ -242,5 +242,29 @@ describe("ShapePath", () => {
         ];
 
         expect(shapePath.points).toEqual(newPoints);
+    });
+});
+
+describe("StaticMarcherShape.distributeAlongPath", () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, id) => ({ id }));
+
+    it("places every marcher when rounding gives too many to the segments", () => {
+        // 4 equal segments and 2 marchers to share: each rounds 0.5 up to 1
+        const placed = StaticMarcherShape.distributeAlongPath({
+            itemIds: ids(6),
+            svgPath: "M 0 0 L 10 0 L 20 0 L 30 0 L 40 0",
+        });
+        expect(placed.map((p) => p.id)).toEqual([0, 1, 2, 3, 4, 5]);
+        expect(placed.at(-1)).toMatchObject({ x: 40, y: 0 });
+    });
+
+    it("places every marcher when rounding gives too few to the segments", () => {
+        // 5 equal segments and 7 marchers to share: each rounds 1.4 down to 1
+        const placed = StaticMarcherShape.distributeAlongPath({
+            itemIds: ids(12),
+            svgPath: "M 0 0 L 10 0 L 20 0 L 30 0 L 40 0 L 50 0",
+        });
+        expect(placed.map((p) => p.id)).toEqual(ids(12).map((i) => i.id));
+        expect(placed.at(-1)).toMatchObject({ x: 50, y: 0 });
     });
 });
