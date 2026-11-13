@@ -126,6 +126,19 @@ export class RigController {
         };
     }
 
+    /**
+     * Turns the camera to look at `target` and makes it the orbit center,
+     * without moving the eye. The orbit distance becomes the eye's distance
+     * to the target. A camera that stays put can't end up inside a stand or
+     * a building, which carrying the old orbit distance over to the new
+     * center could do.
+     */
+    turnTo(target: Vector3Tuple, options: FlyOptions) {
+        this.sync();
+        const p = this.camera.position;
+        this.flyTo([p.x, p.y, p.z], target, options);
+    }
+
     /** Stops a fly-to where it is. */
     cancelFly() {
         if (!this.active) return;
