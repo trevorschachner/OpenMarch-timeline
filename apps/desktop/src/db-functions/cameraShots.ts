@@ -439,3 +439,114 @@ export async function deleteCameraPresetsInTransaction({
         .where(inArray(schema.camera_presets.id, [...presetIds]))
         .run();
 }
+
+// ------------------------------------------------- the editor's edits, each one undo step
+
+/**
+ * Puts a shot on a beat: a new shot, or, when the beat already starts one, that shot with the new
+ * values (the newest, if it has several), so the editor never makes two shots on one count.
+ */
+export async function putCameraShotInTransaction({
+    tx,
+    shot,
+}: {
+    tx: DbTransaction;
+    shot: NewCameraShotArgs;
+}): Promise<StoredCameraShot> {
+    const beatId = await storedBeatIdInTransaction({ tx, beatId: shot.beatId });
+    const onBeat = await tx
+        .select({ id: schema.camera_shots.id })
+        .from(schema.camera_shots)
+        .where(eq(schema.camera_shots.beat_id, beatId))
+        .orderBy(asc(schema.camera_shots.id))
+        .all();
+    const existing = onBeat[onBeat.length - 1];
+    if (!existing) {
+        const [created] = await createCameraShotsInTransaction({
+            tx,
+            newShots: [{ ...shot, beatId }],
+        });
+        return created!;
+    }
+    const [replaced] = await updateCameraShotsInTransaction({
+        tx,
+        modifiedShots: [
+            {
+                id: existing.id,
+                // Every value: what the old shot had and the new one leaves out goes
+                values: cameraShotValuesSchema.parse(shot.values),
+                marcherIds: shot.marcherIds ?? [],
+            },
+        ],
+    });
+    return replaced!;
+}
+
+/** {@link putCameraShotInTransaction} as one undo step. */
+export async function putCameraShot({
+    db,
+    shot,
+}: {
+    db: DbConnection;
+    shot: NewCameraShotArgs;
+}): Promise<StoredCameraShot> {
+    return transactionWithHistory(db, "putCameraShot", (tx) =>
+        putCameraShotInTransaction({ tx, shot }),
+    );
+}
+
+/** Changes shots as one undo step: a moved cut, or a field of the inspector. */
+export async function updateCameraShots({
+    db,
+    modifiedShots,
+}: {
+    db: DbConnection;
+    modifiedShots: readonly ModifiedCameraShotArgs[];
+}): Promise<StoredCameraShot[]> {
+    return transactionWithHistory(db, "updateCameraShots", (tx) =>
+        updateCameraShotsInTransaction({ tx, modifiedShots }),
+    );
+}
+
+/** Removes shots as one undo step. */
+export async function deleteCameraShots({
+    db,
+    shotIds,
+}: {
+    db: DbConnection;
+    shotIds: ReadonlySet<number>;
+}): Promise<void> {
+    return transactionWithHistory(db, "deleteCameraShots", (tx) =>
+        deleteCameraShotsInTransaction({ tx, shotIds }),
+    );
+}
+
+/** Saves a preset to the show as one undo step. */
+export async function createCameraPreset({
+    db,
+    newPreset,
+}: {
+    db: DbConnection;
+    newPreset: NewCameraPresetArgs;
+}): Promise<StoredCameraPreset> {
+    return transactionWithHistory(db, "createCameraPreset", async (tx) => {
+        const [created] = await createCameraPresetsInTransaction({
+            tx,
+            newPresets: [newPreset],
+        });
+        return created!;
+    });
+}
+
+/** Removes presets from the show as one undo step. */
+export async function deleteCameraPresets({
+    db,
+    presetIds,
+}: {
+    db: DbConnection;
+    presetIds: ReadonlySet<number>;
+}): Promise<void> {
+    return transactionWithHistory(db, "deleteCameraPresets", (tx) =>
+        deleteCameraPresetsInTransaction({ tx, presetIds }),
+    );
+}
