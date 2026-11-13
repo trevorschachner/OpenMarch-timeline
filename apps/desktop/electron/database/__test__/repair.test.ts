@@ -1237,6 +1237,72 @@ describe("DatabaseSync Repair", () => {
             ]);
         });
 
+        it("orders the camera track after the beats and marchers it names", () => {
+            const names = [
+                "camera_shot_marchers",
+                "camera_presets",
+                "camera_shots",
+                "marchers",
+                "beats",
+            ];
+            expect(
+                orderTablesForCopy(names.map((name) => ({ name }))).map(
+                    (t) => t.name,
+                ),
+            ).toEqual([
+                "camera_presets",
+                "beats",
+                "marchers",
+                "camera_shots",
+                "camera_shot_marchers",
+            ]);
+        });
+
+        it("keeps the camera track: its shots, their sets and the show's presets", async () => {
+            const originalDbPath = path.join(tempDir, "camera-track.dots");
+            const originalDb =
+                await createNewDatabaseWithMigrations(originalDbPath);
+            originalDb.exec(`
+                INSERT INTO beats (id, duration, position) VALUES (1, 0.5, 1), (2, 0.5, 2), (3, 0.5, 3);
+                INSERT INTO marchers (id, section, drill_prefix, drill_order, home_x, home_y)
+                    VALUES (1, 'Brass', 'B', 1, 4, -2), (2, 'Brass', 'B', 2, 0, 0);
+                INSERT INTO camera_presets (id, name, json)
+                    VALUES (1, 'Low and close', '{"rig":"builtin:lowSideline","tightness":"tight"}');
+                INSERT INTO camera_shots (id, beat_id, rig, rig_settings_json, subject_json, tightness, move, move_settings_json, transition, transition_length, notes)
+                    VALUES (1, 1, 'builtin:pressBox', '{}', '{"kind":"band"}', 'wide', 'hold', '{}', 'cut', NULL, NULL),
+                           (2, 3, 'show:1', '{"side":2}', '{"kind":"set"}', 'tight', 'track', '{"meters":30}', 'smooth', 2, 'Feature');
+                INSERT INTO camera_shot_marchers (id, shot_id, marcher_id) VALUES (1, 2, 1), (2, 2, 2);
+            `);
+            const cameraTables = [
+                "camera_presets",
+                "camera_shots",
+                "camera_shot_marchers",
+            ];
+            const readTables = (db: DatabaseSync) =>
+                Object.fromEntries(
+                    cameraTables.map((table) => [
+                        table,
+                        db
+                            .prepare(`SELECT * FROM "${table}" ORDER BY id`)
+                            .all(),
+                    ]),
+                );
+            const expected = readTables(originalDb);
+            originalDb.close();
+
+            const fixedPath = await repairDatabase(originalDbPath);
+
+            const fixedDb = new DatabaseSync(fixedPath, { readOnly: true });
+            try {
+                expect(readTables(fixedDb)).toEqual(expected);
+                expect(
+                    fixedDb.prepare("PRAGMA foreign_key_check").all(),
+                ).toEqual([]);
+            } finally {
+                fixedDb.close();
+            }
+        });
+
         it("refuses a file from a newer release and leaves it unchanged", async () => {
             const originalDbPath = path.join(tempDir, "newer.dots");
             const originalDb =

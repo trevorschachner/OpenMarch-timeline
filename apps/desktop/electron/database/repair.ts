@@ -62,6 +62,10 @@ const DEPENDENT_TABLE_COPY_ORDER = [
     // Shape recipes after their moves, then their members (ADR 0006)
     "timeline_shape_recipes",
     "timeline_shape_recipe_marchers",
+    // The camera track after the beats and marchers it names, a set's marchers after their shot
+    // (ADR 0015; no trigger reads them)
+    "camera_shots",
+    "camera_shot_marchers",
 ];
 
 /**

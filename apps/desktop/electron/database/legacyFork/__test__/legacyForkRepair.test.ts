@@ -173,17 +173,26 @@ describe("the frozen fork migrations", () => {
         }
     });
 
-    it("leave upstream's migrations 0000-0016 alone: the folder keeps them and adds 0017 and 0018", () => {
+    it("leave upstream's migrations 0000-0016 alone: the folder keeps them and adds 0017 and 0018, then the migrations made since", () => {
         expect(folderMigrations.map((m) => m.tag)).toEqual([
             ...folderMigrations.slice(0, 17).map((m) => m.tag),
             "0017_timeline_model",
             "0018_drop_page_era",
+            // After the collapse: they run after the repair, like on any other file
+            "0019_camera_shots",
         ]);
         expect(folderMigrations[16]!.folderMillis).toBe(
             UPSTREAM_LAST_MIGRATION_MS,
         );
     });
 });
+
+/** The tables of 0019 (ADR 0015), made after the collapse, so no fork file has them. */
+const CAMERA_TABLES = [
+    "camera_shots",
+    "camera_shot_marchers",
+    "camera_presets",
+];
 
 describe.each([20, 24, 28, 32])(
     "a timeline file a fork build saved after migration %i",
@@ -239,6 +248,18 @@ describe.each([20, 24, 28, 32])(
         it("ends with exactly the schema of a new file", async () => {
             await openFile(file);
             expect(snapshot(file).schema).toEqual(await newFileSchema());
+        });
+
+        it("takes the migrations made since the collapse after the repair: the camera track's tables, empty", async () => {
+            withDb(file, (db) => {
+                for (const table of CAMERA_TABLES)
+                    expect(rowsOf(db, table), table).toBeNull();
+            });
+            await openFile(file);
+            withDb(file, (db) => {
+                for (const table of CAMERA_TABLES)
+                    expect(rowsOf(db, table), table).toEqual([]);
+            });
         });
 
         it("drops the parked tables and empties the undo history", async () => {

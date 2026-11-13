@@ -288,8 +288,8 @@ describe.each(["in-thread", "worker"] as const)("convert on open (%s)", (m) => {
         expect(after.marcherPages).toBeNull();
         expect(after.pageEraTables).toEqual([]);
         // Not an undoable edit; no stale history or change-log rows; the undo triggers of the
-        // tables that are left are kept. The timeline-only migration only drops tables (ADR 0011),
-        // so no table is new.
+        // tables that are left are kept. The page-era drop only drops tables (ADR 0011); the
+        // camera track's tables (0019, ADR 0015) come after it, so they are new and get theirs.
         expect(after.history).toEqual([]);
         expect(after.historyStats).toMatchObject({
             cur_undo_group: 1,
@@ -325,7 +325,11 @@ describe.each(["in-thread", "worker"] as const)("convert on open (%s)", (m) => {
                 .filter((t) => !tablesBefore.includes(t.tbl_name))
                 .map((t) => t.name),
         );
-        expect(onNewTables).toEqual([]);
+        expect([...onNewTables].sort()).toEqual(
+            ["camera_presets", "camera_shot_marchers", "camera_shots"].flatMap(
+                (table) => [`${table}_dt`, `${table}_it`, `${table}_ut`],
+            ),
+        );
         expect(after.triggers).toEqual(
             [
                 ...before.triggers.filter((t) => !onPageEraTables.includes(t)),
