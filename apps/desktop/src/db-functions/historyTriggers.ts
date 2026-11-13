@@ -42,6 +42,10 @@ export const tablesWithHistory = [
     schema.timeline_shape_recipe_marchers,
     // Tempo mode: the music offset tempo edits change
     schema.tempo_settings,
+    // The Director's camera track (ADR 0015)
+    schema.camera_shots,
+    schema.camera_shot_marchers,
+    schema.camera_presets,
 ];
 
 /**
