@@ -647,9 +647,13 @@ export default class OpenMarchCanvas extends fabric.Canvas {
         if (vpt) this.setViewportTransform(vpt.slice());
     }
 
-    /** Keeps finger-sized selection handles the right size on screen as the zoom changes */
+    /**
+     * Keeps finger-sized selection handles the right size on screen as the zoom changes,
+     * and fires "viewport:changed" for overlays that size themselves by the zoom.
+     */
     setViewportTransform(vpt: number[]): fabric.Canvas {
         const result = super.setViewportTransform(vpt);
+        this.fire("viewport:changed");
         const group = this._activeGroup;
         if (group && group === this.getActiveObject() && isTouchLayout())
             applyTouchHandleSizing(group, this.getZoom(), true);

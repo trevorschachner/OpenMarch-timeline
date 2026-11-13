@@ -38,6 +38,16 @@ const sameSpot = (a: PixelPoint, b: PixelPoint) =>
 export default class StepRatioGuides {
     private readonly canvas: OpenMarchCanvas;
     private _objects: fabric.Object[] = [];
+    /** What is drawn and at which zoom, to redraw if the zoom changes mid-drag */
+    private _drawn: {
+        args: Parameters<StepRatioGuides["update"]>[0];
+        zoom: number;
+    } | null = null;
+    private readonly onViewportChanged = () => {
+        const drawn = this._drawn;
+        if (drawn && drawn.zoom !== (this.canvas.getZoom() || 1))
+            this.update(drawn.args);
+    };
 
     constructor(canvas: OpenMarchCanvas) {
         this.canvas = canvas;
@@ -63,6 +73,8 @@ export default class StepRatioGuides {
         this.clear();
         const field = this.canvas.fieldProperties;
         const zoom = this.canvas.getZoom() || 1;
+        this._drawn = { args: { segments, verify }, zoom };
+        this.canvas.on("viewport:changed", this.onViewportChanged);
         const color = rgbaToString(field.theme.shape);
 
         // Segments meeting at a corner share stops: draw each spot once
@@ -106,6 +118,8 @@ export default class StepRatioGuides {
 
     /** Removes everything this overlay drew */
     clear() {
+        this._drawn = null;
+        this.canvas.off("viewport:changed", this.onViewportChanged);
         if (this._objects.length === 0) return;
         this.canvas.remove(...this._objects);
         this._objects = [];

@@ -204,4 +204,39 @@ describe("StepRatioGuides at a corner", () => {
             .map((o) => `${Math.round(o.left!)},${Math.round(o.top!)}`);
         expect(new Set(spots).size).toBe(spots.length);
     });
+
+    it("resizes to match a zoom that changes mid-drag", () => {
+        const g = new StepRatioGuides(canvas);
+        g.update({
+            segments: [
+                {
+                    from: anchor,
+                    to: { x: anchor.x, y: anchor.y - 3 * pps },
+                    intervals: 3,
+                },
+            ],
+        });
+        canvas.setZoom(2);
+        const label = g.objects.find(
+            (o) => o instanceof fabric.Text,
+        ) as fabric.Text;
+        expect(label.fontSize! * 2).toBeCloseTo(LABEL_FONT_PX);
+        expect(texts(g)).toEqual(["1 back"]);
+    });
+
+    it("stops following the zoom once cleared", () => {
+        const g = new StepRatioGuides(canvas);
+        g.update({
+            segments: [
+                {
+                    from: anchor,
+                    to: { x: anchor.x, y: anchor.y - 3 * pps },
+                    intervals: 3,
+                },
+            ],
+        });
+        g.clear();
+        canvas.setZoom(2);
+        expect(g.objects).toHaveLength(0);
+    });
 });
