@@ -58,6 +58,7 @@ import { useView3dWindowStore } from "@/stores/View3dWindowStore";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { isWebBuild } from "@/utilities/webBuild";
 import { view3dAutoOpenOnShow } from "./view3dAutoOpen";
+import { useCinemaDevApi } from "./cinemaDevApi";
 import {
     VIEW3D_AUTO_OPEN_SETTING,
     VIEW3D_CLOCK_CHANNEL,
@@ -465,5 +466,7 @@ export function useView3dPlaybackRequests() {
 export function View3dPublisher() {
     useView3dPublisher();
     useView3dPlaybackRequests();
+    // Until the camera track has an editor: a dev console way to store one
+    useCinemaDevApi(import.meta.env.DEV);
     return null;
 }
