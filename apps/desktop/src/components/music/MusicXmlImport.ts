@@ -16,6 +16,7 @@ import { updatePagesInTransaction } from "@/db-functions";
 import { db } from "@/global/database/db";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { itemGeometryKeys } from "@/hooks/queries/useItems";
+import { invalidateCameraTrack } from "@/hooks/queries/useCameraShots";
 import { conToastError } from "@/utilities/utils";
 import tolgee from "@/global/singletons/Tolgee";
 import {
@@ -246,6 +247,8 @@ const useMusicXmlMutation = <TArgs>(
             void queryClient.invalidateQueries({
                 queryKey: itemGeometryKeys.all(),
             });
+            // And camera shots
+            void invalidateCameraTrack(queryClient);
             // This happens twice to bypass the errors. There's likely a better solution
             await fetchTimingObjects();
             await fetchTimingObjects();

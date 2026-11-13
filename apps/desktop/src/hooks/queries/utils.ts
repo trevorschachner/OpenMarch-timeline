@@ -50,6 +50,9 @@ const singleTableNameToQueryKey = (tableName: string): string[][] => {
         case "timeline_slot_destinations":
         case "timeline_held_marks":
             return [];
+        // A set's marchers are read with their shots (`getCameraShots`, ADR 0015)
+        case "camera_shot_marchers":
+            return [["camera_shots"]];
         default:
             return [[tableName]];
     }

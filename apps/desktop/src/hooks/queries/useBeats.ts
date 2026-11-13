@@ -21,6 +21,7 @@ import {
 } from "@/db-functions";
 import { DEFAULT_STALE_TIME } from "./constants";
 import { itemGeometryKeys } from "./useItems";
+import { invalidateCameraTrack } from "./useCameraShots";
 
 /**
  * Arguments for shifting beats
@@ -115,6 +116,8 @@ export const deleteBeatsMutationOptions = (qc: QueryClient) => {
             });
             // Item Outline changes on the deleted beats were carried to other beats
             void qc.invalidateQueries({ queryKey: itemGeometryKeys.all() });
+            // And camera shots
+            void invalidateCameraTrack(qc);
         },
         onError: (e, variables) => {
             conToastError(tolgee.t("audio.beats.delete.error"), e, variables);

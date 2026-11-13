@@ -31,6 +31,7 @@ import { measureKeys } from "@/hooks/queries/useMeasures";
 import { beatKeys } from "@/hooks/queries/useBeats";
 import { pageKeys } from "@/hooks/queries/usePages";
 import { itemGeometryKeys } from "@/hooks/queries/useItems";
+import { invalidateCameraTrack } from "@/hooks/queries/useCameraShots";
 import { toast } from "sonner";
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
 import tolgee from "@/global/singletons/Tolgee";
@@ -447,6 +448,8 @@ const useAudioPlayerMutation = <TArgs>(
             void queryClient.invalidateQueries({
                 queryKey: itemGeometryKeys.all(),
             });
+            // And camera shots
+            void invalidateCameraTrack(queryClient);
 
             if (successKey) toast.success(tolgee.t(successKey));
         },
