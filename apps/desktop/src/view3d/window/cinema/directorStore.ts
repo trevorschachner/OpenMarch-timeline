@@ -15,6 +15,7 @@ import {
     type CinemaShot,
 } from "@openmarch/core";
 import { useCameraStore } from "../camera/cameraStore";
+import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 
 export interface DirectorState {
     /** Whether the Director has the camera. */
@@ -55,16 +56,26 @@ useCameraStore.subscribe((state, prev) => {
     if (chose || marked) useDirectorStore.getState().setDirecting(false);
 });
 
+// While the editor's Cinematics workspace is open the Director has the camera,
+// so the track being edited is what the 3D View shows. The viewer can still
+// take the camera (any drag, or choosing one), and D gives it back.
+useView3dSyncStore.subscribe((state, prev) => {
+    if (state.cinematics && !prev.cinematics)
+        useDirectorStore.getState().setDirecting(true);
+});
+
 /** The setting that shows the Director outside dev builds: "1" is on. */
 export const DIRECTOR_STORAGE_KEY = "view3d.director";
 
 /**
- * Whether the Director is offered: in dev builds and lab test builds, or when the
- * {@link DIRECTOR_STORAGE_KEY} setting is "1". The flag goes away when the
- * camera track gets its editor.
+ * Whether the Director is offered: in dev builds and lab test builds, when the
+ * {@link DIRECTOR_STORAGE_KEY} setting is "1", or while the editor's
+ * Cinematics workspace is open.
  */
 export function directorAvailable(): boolean {
     if (import.meta.env.DEV || webChannel === "lab") return true;
+    // The track's editor is open: its output must be reachable
+    if (useView3dSyncStore.getState().cinematics) return true;
     try {
         return localStorage.getItem(DIRECTOR_STORAGE_KEY) === "1";
     } catch {

@@ -208,6 +208,10 @@ export default function CameraRig() {
         rig.jumpTo(start, kit.focus);
         flyToSeatRef.current(seat);
         store._setActive(opening.listed ? seat.id : null);
+        // The editor's Cinematics workspace was open before the venue was
+        // built: the Director has the camera, not the opening seat
+        if (useView3dSyncStore.getState().cinematics)
+            useDirectorStore.getState().setDirecting(true);
     }, [kit, kitId, rig]);
 
     // An edit to the list that removes the active camera leaves a free view.

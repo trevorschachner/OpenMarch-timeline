@@ -7,6 +7,8 @@
  * - `selection` on change;
  * - `hidden-props` (the props hidden on the field, a local UI setting) on
  *   change;
+ * - `cinema` (whether the Cinematics workspace is open, and its safe frame)
+ *   on change;
  * - `invalidate` for every query the editor invalidates (writes, undo, redo
  *   and rolled-back transactions all end in `invalidateQueries`), and of
  *   `VIEW3D_TIMELINE_QUERY_KEY` after every committed timeline change.
@@ -59,8 +61,10 @@ import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { isWebBuild } from "@/utilities/webBuild";
 import { view3dAutoOpenOnShow } from "./view3dAutoOpen";
 import { useCinemaDevApi } from "./cinemaDevApi";
+import { useCinematicsModeStore } from "@/stores/CinematicsModeStore";
 import {
     VIEW3D_AUTO_OPEN_SETTING,
+    VIEW3D_CINEMA_CHANNEL,
     VIEW3D_CLOCK_CHANNEL,
     VIEW3D_HIDDEN_PROPS_CHANNEL,
     VIEW3D_INVALIDATE_CHANNEL,
@@ -239,6 +243,14 @@ export function useView3dPublisher() {
         );
     }, []);
 
+    const sendCinema = useCallback(() => {
+        const { on, safeFrame } = useCinematicsModeStore.getState();
+        window.electron.publishToView3d(VIEW3D_CINEMA_CHANNEL, {
+            on,
+            safeFrame,
+        });
+    }, []);
+
     // Window state, hello and venue requests. Main pushes the state when the
     // window opens or closes; a hello also means it's open. An editor that
     // (re)loads with a window already open asks, after subscribing.
@@ -265,6 +277,7 @@ export function useView3dPublisher() {
                 sendClock();
                 sendSelection();
                 sendHiddenProps();
+                sendCinema();
             }),
             electron.onView3dVenueChangeRequest((request) => {
                 if (request?.cameras !== undefined) {
@@ -300,6 +313,7 @@ export function useView3dPublisher() {
         sendClock,
         sendSelection,
         sendHiddenProps,
+        sendCinema,
         updateVenue,
         updateCameras,
         setWindowOpen,
@@ -366,6 +380,13 @@ export function useView3dPublisher() {
     useEffect(() => {
         if (windowOpen) sendHiddenProps();
     }, [windowOpen, hiddenPropIds, sendHiddenProps]);
+
+    // Cinematics: the window plays the Director while the workspace is open
+    const cinematics = useCinematicsModeStore((s) => s.on);
+    const safeFrame = useCinematicsModeStore((s) => s.safeFrame);
+    useEffect(() => {
+        if (windowOpen) sendCinema();
+    }, [windowOpen, cinematics, safeFrame, sendCinema]);
 
     useEffect(() => {
         if (!windowOpen) return;

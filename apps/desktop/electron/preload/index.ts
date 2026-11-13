@@ -47,6 +47,7 @@ const VIEW3D_PUBLISH_CHANNELS: readonly string[] = [
     "view3d:selection",
     "view3d:invalidate",
     "view3d:hidden-props",
+    "view3d:cinema",
 ] satisfies View3dPublishChannel[];
 
 function domReady(

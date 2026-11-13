@@ -19,6 +19,12 @@ export const VIEW3D_INVALIDATE_CHANNEL = "view3d:invalidate";
  * local UI setting, not show data), which the window doesn't draw either.
  */
 export const VIEW3D_HIDDEN_PROPS_CHANNEL = "view3d:hidden-props";
+/**
+ * Whether the editor's Cinematics workspace is open, and the safe frame it
+ * asks for (local UI state, not show data). While it is open the window
+ * plays the Director, so the track being edited is what the 3D View shows.
+ */
+export const VIEW3D_CINEMA_CHANNEL = "view3d:cinema";
 /** Main → editor: whether a 3D View window is open (a boolean push). */
 export const VIEW3D_WINDOW_STATE_CHANNEL = "view3d:window-state";
 /**
@@ -58,6 +64,7 @@ export const VIEW3D_PUBLISH_CHANNELS = [
     VIEW3D_SELECTION_CHANNEL,
     VIEW3D_INVALIDATE_CHANNEL,
     VIEW3D_HIDDEN_PROPS_CHANNEL,
+    VIEW3D_CINEMA_CHANNEL,
 ] as const;
 export type View3dPublishChannel = (typeof VIEW3D_PUBLISH_CHANNELS)[number];
 
@@ -103,6 +110,16 @@ export function hiddenPropsOf(
             .filter(Number.isFinite)
             .sort((a, b) => a - b),
     };
+}
+
+/** A picture shape drawn over the 3D View as a guide, or none. */
+export const VIEW3D_SAFE_FRAMES = ["off", "16:9", "2.39:1"] as const;
+export type View3dSafeFrame = (typeof VIEW3D_SAFE_FRAMES)[number];
+
+export interface View3dCinema {
+    /** The Cinematics workspace is open in the editor */
+    on: boolean;
+    safeFrame: View3dSafeFrame;
 }
 
 export interface View3dInvalidate {
@@ -181,6 +198,7 @@ export interface View3dPayloads {
     [VIEW3D_SELECTION_CHANNEL]: View3dSelection;
     [VIEW3D_INVALIDATE_CHANNEL]: View3dInvalidate;
     [VIEW3D_HIDDEN_PROPS_CHANNEL]: View3dHiddenProps;
+    [VIEW3D_CINEMA_CHANNEL]: View3dCinema;
 }
 
 /**
@@ -253,6 +271,14 @@ export function isView3dInvalidate(value: unknown): value is View3dInvalidate {
         isRecord(value) &&
         Array.isArray(value.queryKeys) &&
         value.queryKeys.every((key) => Array.isArray(key))
+    );
+}
+
+export function isView3dCinema(value: unknown): value is View3dCinema {
+    return (
+        isRecord(value) &&
+        typeof value.on === "boolean" &&
+        (VIEW3D_SAFE_FRAMES as readonly unknown[]).includes(value.safeFrame)
     );
 }
 

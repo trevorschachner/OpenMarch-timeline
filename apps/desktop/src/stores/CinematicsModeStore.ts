@@ -1,12 +1,9 @@
 import { create } from "zustand";
 import { usePreviewModeStore } from "./PreviewModeStore";
+import type { View3dSafeFrame } from "@/view3d/sync/protocol";
 
 /** The safe-frame overlay the 3D View draws: a picture shape, or none. */
-export type SafeFrame = "off" | "16:9" | "2.39:1";
-
-/** The next safe frame, in the order the toggle steps through. */
-export const nextSafeFrame = (frame: SafeFrame): SafeFrame =>
-    frame === "off" ? "16:9" : frame === "16:9" ? "2.39:1" : "off";
+export type SafeFrame = View3dSafeFrame;
 
 /**
  * Cinematics: the workspace that edits the show's camera track (ADR 0015). The drill is watched,

@@ -39,6 +39,9 @@ import { AutoOpenQuestion } from "./AutoOpenQuestion";
 import { QualityNotice } from "./QualityNotice";
 import { Readout } from "./Readout";
 import { SettingsPanel } from "./SettingsPanel";
+import { SafeFrameButton } from "./SafeFrame";
+import { directorAvailable } from "../cinema/directorStore";
+import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
 import { PAUSED_POSE_KEY, TransportBar } from "./TransportBar";
 import { useFullscreen, usePointerIdle } from "./useFullscreen";
 import { useVenueRequest } from "./VenueControls";
@@ -193,6 +196,7 @@ export default function View3dOverlay() {
     const hidden = usePointerIdle(
         isFullscreen && !settingsOpen && !camerasOpen,
     );
+    const cinematics = useView3dSyncStore((s) => s.cinematics);
     const closeSettings = () => setSettingsOpen(false);
     const closeCameras = () => setCamerasOpen(false);
     usePlaybackShortcuts();
@@ -258,6 +262,10 @@ export default function View3dOverlay() {
                             iconOnly
                             testId="view3d-fullscreen"
                         />
+                        {/* With the Director: a frame is for judging its shots */}
+                        {(cinematics || directorAvailable()) && (
+                            <SafeFrameButton />
+                        )}
                         <ToggleButton
                             pressed={settingsOpen}
                             onClick={() => setSettingsOpen((open) => !open)}
