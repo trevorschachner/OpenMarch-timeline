@@ -81,7 +81,12 @@ export default class MarcherLine extends fabric.Line {
         x2: number;
         y2: number;
     } => {
-        if (!this.x1 || !this.x2 || !this.y1 || !this.y2) {
+        if (
+            this.x1 === undefined ||
+            this.x2 === undefined ||
+            this.y1 === undefined ||
+            this.y2 === undefined
+        ) {
             console.error("Line coordinates not set. Cannot get coordinates");
             return {
                 x1: 0,
@@ -126,10 +131,10 @@ export default class MarcherLine extends fabric.Line {
             x2?: number;
             y2?: number;
         } = {};
-        if (x1) newCoords.x1 = x1 + this.gridOffset;
-        if (y1) newCoords.y1 = y1 + this.gridOffset;
-        if (x2) newCoords.x2 = x2 + this.gridOffset;
-        if (y2) newCoords.y2 = y2 + this.gridOffset;
+        if (x1 !== undefined) newCoords.x1 = x1 + this.gridOffset;
+        if (y1 !== undefined) newCoords.y1 = y1 + this.gridOffset;
+        if (x2 !== undefined) newCoords.x2 = x2 + this.gridOffset;
+        if (y2 !== undefined) newCoords.y2 = y2 + this.gridOffset;
         this.set(newCoords as Partial<this>);
         return this;
     };

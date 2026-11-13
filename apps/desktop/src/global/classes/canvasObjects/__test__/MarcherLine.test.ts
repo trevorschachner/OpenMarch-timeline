@@ -116,4 +116,33 @@ describe("MarcherLine", () => {
             }
         });
     });
+
+    describe("coordinates on the field's left or top edge", () => {
+        const line = () =>
+            new MarcherLine({
+                x1: 0,
+                y1: 0,
+                x2: 100,
+                y2: 100,
+                startPageId: 0,
+                endPageId: 2,
+            });
+
+        it("reads an end at 0 as a real position", () => {
+            const l = line();
+            l.set({ x1: 0, y1: 40 });
+            expect(l.getCoordinates()).toEqual({
+                x1: -l.gridOffset,
+                y1: 40 - l.gridOffset,
+                x2: 100 - l.gridOffset,
+                y2: 100 - l.gridOffset,
+            });
+        });
+
+        it("moves an end to 0", () => {
+            const l = line().setCoordinates({ x1: 30, y1: 30 });
+            l.setCoordinates({ x1: 0, y1: 0 });
+            expect(l.getCoordinates()).toMatchObject({ x1: 0, y1: 0 });
+        });
+    });
 });
