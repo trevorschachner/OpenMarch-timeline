@@ -2930,7 +2930,9 @@
             "pickSeatTooltip": "Pick a seat: click a seat in the stands to sit there",
             "venue": "Venue",
             "freeCamera": "Free view",
-            "director": "Director"
+            "director": "Director",
+            "safeFrame": "Safe frame: {frame}",
+            "safeFrameOff": "off"
         },
         "readout": {
             "count": "Count {count} of {total}",
@@ -3842,6 +3844,142 @@
     "workspace": {
         "label": "Workspace",
         "editor": "Editor",
-        "preview": "Preview"
+        "preview": "Preview",
+        "cinematics": "Cinematics"
+    },
+    "cinema": {
+        "title": "Cinematics",
+        "summary": "{count, plural, =0 {No camera shots yet} one {# camera shot} other {# camera shots}}",
+        "lane": {
+            "label": "Camera",
+            "empty": "No shots yet. Drag a preset here, or press 1–9.",
+            "cut": "Cut into {label}",
+            "count": "Count {count}",
+            "tie": "{label}. {count, plural, one {# older shot is} other {# older shots are}} hidden on this count: delete this shot to remove them too."
+        },
+        "rig": {
+            "pressBox": "Press box",
+            "yard25": "25 yard line",
+            "topDown": "Top down",
+            "endZone": "End zone",
+            "lowSideline": "Low sideline",
+            "frontRow": "Front row",
+            "aerial": "Aerial",
+            "closeUp": "Close-up",
+            "follow": "Follow",
+            "withSide": "{rig}, side {side}",
+            "venueCamera": "Venue camera",
+            "savedView": "Saved view",
+            "missing": "Camera missing"
+        },
+        "move": {
+            "hold": "Hold",
+            "pushIn": "Push in",
+            "pullOut": "Pull out",
+            "boomUp": "Boom up",
+            "boomDown": "Boom down",
+            "track": "Track",
+            "orbit": "Orbit",
+            "craneOver": "Crane over",
+            "drift": "Drift"
+        },
+        "transition": {
+            "cut": "Cut",
+            "smooth": "Smooth",
+            "whip": "Whip",
+            "craneThrough": "Crane through"
+        },
+        "tightness": {
+            "wide": "Wide",
+            "medium": "Medium",
+            "tight": "Tight",
+            "closeUp": "Close-up"
+        },
+        "subject": {
+            "band": "Whole band",
+            "center": "Band's center",
+            "set": "{count, plural, =0 {Picked marchers} one {# picked marcher} other {# picked marchers}}",
+            "deletedTag": "Deleted tag",
+            "deletedMarcher": "Deleted marcher",
+            "region": "Field region",
+            "spot": "Fixed spot"
+        },
+        "why": {
+            "subject": "{subject} ({count, plural, one {# marcher} other {# marchers}})",
+            "nobody": "{subject} (nobody, so the whole field)",
+            "following": "Following {who}, {tightness}, leading {lead, plural, one {# count} other {# counts}}.",
+            "framing": "Framing {who}, {tightness}. Camera: {rig}.",
+            "tightness": {
+                "wide": "wide",
+                "medium": "medium",
+                "tight": "tight",
+                "closeUp": "close-up"
+            }
+        },
+        "inspector": {
+            "title": "Cinematics",
+            "shotOf": "Shot {index} of {total}",
+            "shotOfAt": "Shot {index} of {total} · from count {count}",
+            "deleteShot": "Delete shot",
+            "noShot": "No shot selected",
+            "noShotHint": "Click a block in the Camera lane to edit it, or add a shot where the playhead is.",
+            "noShotsHint": "This show has no camera shots yet. Add one where the playhead is, or drag a preset onto the Camera lane.",
+            "addShot": "Add a shot at the playhead",
+            "subject": "Subject",
+            "sections": "Sections",
+            "tags": "Tags",
+            "useSelection": "{count, plural, =0 {Use field selection} one {Use field selection (# marcher)} other {Use field selection (# marchers)}}",
+            "useSelectionNone": "Select marchers on the field to use them",
+            "rig": "Rig",
+            "rigBroadcast": "Broadcast",
+            "rigVenue": "Venue",
+            "rigMine": "Mine",
+            "rigVenueNote": "This shot uses one of the venue's cameras. Pick a rig above to change it.",
+            "rigMissingNote": "Camera missing, using its last position.",
+            "side": "Side of the field",
+            "sideN": "Side {side}",
+            "tightness": "Tightness",
+            "move": "Move",
+            "transition": "Transition",
+            "transitionLength": "Transition length in counts; empty uses the usual length",
+            "lengthAuto": "Auto",
+            "notes": "Notes",
+            "notesPlaceholder": "What this shot is for"
+        },
+        "palette": {
+            "title": "Shot palette",
+            "hintReplace": "Click a card to change the selected shot, or drag it onto the Camera lane to add one.",
+            "hintAdd": "Click a card to add a shot at the playhead, or drag it onto the Camera lane.",
+            "showPreset": "Saved in this show",
+            "saveAsPreset": "Save shot as preset",
+            "namePlaceholder": "Preset name",
+            "save": "Save",
+            "deletePreset": "Delete preset {name}"
+        },
+        "preset": {
+            "box": "Press box",
+            "yard25L": "25, side 1",
+            "yard25R": "25, side 2",
+            "topDown": "Top down",
+            "endZone": "End zone",
+            "lowSideline": "Low sideline",
+            "closeUp": "Close-up",
+            "follow": "Follow",
+            "craneOver": "Crane over",
+            "cableCam": "Cable cam",
+            "pushIn": "Push in"
+        },
+        "safeFrame": {
+            "title": "Safe frame in the 3D View",
+            "off": "Off",
+            "hint": "Shades what a video of that shape would crop. Open the 3D View to see it."
+        },
+        "errors": {
+            "addShot": "Couldn't add the camera shot",
+            "updateShot": "Couldn't change the camera shot",
+            "deleteShot": "Couldn't delete the camera shot",
+            "savePreset": "Couldn't save the camera preset",
+            "deletePreset": "Couldn't delete the camera preset"
+        }
     }
 }

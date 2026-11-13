@@ -19,7 +19,7 @@ import {
     playbackStartInfoRef,
     restartLivePlaybackAt,
 } from "@/components/timeline/audio/AudioPlayer";
-import { isPreviewMode } from "@/stores/PreviewModeStore";
+import { watchesShow } from "@/stores/CinematicsModeStore";
 // Tempo mode: its own tiny store, so the transport doesn't load the tempo lanes
 import { useTempoModeStore } from "@/tempo/tempoModeStore";
 
@@ -93,7 +93,7 @@ export function navigateTimelinePages(
         // UI-17: going to a page takes the loop there (in Expert the loop follows the window anyway)
         // Not in Preview, which has no loop on screen: it stays for the Editor
         // (`useBasicModeGuards`)
-        if (state.loop && !state.isolation && !isPreviewMode())
+        if (state.loop && !state.isolation && !watchesShow())
             state.setLoop({ start: target.range.start, end: target.range.end });
     } else state.selectHome();
     return true;
@@ -221,7 +221,7 @@ export function stopTimelinePlayback(
     if (!useTimelineSelectionStore.getState().playback) return;
     // Preview plays like a video: stopping, or reaching the end of the show, pauses where it is;
     // so does tempo mode, as a DAW's Stop does
-    endRequest = end ?? (isPreviewMode() || tempoModeOn() ? "pause" : "stop");
+    endRequest = end ?? (watchesShow() || tempoModeOn() ? "pause" : "stop");
     setIsPlaying(false);
 }
 
@@ -439,7 +439,7 @@ export function toggleTimelinePlayback({
         stopTimelinePlayback(setIsPlaying);
         return;
     }
-    if (isPreviewMode()) {
+    if (watchesShow()) {
         playPreview(setIsPlaying);
         return;
     }
@@ -523,7 +523,7 @@ export function playTimelineOn({
         return;
     }
     const state = useTimelineSelectionStore.getState();
-    if (state.isolation || isPreviewMode() || tempoModeOn()) {
+    if (state.isolation || watchesShow() || tempoModeOn()) {
         toggleTimelinePlayback({ isPlaying, setIsPlaying });
         return;
     }
@@ -546,7 +546,7 @@ export function playTimelinePage({
         pauseTimelinePlayback(setIsPlaying);
         return;
     }
-    if (isPreviewMode()) {
+    if (watchesShow()) {
         playPreview(setIsPlaying);
         return;
     }
@@ -573,7 +573,7 @@ export function playTimelinePage({
 export function toggleTimelineLoop(): void {
     const state = useTimelineSelectionStore.getState();
     // Tempo mode loops the selected measures instead (`playTempoMode`)
-    if (state.isolation || isPreviewMode() || tempoModeOn()) return;
+    if (state.isolation || watchesShow() || tempoModeOn()) return;
     if (state.loop) {
         state.setLoop(null);
         return;

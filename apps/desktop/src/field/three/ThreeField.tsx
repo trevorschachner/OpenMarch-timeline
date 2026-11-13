@@ -90,6 +90,7 @@ import { dropMarchersOnTimeline } from "@/field/fieldDrop";
 import { FieldMarchers } from "./fieldMarchers";
 import { FieldItems } from "./fieldItems";
 import FieldOverlay from "./FieldOverlay";
+import { useIsCinematicsMode } from "@/stores/CinematicsModeStore";
 import TouchModifierButtons from "@/components/canvas/touch/TouchModifierButtons";
 import FieldContextMenu, { useFieldMenu } from "./FieldContextMenu";
 import { attachFieldPointerInput } from "./fieldPointerInput";
@@ -203,6 +204,7 @@ function ThreeFieldView() {
     const { isPlaying } = useIsPlaying()!;
     const { beats, pages, countGrid } = useTimingObjects()!;
     const preview = useIsPreviewMode();
+    const cinematicsOn = useIsCinematicsMode();
     const panning = useFieldViewStore((s) => s.panning);
     const { image: fieldImage } = useFieldImage();
     // Planned once, for the layer that draws it and the field test API
@@ -467,7 +469,13 @@ function ThreeFieldView() {
     // Preview edits nothing: the editor hears no presses there at all (`EditorInput`), only
     // navigation
     const previewing = useIsPreviewMode();
-    useEffect(() => editor.setReadOnly(previewing), [editor, previewing]);
+    // Cinematics watches the drill: the field still selects (a shot's subject can be the field
+    // selection), but nothing on it moves
+    const cinematics = useIsCinematicsMode();
+    useEffect(
+        () => editor.setReadOnly(previewing || cinematics),
+        [editor, previewing, cinematics],
+    );
     // A rotation typed into the inspector belongs to its selection and page:
     // when either changes before it's saved, it's dropped (#198)
     useEffect(() => editor.selectionChanged(), [editor, selectedIds]);
@@ -559,8 +567,8 @@ function ThreeFieldView() {
             )}
             data-testid="threeField"
         >
-            {/* What a drag edits: Preview edits nothing */}
-            {!preview && (
+            {/* What a drag edits: Preview and Cinematics edit nothing on the field */}
+            {!preview && !cinematicsOn && (
                 <>
                     <TimelineIsolationBar />
                     <TimelineFromStartBadge />

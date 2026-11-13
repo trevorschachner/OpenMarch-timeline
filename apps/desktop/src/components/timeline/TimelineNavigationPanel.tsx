@@ -25,7 +25,7 @@ import {
 import { TimelineSoundButton, TimelineSpeedButton } from "./TimelineControls";
 import { PlayingTimeline } from "./TimelineModePanel";
 
-const NO_WAVEFORM = { peaksByBeat: [] };
+export const NO_WAVEFORM = { peaksByBeat: [] };
 const NO_CLIPS: TimelineInput[] = [];
 
 // The transport's controls read their own state: the same elements every render, as in the drill
@@ -40,7 +40,7 @@ const SPEED_BUTTON = <TimelineSpeedButton />;
  * (`inBoxes`, as Basic draws them) a silent placeholder counts as no audio too, as the lane sets
  * the pane's height there (UI-19).
  */
-function useWaveformLane(
+export function useWaveformLane(
     beats: readonly Beat[],
     countGrid: CountGrid,
     inBoxes = false,
@@ -66,7 +66,7 @@ function useWaveformLane(
 }
 
 /** A page box or home goes to that page, as in the drill timeline (UI-9), without the loop */
-function useGoToPage(countGrid: CountGrid) {
+export function useGoToPage(countGrid: CountGrid) {
     const { isPlaying } = useIsPlaying()!;
     return (next: TimelineSelection) => {
         if (isPlaying && next?.kind === "home") {
@@ -85,7 +85,7 @@ function useGoToPage(countGrid: CountGrid) {
 }
 
 /** The timeline's zoom, fitted to the show or not, as saved (UI-12) */
-function useSavedZoomFit() {
+export function useSavedZoomFit() {
     const zoomFitted = useUiSettingsStore(
         (s) => s.uiSettings.timelineZoomFitted,
     );

@@ -35,6 +35,10 @@ import Toaster from "./components/ui/Toaster";
 import SvgPreviewHandler from "./utilities/SvgPreviewHandler";
 import { useIsPreviewMode } from "./stores/PreviewModeStore";
 import { PreviewModeHost } from "./components/preview/PreviewMode";
+import { useIsCinematicsMode } from "./stores/CinematicsModeStore";
+import { CinematicsModeHost } from "./cinema/CinematicsModeHost";
+import CinemaInspector from "./cinema/inspector/CinemaInspector";
+import CinemaWorkspaceBar from "./cinema/CinemaWorkspaceBar";
 import WorkspaceViewSwitch from "./components/toolbar/WorkspaceViewSwitch";
 import { useEditorModeStore } from "./stores/EditorModeStore";
 import ErrorBoundary from "./ErrorBoundary";
@@ -120,6 +124,8 @@ function App() {
     const fetchUiSettings = useUiSettingsStore((s) => s.fetchUiSettings);
     // Preview watches the show: no toolbar, sidebar or inspector
     const preview = useIsPreviewMode();
+    // Cinematics edits the camera track: its own bar and inspector, and no drill tools
+    const cinematics = useIsCinematicsMode();
     const isTouchMode = useIsTouchMode();
     const windowSize = useWindowSize();
     const [inspectorChoices, setInspectorChoices] = useState<InspectorChoices>({
@@ -304,6 +310,7 @@ function App() {
                                             <View3dPublisher />
                                             <SvgPreviewHandler />
                                             <PreviewModeHost />
+                                            <CinematicsModeHost />
                                             <TitleBar showControls />
                                             <>
                                                 <div
@@ -314,7 +321,9 @@ function App() {
                                                         id="workspace"
                                                         className="relative flex h-full min-h-0 w-full min-w-0 flex-col gap-8"
                                                     >
-                                                        {preview ? (
+                                                        {cinematics ? (
+                                                            <CinemaWorkspaceBar />
+                                                        ) : preview ? (
                                                             // Only the workspace switch, to go back, and the 3D View
                                                             <div className="flex items-center justify-end gap-8">
                                                                 <View3dButton />
@@ -342,12 +351,13 @@ function App() {
                                                             )}
                                                             inert={tempoMode}
                                                         >
-                                                            {!preview && (
-                                                                <>
-                                                                    <Sidebar />
-                                                                    <SidebarModal />
-                                                                </>
-                                                            )}
+                                                            {!preview &&
+                                                                !cinematics && (
+                                                                    <>
+                                                                        <Sidebar />
+                                                                        <SidebarModal />
+                                                                    </>
+                                                                )}
                                                             <Suspense>
                                                                 <ThreeField />
                                                             </Suspense>
@@ -373,7 +383,11 @@ function App() {
                                                             }
                                                             inert={tempoMode}
                                                         >
-                                                            <Inspector />
+                                                            {cinematics ? (
+                                                                <CinemaInspector />
+                                                            ) : (
+                                                                <Inspector />
+                                                            )}
                                                         </InspectorDock>
                                                     )}
                                                 </div>
