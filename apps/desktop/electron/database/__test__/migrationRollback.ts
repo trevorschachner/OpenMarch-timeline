@@ -145,6 +145,15 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
             if (object.type === "index" && PAGE_ERA_TABLES.includes(object.tbl))
                 db.exec(object.sql);
     },
+    // The camera track (ADR 0015): three new tables, nothing else touched
+    19: (db) => {
+        dropTriggers(db);
+        dropTables(db, [
+            "camera_shot_marchers",
+            "camera_shots",
+            "camera_presets",
+        ]);
+    },
 };
 
 /**

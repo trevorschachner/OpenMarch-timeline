@@ -770,6 +770,101 @@ export const item_geometry = sqliteTable(
     ],
 );
 
+/* ====================== CAMERA TRACK ====================== */
+/*
+ * The Director's camera track (ADR 0015): the shots the 3D View's camera plays in time with the
+ * show. Its own small track, not a cue channel. The vocabulary (rigs, subjects, moves,
+ * transitions) is validated by the zod schemas in `src/view3d/core/cameraTrack.ts`, not by CHECK
+ * lists, so a new move or rig needs no migration.
+ */
+
+/**
+ * One camera shot. It starts on the click of its beat and lasts until the next shot. Of two
+ * shots on one beat the newer (higher `id`) wins. Deleting counts carries the last shot on them
+ * to the next count in the write path (`itemBeatRemap.ts`); the cascade is the backstop.
+ */
+export const camera_shots = sqliteTable(
+    "camera_shots",
+    {
+        id: integer().primaryKey(),
+        beat_id: integer()
+            .notNull()
+            .references(() => beats.id, { onDelete: "cascade" }),
+        /** `builtin:<rig>`, `kit:<kit camera id>`, `view:<saved view id>` or `show:<camera_presets.id>` */
+        rig: text().notNull(),
+        /**
+         * JSON: a built-in rig's side, yard line, height and distance back, and for a kit camera
+         * or saved view the pose it had when the shot was made (they live in `view3d_cameras`,
+         * outside undo and per venue), with the venue it belonged to.
+         */
+        rig_settings_json: text().notNull().default("{}"),
+        /** JSON `{ kind, ... }`: who the shot watches. A `set`'s marchers are in `camera_shot_marchers`. */
+        subject_json: text().notNull(),
+        /** wide, medium, tight or closeUp */
+        tightness: text().notNull(),
+        move: text().notNull(),
+        /** JSON: the move's one or two numbers */
+        move_settings_json: text().notNull().default("{}"),
+        transition: text().notNull(),
+        /** In counts from the shot's start, at least 1; null is the transition's default */
+        transition_length: integer(),
+        notes: text(),
+        ...timestamps,
+    },
+    (table) => [
+        index("camera_shots_beat_id_idx").on(table.beat_id),
+        check(
+            "camera_shots_rig_settings_check",
+            sql`json_valid(rig_settings_json)`,
+        ),
+        check("camera_shots_subject_check", sql`json_valid(subject_json)`),
+        check(
+            "camera_shots_move_settings_check",
+            sql`json_valid(move_settings_json)`,
+        ),
+        check(
+            "camera_shots_transition_length_check",
+            sql`transition_length IS NULL OR (typeof(transition_length) = 'integer' AND transition_length >= 1)`,
+        ),
+    ],
+);
+
+/**
+ * The marchers of a shot whose subject is a hand-picked set. A surrogate id, so undo restores
+ * the same row (ADR 0012 C-2).
+ */
+export const camera_shot_marchers = sqliteTable(
+    "camera_shot_marchers",
+    {
+        id: integer().primaryKey(),
+        shot_id: integer()
+            .notNull()
+            .references(() => camera_shots.id, { onDelete: "cascade" }),
+        marcher_id: integer()
+            .notNull()
+            .references(() => marchers.id, { onDelete: "cascade" }),
+    },
+    (table) => [
+        unique().on(table.shot_id, table.marcher_id),
+        index("camera_shot_marchers_marcher").on(table.marcher_id),
+    ],
+);
+
+/**
+ * The show's own saved shots (built-in presets live in code). `json` holds any of a shot's rig,
+ * subject, tightness, move and transition; a part left out keeps the shot's own.
+ */
+export const camera_presets = sqliteTable(
+    "camera_presets",
+    {
+        id: integer().primaryKey(),
+        name: text().notNull(),
+        json: text().notNull(),
+        ...timestamps,
+    },
+    (_table) => [check("camera_presets_json_check", sql`json_valid(json)`)],
+);
+
 /* =========================== VIEWS =========================== */
 /**
  * An ordered list of the beats, pages, and measures in the app.
