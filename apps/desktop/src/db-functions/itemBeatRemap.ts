@@ -7,8 +7,12 @@
  *
  * Extension point: every item table keyed by beat belongs in {@link BEAT_KEYED_ITEM_TABLES},
  * with its own uniqueness `key`; tables a file doesn't have yet are skipped by name.
+ *
+ * The Director's camera shots (`camera_shots`, ADR 0015) are keyed by beat too and follow the
+ * same two rules, as one track: a shot says what the camera does from its count on, so the last
+ * shot on deleted counts moves to the next count unless a shot is already there.
  */
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { schema } from "@/global/database/db";
 import type { DbConnection, DbTransaction } from "./types";
 import { FIRST_BEAT_ID } from "./beat";
@@ -69,7 +73,10 @@ const beatsAfterDeletion = async (
     return { order, nextBeat };
 };
 
-/** The item tables whose changes are carried past deleted beats and re-mapped onto new ones. */
+/**
+ * The beat-keyed tables whose changes are carried past deleted beats and re-mapped onto new ones:
+ * the item tables, and the camera track.
+ */
 export const BEAT_KEYED_ITEM_TABLES: readonly BeatKeyedItemTableEntry[] = [
     {
         name: "item_geometry",
@@ -96,6 +103,29 @@ export const BEAT_KEYED_ITEM_TABLES: readonly BeatKeyedItemTableEntry[] = [
                 .run();
         },
         keepsOne: true,
+    },
+    {
+        // One camera track: a count keeps one carried shot, the last in time. Newest first, so
+        // of two shots on one deleted beat the newer is kept, as it is the one that plays
+        name: "camera_shots",
+        rows: async (tx) =>
+            (
+                await tx
+                    .select({
+                        id: schema.camera_shots.id,
+                        beat_id: schema.camera_shots.beat_id,
+                    })
+                    .from(schema.camera_shots)
+                    .orderBy(desc(schema.camera_shots.id))
+                    .all()
+            ).map((r) => ({ id: r.id, beatId: r.beat_id, key: "" })),
+        move: async (tx, id, beatId) => {
+            await tx
+                .update(schema.camera_shots)
+                .set({ beat_id: beatId })
+                .where(eq(schema.camera_shots.id, id))
+                .run();
+        },
     },
 ];
 
