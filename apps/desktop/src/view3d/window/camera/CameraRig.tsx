@@ -57,9 +57,8 @@ import {
     seatAim,
 } from "./rigMath";
 import { snapToSeatRows } from "./seatSnap";
-import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useView3dSyncStore } from "@/view3d/sync/view3dSyncStore";
-import { demoTrack } from "../cinema/demoTrack";
+import { useDirectorTrack } from "../cinema/storedTrack";
 import {
     directedPose,
     toggleDirector,
@@ -164,22 +163,8 @@ export default function CameraRig() {
     const cinema = useCinemaContext(aspect);
     const cinemaRef = useRef(cinema);
     cinemaRef.current = cinema;
-    const directing = useDirectorStore((s) => s.directing);
-    const hasTrack = useDirectorStore((s) => s.track.length > 0);
-    const { countGrid } = useTimingObjects();
-
-    // Until shots are stored in the show, the Director plays a demo track.
-    useEffect(() => {
-        if (!directing || hasTrack || countGrid.storedCount === 0) return;
-        useDirectorStore
-            .getState()
-            .setTrack(
-                demoTrack(
-                    countGrid.storedCount,
-                    (count) => countGrid.timeAtBeat(count) * 1000,
-                ),
-            );
-    }, [directing, hasTrack, countGrid]);
+    // The show's stored camera track, or the demo track for a show with none
+    useDirectorTrack();
 
     const flyToSeat = (seat: CameraSeat) => {
         const aim = seatAim(seat);

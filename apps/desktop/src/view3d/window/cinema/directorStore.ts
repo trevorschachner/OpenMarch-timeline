@@ -19,7 +19,10 @@ import { useCameraStore } from "../camera/cameraStore";
 export interface DirectorState {
     /** Whether the Director has the camera. */
     directing: boolean;
-    /** The shots it plays. Empty until the rig builds the demo track. */
+    /**
+     * The shots it plays: the show's stored camera track, or the demo track
+     * for a show with none (`storedTrack.ts`). Empty until it is first on.
+     */
     track: CinemaShot[];
     /** Turning it on leaves no camera selected and ends pick-a-seat. */
     setDirecting(on: boolean): void;

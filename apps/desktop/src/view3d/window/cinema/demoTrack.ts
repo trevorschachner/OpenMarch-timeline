@@ -1,6 +1,7 @@
 /**
- * A demo camera track for the Director, until shots are stored in the show:
- * it walks the built-in presets across the show's counts.
+ * A demo camera track for the Director, played while the show has no camera
+ * shots of its own (`storedTrack.ts`): it walks the built-in presets across
+ * the show's counts.
  */
 import {
     BUILTIN_PRESETS,
