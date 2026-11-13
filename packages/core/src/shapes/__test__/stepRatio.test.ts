@@ -66,6 +66,12 @@ describe("formatStepSpacing", () => {
         ).toBe("~2.7 to S2 · 3 back");
     });
 
+    it("says nothing when both parts round to zero", () => {
+        expect(
+            formatStepSpacing({ over: 0.02, back: -0.03, clean: false }, sides),
+        ).toBe("");
+    });
+
     it("uses the field's own side names", () => {
         expect(
             formatStepSpacing(

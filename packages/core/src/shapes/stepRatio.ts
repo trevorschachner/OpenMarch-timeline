@@ -65,6 +65,7 @@ const formatSteps = (n: number, clean: boolean) =>
 /**
  * Formats spacing like a drill writer says it, e.g. "2 to S1 · 3 back".
  * A zero part is left out, and spacing that isn't whole steps starts with "~".
+ * Returns "" when both parts round to zero.
  */
 export function formatStepSpacing(
     spacing: StepSpacing,
@@ -80,6 +81,7 @@ export function formatStepSpacing(
         parts.push(
             `${formatSteps(back, clean)} ${back < 0 ? "front" : "back"}`,
         );
+    if (parts.length === 0) return "";
     const text = parts.join(" · ");
     return clean ? text : `~${text}`;
 }
