@@ -505,4 +505,36 @@ describeDbTests("the Cinematics workspace", (it) => {
             expect((await shotsNow(db)).map((s) => s.id)).toEqual([first.id]),
         );
     });
+
+    it("shows a clicked shot where it has arrived, past its transition", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result, beats } = await mount(db);
+        await putCameraShot({
+            db,
+            shot: {
+                beatId: beats[40]!,
+                values: {
+                    ...pressBox,
+                    transition: "smooth",
+                    transitionLength: 4,
+                },
+            },
+        });
+        await act(() =>
+            harnessQueryClient()!.invalidateQueries({
+                queryKey: ["camera_shots"],
+            }),
+        );
+        await waitFor(() =>
+            expect(result.getAllByTestId("camera-block")).toHaveLength(3),
+        );
+
+        fireEvent.click(result.getAllByTestId("camera-block")[2]!);
+
+        expect(useTimelineSelectionStore.getState().playheadBeat).toBe(44);
+        expect(result.getAllByTestId("camera-block-wedge")).toHaveLength(1);
+    });
 });

@@ -3,7 +3,9 @@ import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
+    VIEW3D_CINEMA_CHANNEL,
     VIEW3D_CLOCK_CHANNEL,
+    VIEW3D_PUBLISH_CHANNELS,
     VIEW3D_HIDDEN_PROPS_CHANNEL,
     VIEW3D_INVALIDATE_CHANNEL,
     VIEW3D_SELECTION_CHANNEL,
@@ -148,7 +150,8 @@ describe("view3dSyncStore", () => {
         };
         const stop = startView3dSync(api, new QueryClient());
         expect(calls.at(-1)).toBe("hello");
-        expect(calls).toHaveLength(5);
+        // One listener per publish channel, then hello
+        expect(calls).toHaveLength(VIEW3D_PUBLISH_CHANNELS.length + 1);
 
         listeners.get(VIEW3D_CLOCK_CHANNEL)?.({ seq: "bad" });
         expect(useView3dSyncStore.getState().clock).toBeNull();
@@ -165,6 +168,13 @@ describe("view3dSyncStore", () => {
         expect([...useView3dSyncStore.getState().hiddenItemIds]).toEqual([
             3, 5,
         ]);
+        listeners.get(VIEW3D_CINEMA_CHANNEL)?.({ on: true, safeFrame: "4:3" });
+        expect(useView3dSyncStore.getState().cinematics).toBe(false);
+        listeners.get(VIEW3D_CINEMA_CHANNEL)?.({ on: true, safeFrame: "16:9" });
+        expect(useView3dSyncStore.getState()).toMatchObject({
+            cinematics: true,
+            safeFrame: "16:9",
+        });
 
         stop();
         expect(listeners.size).toBe(0);

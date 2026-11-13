@@ -4,8 +4,9 @@
  *
  * - A block runs from its shot's count to the next shot's. It reads rig · subject · move, and a
  *   wedge at its start shows a transition that isn't a cut.
- * - Clicking a block makes it the one shot being edited, and shows it: the playhead goes to its
- *   start unless it is already inside it.
+ * - Clicking a block makes it the one shot being edited, and shows it: unless the playhead is
+ *   already inside it, it goes to where the shot has arrived (its start, or the end of its
+ *   transition).
  * - Dragging a block's left edge moves the cut, snapped to counts, as one undo step on release.
  * - A preset card dropped on the lane puts its shot on the count under it.
  * - Delete or Backspace on a focused block removes its shot.
@@ -112,11 +113,25 @@ function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
         const shown = axis.toView(
             displayedBeat(useTimelineSelectionStore.getState()),
         );
-        if (shown < block.start || shown >= block.end)
-            seekTimeline(countGrid, axis.toSpec(block.start), undefined, {
-                isPlaying,
-                setIsPlaying,
-            });
+        if (shown >= block.start && shown < block.end) return;
+        // Past its transition, where the shot has arrived: at its first count the camera is
+        // still where the shot before left it
+        const shot = shotById.get(block.shotId);
+        const arrival = shot
+            ? Math.ceil(
+                  wedgeBeats(
+                      shot.transition,
+                      transitionBeats(shot, block),
+                      block,
+                  ),
+              )
+            : 0;
+        seekTimeline(
+            countGrid,
+            axis.toSpec(Math.min(block.start + arrival, block.end - 1)),
+            undefined,
+            { isPlaying, setIsPlaying },
+        );
     };
 
     const onEdgeDown = (event: PointerEvent<HTMLDivElement>, index: number) => {
