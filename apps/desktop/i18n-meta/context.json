@@ -3005,5 +3005,7 @@
     "cinema.why.tightness.wide": "The shot's tightness inside the sentence that explains a camera shot ('Following Brass (42 marchers), wide, ...'). Lower case, mid-sentence.",
     "cinema.why.tightness.medium": "The shot's tightness inside the sentence that explains a camera shot. Lower case, mid-sentence.",
     "cinema.why.tightness.tight": "The shot's tightness inside the sentence that explains a camera shot. Lower case, mid-sentence.",
-    "cinema.why.tightness.closeUp": "The shot's tightness inside the sentence that explains a camera shot. Lower case, mid-sentence."
+    "cinema.why.tightness.closeUp": "The shot's tightness inside the sentence that explains a camera shot. Lower case, mid-sentence.",
+    "cinema.field.label": "Screen-reader label of the drawing on the 2D field that shows where the selected camera shot's camera is and what it sees. {rig} is the camera's place, e.g. 'Press box'.",
+    "cinema.lane.blockWithTransition": "Tooltip of a camera shot block on the timeline whose shot arrives with a transition other than a cut. {label} is the shot's description, {transition} the transition's name (Smooth, Whip, Crane through)."
 }

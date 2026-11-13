@@ -142,15 +142,16 @@ export function createSubjectPoints(
 }
 
 /**
- * The context `cameraAt` needs, for the show open in the 3D View window: its
- * field, and its marchers' positions, sections and tags (the queries the
- * performers' appearances use). Null until the positions, the marchers and
- * the field have loaded.
+ * The context `cameraAt` needs over `positions`: the show's field, and its
+ * marchers' sections and tags (the queries the performers' appearances use).
+ * Null until the positions, the marchers and the field have loaded.
  *
  * @param aspect - the picture's width over its height
  */
-export function useCinemaContext(aspect: number): CinemaContext | null {
-    const { positions } = useShowPositions();
+export function useCinemaContextOf(
+    positions: ShowPositions | null,
+    aspect: number,
+): CinemaContext | null {
     const { data: marchers } = useQuery(allMarchersQueryOptions());
     const { data: marcherIdsByTagId } = useQuery(
         marcherIdsForAllTagIdsQueryOptions(),
@@ -197,4 +198,13 @@ export function useCinemaContext(aspect: number): CinemaContext | null {
                 : null,
         [subjectPoints, fieldProperties, aspect],
     );
+}
+
+/**
+ * {@link useCinemaContextOf} for the show open in the 3D View window, whose
+ * positions come from the window's own resolver.
+ */
+export function useCinemaContext(aspect: number): CinemaContext | null {
+    const { positions } = useShowPositions();
+    return useCinemaContextOf(positions, aspect);
 }

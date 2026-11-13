@@ -231,7 +231,16 @@ function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
                                           label,
                                           count: block.hiddenShotIds.length,
                                       })
-                                    : label
+                                    : wedge > 0
+                                      ? t("cinema.lane.blockWithTransition", {
+                                            label,
+                                            transition: t(
+                                                TRANSITION_KEYS[
+                                                    shot.transition
+                                                ],
+                                            ),
+                                        })
+                                      : label
                             }
                             onClick={() => select(block)}
                             onKeyDown={(event) => {
@@ -268,9 +277,6 @@ function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
                                     viewBox="0 0 10 10"
                                     preserveAspectRatio="none"
                                 >
-                                    <title>
-                                        {t(TRANSITION_KEYS[shot.transition])}
-                                    </title>
                                     <polygon
                                         points="0,0 10,10 0,10"
                                         fill="currentColor"

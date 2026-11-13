@@ -91,6 +91,7 @@ import { FieldMarchers } from "./fieldMarchers";
 import { FieldItems } from "./fieldItems";
 import FieldOverlay from "./FieldOverlay";
 import { useIsCinematicsMode } from "@/stores/CinematicsModeStore";
+import CinemaFieldOverlay from "@/cinema/field/CinemaFieldOverlay";
 import TouchModifierButtons from "@/components/canvas/touch/TouchModifierButtons";
 import FieldContextMenu, { useFieldMenu } from "./FieldContextMenu";
 import { attachFieldPointerInput } from "./fieldPointerInput";
@@ -712,6 +713,10 @@ function ThreeFieldView() {
                 )}
                 {fieldProperties && (
                     <ShapeEditor stepPx={fieldProperties.pixelsPerStep} />
+                )}
+                {/* Cinematics: the selected shot's subject and camera */}
+                {cinematicsOn && fieldProperties && (
+                    <CinemaFieldOverlay fieldProperties={fieldProperties} />
                 )}
                 {/* Fine, Equal, From center, Add and Snap for a tablet: touch layout only */}
                 {!preview && <TouchModifierButtons marchers={marchers} />}

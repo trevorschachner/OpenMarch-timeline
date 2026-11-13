@@ -3855,7 +3855,8 @@
             "empty": "No shots yet. Drag a preset here, or press 1–9.",
             "cut": "Cut into {label}",
             "count": "Count {count}",
-            "tie": "{label}. {count, plural, one {# older shot is} other {# older shots are}} hidden on this count: delete this shot to remove them too."
+            "tie": "{label}. {count, plural, one {# older shot is} other {# older shots are}} hidden on this count: delete this shot to remove them too.",
+            "blockWithTransition": "{label}. Arrives with: {transition}"
         },
         "rig": {
             "pressBox": "Press box",
@@ -3980,6 +3981,9 @@
             "deleteShot": "Couldn't delete the camera shot",
             "savePreset": "Couldn't save the camera preset",
             "deletePreset": "Couldn't delete the camera preset"
+        },
+        "field": {
+            "label": "The selected shot's camera on the field: {rig}"
         }
     }
 }
