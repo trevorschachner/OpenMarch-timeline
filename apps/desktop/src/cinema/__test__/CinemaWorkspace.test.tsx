@@ -138,16 +138,9 @@ describeDbTests("the Cinematics workspace", (it) => {
         expect(result.getByTestId("shot-title").textContent).toBe(
             "Press box · Whole band",
         );
-        const count = probed().marchers!.filter(
-            (m) => m.type !== "prop",
-        ).length;
-        expect(result.getByTestId("shot-why").textContent).toContain(
-            "Framing Whole band (",
+        expect(result.getByTestId("shot-why").textContent).toBe(
+            "Press box · locked on Whole band at count 8",
         );
-        expect(result.getByTestId("shot-why").textContent).toContain(
-            "medium. Camera: Press box.",
-        );
-        expect(count).toBeGreaterThan(0);
         // The lit block is the same shot
         const lit = result
             .getAllByTestId("camera-block")
@@ -168,11 +161,6 @@ describeDbTests("the Cinematics workspace", (it) => {
             expect(
                 (await shotsNow(db)).find((s) => s.id === first.id)?.tightness,
             ).toBe("closeUp"),
-        );
-        await waitFor(() =>
-            expect(result.getByTestId("shot-why").textContent).toContain(
-                "close-up",
-            ),
         );
         await performUndo(db);
         expect((await shotsNow(db)).find((s) => s.id === first.id)).toEqual(
@@ -251,7 +239,7 @@ describeDbTests("the Cinematics workspace", (it) => {
             ).toMatchObject({
                 beatId: first.beatId,
                 move: "pushIn",
-                transition: "smooth",
+                transition: "cut",
             }),
         );
         expect(await shotsNow(db)).toHaveLength(2);
@@ -535,6 +523,204 @@ describeDbTests("the Cinematics workspace", (it) => {
         fireEvent.click(result.getAllByTestId("camera-block")[2]!);
 
         expect(useTimelineSelectionStore.getState().playheadBeat).toBe(44);
-        expect(result.getAllByTestId("camera-block-wedge")).toHaveLength(1);
+        // A transition that isn't a cut is a small marker on the cut
+        expect(result.getAllByTestId("camera-transition-marker")).toHaveLength(
+            1,
+        );
+    });
+
+    it("says what a palette click does: change the selected shot, or add one", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result } = await mount(db);
+        expect(result.getByTestId("palette-mode").dataset.mode).toBe("replace");
+        expect(result.getAllByTestId("preset-card")[1]!.title).toBe(
+            "Change the selected shot to 25, side 1",
+        );
+
+        // Letting go of the shot: clicks add from here on
+        fireEvent.click(result.getByTestId("palette-add-instead"));
+
+        expect(useCinematicsModeStore.getState().selectedShotId).toBeNull();
+        expect(result.getByTestId("palette-mode").dataset.mode).toBe("add");
+        expect(result.getAllByTestId("preset-card")[1]!.title).toBe(
+            "Add 25, side 1 at the playhead",
+        );
+        act(() => {
+            useTimelineSelectionStore.getState().seek(40);
+        });
+        fireEvent.click(result.getAllByTestId("preset-card")[1]!);
+        await waitFor(async () => expect(await shotsNow(db)).toHaveLength(3));
+    });
+
+    it("adds a shot at the playhead from the track's Add shot button, again and again", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result, beats } = await mount(db);
+
+        // A shot is selected, as it is right after adding one: Add shot still adds
+        act(() => {
+            useTimelineSelectionStore.getState().seek(16);
+        });
+        fireEvent.click(result.getByTestId("camera-add-shot"));
+        await waitFor(async () => expect(await shotsNow(db)).toHaveLength(3));
+        act(() => {
+            useTimelineSelectionStore.getState().seek(40);
+        });
+        fireEvent.click(result.getByTestId("camera-add-shot"));
+        await waitFor(async () => expect(await shotsNow(db)).toHaveLength(4));
+
+        const added = (await shotsNow(db)).find((s) => s.beatId === beats[16]);
+        // A locked-off angle that cuts in, and not one the track has (press box, top down)
+        expect(added).toMatchObject({
+            rig: "builtin:yard25",
+            move: "hold",
+            transition: "cut",
+            rigSettings: { side: 1 },
+        });
+        await performUndo(db);
+        expect(await shotsNow(db)).toHaveLength(3);
+    });
+
+    it("adds a shot where the track is double-clicked, on a clip too", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result, beats } = await mount(db);
+
+        // Empty track, past the last clip's start: lane beat 47 is count 48
+        at(result.getByTestId("camera-lane"), "dblclick", 472);
+        await waitFor(async () =>
+            expect(
+                (await shotsNow(db)).some((s) => s.beatId === beats[48]),
+            ).toBe(true),
+        );
+        // On the first clip
+        at(result.getAllByTestId("camera-block")[0]!, "dblclick", 151);
+        await waitFor(async () =>
+            expect(
+                (await shotsNow(db)).some((s) => s.beatId === beats[16]),
+            ).toBe(true),
+        );
+        expect(await shotsNow(db)).toHaveLength(4);
+    });
+
+    it("selects the shot instead of adding a second one on its count", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result, second } = await mount(db);
+        act(() => {
+            useTimelineSelectionStore.getState().seek(24);
+        });
+
+        fireEvent.click(result.getByTestId("camera-add-shot"));
+
+        await waitFor(() =>
+            expect(useCinematicsModeStore.getState().selectedShotId).toBe(
+                second.id,
+            ),
+        );
+        expect(await shotsNow(db)).toHaveLength(2);
+    });
+
+    it("splits the clip under the playhead in two", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result, first, beats } = await mount(db);
+        act(() => {
+            useTimelineSelectionStore.getState().seek(14);
+        });
+
+        fireEvent.click(result.getByTestId("camera-split-shot"));
+
+        await waitFor(async () => expect(await shotsNow(db)).toHaveLength(3));
+        const half = (await shotsNow(db)).find((s) => s.beatId === beats[14])!;
+        // The same angle again, ready for a new one, and the one being edited
+        expect(half).toMatchObject({
+            rig: first.rig,
+            subject: first.subject,
+            transition: "cut",
+        });
+        await waitFor(() =>
+            expect(useCinematicsModeStore.getState().selectedShotId).toBe(
+                half.id,
+            ),
+        );
+        expect(result.getAllByTestId("camera-block")).toHaveLength(3);
+    });
+
+    it("lets go of the selected shot when the empty track is clicked", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result } = await mount(db);
+
+        fireEvent.click(result.getByTestId("camera-lane"));
+
+        expect(useCinematicsModeStore.getState().selectedShotId).toBeNull();
+        expect(result.getByTestId("shot-empty")).toBeTruthy();
+    });
+
+    it("locks a shot off unless Follow the subject is turned on", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result, first } = await mount(db);
+        const follow = result.getByTestId("follow-switch");
+        expect(follow.getAttribute("aria-checked")).toBe("false");
+
+        fireEvent.click(follow);
+
+        await waitFor(async () =>
+            expect(
+                (await shotsNow(db)).find((s) => s.id === first.id)
+                    ?.rigSettings,
+            ).toEqual({ follow: true }),
+        );
+        await waitFor(() =>
+            expect(result.getByTestId("shot-why").textContent).toContain(
+                "Press box · following Whole band, leading",
+            ),
+        );
+        fireEvent.click(result.getByTestId("follow-switch"));
+        await waitFor(async () =>
+            expect(
+                (await shotsNow(db)).find((s) => s.id === first.id)
+                    ?.rigSettings,
+            ).toEqual({}),
+        );
+    });
+
+    it("draws clips edge to edge, the first one from the start of the show", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        const { result } = await mount(db);
+        const [a, b] = result.getAllByTestId("camera-block");
+        const px = (value: string) => Number.parseFloat(value);
+        // The first clip ends where the second starts (a 2 px hairline is the cut)
+        expect(px(a!.style.left) + px(a!.style.width) + 2).toBe(
+            px(b!.style.left),
+        );
+        // Its lead-in reaches back to the start
+        const lead = result.getByTestId("camera-lead-in");
+        expect(px(lead.style.left)).toBe(0);
+        expect(px(lead.style.width) + 1).toBe(px(a!.style.left));
+        // The angle is the clip's name, with who it shows under it
+        expect(a!.textContent).toBe("Press boxWhole band");
+        // Hard cuts have no marker
+        expect(result.queryByTestId("camera-transition-marker")).toBeNull();
     });
 });

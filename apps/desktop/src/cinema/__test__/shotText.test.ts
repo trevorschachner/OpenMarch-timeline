@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { cameraShotValuesSchema } from "@/view3d/core/cameraTrack";
 import {
     blockLabel,
-    rigFollows,
+    clipText,
     rigName,
     subjectCount,
     subjectName,
@@ -102,13 +102,14 @@ describe("subjects", () => {
     });
 });
 
-describe("blockLabel", () => {
-    it("reads rig, subject and move, and leaves a hold unnamed", () => {
-        expect(blockLabel(shot(), names, t)).toBe(
-            "cinema.rig.pressBox · cinema.subject.band",
-        );
+describe("a clip's words", () => {
+    it("names the angle, with who it shows under it", () => {
+        expect(clipText(shot(), names, t)).toEqual({
+            angle: "cinema.rig.pressBox",
+            detail: "cinema.subject.band",
+        });
         expect(
-            blockLabel(
+            clipText(
                 shot({
                     move: "pushIn",
                     subject: { kind: "section", section: "Trumpet" },
@@ -116,39 +117,58 @@ describe("blockLabel", () => {
                 names,
                 t,
             ),
-        ).toBe("cinema.rig.pressBox · Trumpet · cinema.move.pushIn");
+        ).toEqual({
+            angle: "cinema.rig.pressBox",
+            detail: 'cinema.clip.detailWithMove{"subject":"Trumpet","move":"cinema.move.pushIn"}',
+        });
+    });
+
+    it("reads in one line for a tooltip", () => {
+        expect(blockLabel(shot(), names, t)).toBe(
+            'cinema.clip.label{"angle":"cinema.rig.pressBox","detail":"cinema.subject.band"}',
+        );
     });
 });
 
 describe("whyLine", () => {
-    it("says what a fixed camera frames, from where", () => {
-        expect(whyLine(shot(), names, 500, t)).toBe(
-            'cinema.why.framing{"who":"cinema.why.subject{\\"subject\\":\\"cinema.subject.band\\",\\"count\\":148}","tightness":"cinema.why.tightness.medium","rig":"cinema.rig.pressBox"}',
+    it("says a locked-off shot is locked on its subject at its first count", () => {
+        expect(whyLine(shot(), names, 16, 500, t)).toBe(
+            'cinema.why.locked{"rig":"cinema.rig.pressBox","who":"cinema.subject.band","count":16}',
+        );
+        expect(whyLine(shot(), names, undefined, 0, t)).toBe(
+            'cinema.why.lockedNoCount{"rig":"cinema.rig.pressBox","who":"cinema.subject.band"}',
         );
     });
 
-    it("says who a following camera follows, and its lead in counts", () => {
-        expect(rigFollows("builtin:follow")).toBe(true);
-        expect(rigFollows("builtin:pressBox")).toBe(false);
+    it("says who a following shot follows, and its lead in counts", () => {
         const line = whyLine(
             shot({
                 rig: "builtin:follow",
+                rigSettings: { follow: true },
                 subject: { kind: "section", section: "Trumpet" },
             }),
             names,
+            16,
             500,
             t,
         );
-        expect(line).toContain("cinema.why.following");
         // 250 ms of lead at 500 ms a count
-        expect(line).toContain('"lead":0.5');
-        expect(line).toContain('\\"count\\":42');
+        expect(line).toBe(
+            'cinema.why.following{"rig":"cinema.rig.follow","who":"Trumpet","lead":0.5}',
+        );
+    });
+
+    it("adds the camera move when the shot has one", () => {
+        expect(whyLine(shot({ move: "orbit" }), names, 16, 500, t)).toContain(
+            'cinema.why.withMove{"line":"cinema.why.locked',
+        );
     });
 
     it("says so when the subject is nobody", () => {
         const line = whyLine(
             shot({ subject: { kind: "tag", tagId: 99 } }),
             names,
+            16,
             500,
             t,
         );
@@ -163,16 +183,31 @@ describe("palette cards", () => {
         t,
     );
 
-    it("lists the built-in presets, then the show's", () => {
+    it("lists the still angles first, then the ones with a camera move, the show's among them", () => {
         expect(cards[0]).toMatchObject({
             key: "builtin:box",
             name: "cinema.preset.box",
+            kind: "angle",
         });
         expect(cards[cards.length - 1]).toMatchObject({
             key: "show:3",
             name: "Brass push",
             showPresetId: 3,
+            kind: "move",
         });
+        const kinds = cards.map((card) => card.kind);
+        expect(kinds.lastIndexOf("angle")).toBeLessThan(kinds.indexOf("move"));
+        // Keys 1 to 8 are the built-in angles
+        expect(kinds.slice(0, 8).every((kind) => kind === "angle")).toBe(true);
+    });
+
+    it("makes every built-in card a locked-off angle that cuts in", () => {
+        for (const card of cards.filter((c) => c.key.startsWith("builtin:"))) {
+            const { values } = shotFromCard(card);
+            expect(values.transition).toBe("cut");
+            expect(values.rigSettings.follow).toBeUndefined();
+            expect(values.move === "hold").toBe(card.kind === "angle");
+        }
     });
 
     it("makes a new shot from a card", () => {
@@ -215,7 +250,7 @@ describe("palette cards", () => {
             subject: { kind: "set" },
             move: "hold",
             moveSettings: {},
-            transition: "craneThrough",
+            transition: "cut",
             transitionLength: null,
             notes: "Brass hit",
         });

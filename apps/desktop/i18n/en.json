@@ -145,7 +145,11 @@
             "unsetHereAndPagesMoveBack": "{count, plural, =1 {{removeKeyframe}, Page {first} moves back too} other {{removeKeyframe}, Pages {first}–{last} move back too}}",
             "unsetHereKeywords": "keyframe diamond unset set defined not defined following remove clear take back coordinate position delete",
             "splitSelectedIntoNewMove": "Split selected marchers into a new move",
-            "mergeMoveIntoPage": "Merge this move into its page"
+            "mergeMoveIntoPage": "Merge this move into its page",
+            "cinemaAddShot": "Add camera shot at playhead",
+            "cinemaAddShotKeywords": "cinematics camera clip new angle add",
+            "cinemaSplitShot": "Split camera shot at playhead",
+            "cinemaSplitShotKeywords": "cinematics camera clip razor cut blade split"
         },
         "ui": {
             "openFieldMenu": "Open the field menu",
@@ -3852,11 +3856,15 @@
         "summary": "{count, plural, =0 {No camera shots yet} one {# camera shot} other {# camera shots}}",
         "lane": {
             "label": "Camera",
-            "empty": "No shots yet. Drag a preset here, or press 1–9.",
-            "cut": "Cut into {label}",
+            "empty": "No shots yet. Double-click here to add one.",
             "count": "Count {count}",
             "tie": "{label}. {count, plural, one {# older shot is} other {# older shots are}} hidden on this count: delete this shot to remove them too.",
-            "blockWithTransition": "{label}. Arrives with: {transition}"
+            "addShot": "Add shot",
+            "addShotTip": "Add a shot at the playhead. You can also double-click the lane.",
+            "split": "Split",
+            "splitTip": "Split the shot at the playhead, so the second half can get a new angle",
+            "trim": "Trim the cut into {label}",
+            "leadIn": "{label}. Plays from the start of the show until the next shot."
         },
         "rig": {
             "pressBox": "Press box",
@@ -3867,14 +3875,14 @@
             "frontRow": "Front row",
             "aerial": "Aerial",
             "closeUp": "Close-up",
-            "follow": "Follow",
+            "follow": "High angle",
             "withSide": "{rig}, side {side}",
             "venueCamera": "Venue camera",
             "savedView": "Saved view",
             "missing": "Camera missing"
         },
         "move": {
-            "hold": "Hold",
+            "hold": "None (hold)",
             "pushIn": "Push in",
             "pullOut": "Pull out",
             "boomUp": "Boom up",
@@ -3906,16 +3914,11 @@
             "spot": "Fixed spot"
         },
         "why": {
-            "subject": "{subject} ({count, plural, one {# marcher} other {# marchers}})",
             "nobody": "{subject} (nobody, so the whole field)",
-            "following": "Following {who}, {tightness}, leading {lead, plural, one {# count} other {# counts}}.",
-            "framing": "Framing {who}, {tightness}. Camera: {rig}.",
-            "tightness": {
-                "wide": "wide",
-                "medium": "medium",
-                "tight": "tight",
-                "closeUp": "close-up"
-            }
+            "following": "{rig} · following {who}, leading {lead, plural, one {# count} other {# counts}}",
+            "locked": "{rig} · locked on {who} at count {count}",
+            "lockedNoCount": "{rig} · locked on {who}",
+            "withMove": "{line} · {move}"
         },
         "inspector": {
             "title": "Cinematics",
@@ -3923,9 +3926,9 @@
             "shotOfAt": "Shot {index} of {total} · from count {count}",
             "deleteShot": "Delete shot",
             "noShot": "No shot selected",
-            "noShotHint": "Click a block in the Camera lane to edit it, or add a shot where the playhead is.",
-            "noShotsHint": "This show has no camera shots yet. Add one where the playhead is, or drag a preset onto the Camera lane.",
-            "addShot": "Add a shot at the playhead",
+            "noShotHint": "Click a clip in the Camera lane to edit it. To add one, press Add shot, double-click the lane, or click a card below.",
+            "noShotsHint": "This show has no camera shots yet. Press Add shot, double-click the Camera lane, or click a card below.",
+            "addShot": "Add shot at the playhead",
             "subject": "Subject",
             "sections": "Sections",
             "tags": "Tags",
@@ -3945,17 +3948,24 @@
             "transitionLength": "Transition length in counts; empty uses the usual length",
             "lengthAuto": "Auto",
             "notes": "Notes",
-            "notesPlaceholder": "What this shot is for"
+            "notesPlaceholder": "What this shot is for",
+            "follow": "Follow the subject",
+            "followHint": "Off: the camera holds the framing of the shot's first count.",
+            "camera": "Camera work"
         },
         "palette": {
             "title": "Shot palette",
-            "hintReplace": "Click a card to change the selected shot, or drag it onto the Camera lane to add one.",
-            "hintAdd": "Click a card to add a shot at the playhead, or drag it onto the Camera lane.",
             "showPreset": "Saved in this show",
             "saveAsPreset": "Save shot as preset",
             "namePlaceholder": "Preset name",
             "save": "Save",
-            "deletePreset": "Delete preset {name}"
+            "deletePreset": "Delete preset {name}",
+            "replaceMode": "Clicking a card changes the selected shot's angle.",
+            "addMode": "Clicking a card adds a shot at the playhead.",
+            "addInstead": "Add as new shots instead",
+            "cardReplace": "Change the selected shot to {name}",
+            "cardAdd": "Add {name} at the playhead",
+            "moves": "With a camera move"
         },
         "preset": {
             "box": "Press box",
@@ -3965,7 +3975,7 @@
             "endZone": "End zone",
             "lowSideline": "Low sideline",
             "closeUp": "Close-up",
-            "follow": "Follow",
+            "follow": "High angle",
             "craneOver": "Crane over",
             "cableCam": "Cable cam",
             "pushIn": "Push in"
@@ -3984,6 +3994,15 @@
         },
         "field": {
             "label": "The selected shot's camera on the field: {rig}"
+        },
+        "clip": {
+            "detailWithMove": "{subject} · {move}",
+            "label": "{angle} · {detail}",
+            "transition": "{label}. Arrives with: {transition}"
+        },
+        "toast": {
+            "shotExists": "A shot already starts on count {count}",
+            "nothingToSplit": "There is no shot under the playhead to split"
         }
     }
 }

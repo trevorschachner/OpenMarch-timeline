@@ -101,11 +101,9 @@ describe("editorTrack", () => {
 });
 
 describe("selectedShotPose", () => {
+    const following = { rig: "builtin:follow", rigSettings: { follow: true } };
     const track = editorTrack(
-        input([
-            stored(1, 108, { rig: "builtin:follow" }),
-            stored(2, 132, { rig: "builtin:follow" }),
-        ]),
+        input([stored(1, 108, following), stored(2, 132, following)]),
     );
 
     it("is null for a shot the track doesn't have", () => {
@@ -117,6 +115,16 @@ describe("selectedShotPose", () => {
         const early = selectedShotPose(track, 1, 5000, ctx)!;
         const late = selectedShotPose(track, 1, 12000, ctx)!;
         expect(late.target[0]).toBeGreaterThan(early.target[0] + 5);
+    });
+
+    it("holds a locked-off shot where it framed its subject at its start", () => {
+        const locked = editorTrack(
+            input([stored(1, 108, { rig: "builtin:follow" }), stored(2, 132)]),
+        );
+        expect(locked[0]!.locked).toBe(true);
+        expect(selectedShotPose(locked, 1, 12000, ctx)).toEqual(
+            selectedShotPose(locked, 1, 4000, ctx),
+        );
     });
 
     it("reads a time outside the shot as its nearest end", () => {

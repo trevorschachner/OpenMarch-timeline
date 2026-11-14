@@ -45,13 +45,15 @@ const PREVIEW_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
 /**
  * What works in Cinematics, which edits the camera track and watches the drill: everything
  * Preview keeps (but its own toggle goes back to it), plus undo and redo, which cover the camera
- * track, and selecting marchers, for a shot's subject.
+ * track, selecting marchers, for a shot's subject, and its own two: add a shot and split one.
  */
 const CINEMATICS_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
     ...PREVIEW_ACTIONS,
     "performUndo",
     "performRedo",
     "selectAllMarchers",
+    "cinemaAddShot",
+    "cinemaSplitShot",
 ]);
 
 /**

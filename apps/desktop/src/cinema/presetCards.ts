@@ -22,6 +22,8 @@ export interface PresetCard {
     name: string;
     /** The parts of a shot the card sets; a part left out keeps the shot's own */
     preset: CameraPresetJson;
+    /** A camera angle that holds still, or one with a camera move (the show's own count as moves when they name one) */
+    kind: "angle" | "move";
     /** One of the show's presets (it can be removed), by its id */
     showPresetId?: number;
 }
@@ -41,26 +43,39 @@ const BUILTIN_PRESET_KEYS: Record<string, string> = {
     pushIn: "cinema.preset.pushIn",
 };
 
-/** The cards in palette order: keys 1 to 9 choose the first nine. */
+/**
+ * The cards in palette order: the still angles (built-in, then the show's), then the ones with a
+ * camera move. Keys 1 to 9 choose the first nine.
+ */
 export function presetCards(
     showPresets: readonly StoredCameraPreset[],
     t: Translate,
 ): PresetCard[] {
-    return [
+    const cards: PresetCard[] = [
         ...BUILTIN_PRESETS.map((preset) => ({
             key: `builtin:${preset.id}`,
             // A preset added to core without a name here shows core's English one
             name: BUILTIN_PRESET_KEYS[preset.id]
                 ? t(BUILTIN_PRESET_KEYS[preset.id]!)
                 : preset.label,
+            kind: preset.kind,
             preset: shotValuesOfBuiltinPreset(preset),
         })),
         ...showPresets.map((preset) => ({
             key: `show:${preset.id}`,
             name: preset.name,
+            kind:
+                preset.preset.move && preset.preset.move !== "hold"
+                    ? ("move" as const)
+                    : ("angle" as const),
             preset: preset.preset,
             showPresetId: preset.id,
         })),
+    ];
+    // The still angles first, then the moves, each in their own order, as the palette shows them
+    return [
+        ...cards.filter((card) => card.kind === "angle"),
+        ...cards.filter((card) => card.kind === "move"),
     ];
 }
 

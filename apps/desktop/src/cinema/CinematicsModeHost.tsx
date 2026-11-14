@@ -12,6 +12,8 @@ import { useCinemaShow } from "@/hooks/useCinemaShow";
 import { presetCards } from "./presetCards";
 import type { Translate } from "./shotText";
 import { useChooseCard } from "./useChooseCard";
+import { useShotCommands } from "./useShotCommands";
+import { useActionHandler } from "@/shortcuts/useActionHandler";
 
 /** The palette card a key chooses: 1 to 9, with no modifier held. */
 export function cardIndexOfKey(
@@ -25,17 +27,25 @@ export function cardIndexOfKey(
     return /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : null;
 }
 
-/** Keys 1 to 9 choose a palette card; Esc lets go of the selected shot. */
+/**
+ * Keys 1 to 9 choose a palette card and Esc lets go of the selected shot. Add shot and Split are
+ * registered actions (`cinemaAddShot`, `cinemaSplitShot`), so their keys can be changed and the
+ * command palette lists them.
+ */
 function CinematicsKeys() {
     const { t } = useTranslate();
     const { shots, presets } = useCinemaShow();
     const chooseCard = useChooseCard(shots);
+    const commands = useShotCommands();
+    useActionHandler("cinemaAddShot", commands.addAtPlayhead);
+    useActionHandler("cinemaSplitShot", commands.splitAtPlayhead);
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
-            if (event.defaultPrevented || event.repeat) return;
+            if (event.repeat) return;
             const context = readShortcutContext();
             // Typing in Notes or a preset's name, or an open menu, takes the key
             if (context.modalOpen || context.inTextInput) return;
+            // Esc is heard first (the field also takes it, to let go of marchers)
             if (event.key === "Escape") {
                 const store = useCinematicsModeStore.getState();
                 if (store.selectedShotId === null) return;
@@ -43,6 +53,7 @@ function CinematicsKeys() {
                 store.selectShot(null);
                 return;
             }
+            if (event.defaultPrevented) return;
             const index = cardIndexOfKey(event);
             if (index === null) return;
             const card = presetCards(presets, t as Translate)[index];
@@ -50,8 +61,8 @@ function CinematicsKeys() {
             event.preventDefault();
             chooseCard(card);
         };
-        window.addEventListener("keydown", onKeyDown);
-        return () => window.removeEventListener("keydown", onKeyDown);
+        window.addEventListener("keydown", onKeyDown, true);
+        return () => window.removeEventListener("keydown", onKeyDown, true);
     }, [chooseCard, presets, t]);
     return null;
 }

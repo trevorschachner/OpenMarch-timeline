@@ -79,29 +79,10 @@ export const TIGHTNESS_KEYS: Record<Tightness, string> = {
     closeUp: "cinema.tightness.closeUp",
 };
 
-/** Tightness as the "why" sentence words it, in the middle of the sentence. */
-const WHY_TIGHTNESS_KEYS: Record<Tightness, string> = {
-    wide: "cinema.why.tightness.wide",
-    medium: "cinema.why.tightness.medium",
-    tight: "cinema.why.tightness.tight",
-    closeUp: "cinema.why.tightness.closeUp",
-};
-
 /** Whether a built-in rig has a side 1 and a side 2 variant. */
 export function rigHasSides(id: BuiltinRigId): boolean {
     const rig = BUILTIN_RIGS[id];
     return rig.kind === "endZone" || (rig.kind === "fixed" && rig.mirrorBySide);
-}
-
-/**
- * Whether the camera's place comes from the subject (it follows them) rather than a fixed spot
- * that aims at them.
- */
-export function rigFollows(rigText: string): boolean {
-    const rig = parseStoredRig(rigText);
-    if (rig?.kind !== "builtin") return false;
-    const kind = BUILTIN_RIGS[rig.id].kind;
-    return kind === "free" || kind === "overhead";
 }
 
 /** A rig's name: "25 yard line, side 2", a saved view's name, "Venue camera". */
@@ -195,54 +176,79 @@ type LabelShot = Pick<
     "rig" | "rigSettings" | "subject" | "move"
 > & { marcherIds: readonly number[] };
 
-/** A block's label: "Press box · Whole band · Push in" (a hold isn't named). */
+/** Whether the shot's camera keeps following its subject, rather than holding its first framing. */
+export const shotFollows = (shot: Pick<CameraShotValues, "rigSettings">) =>
+    shot.rigSettings.follow === true;
+
+/**
+ * A clip's words, as an editor's clip reads: the camera angle is its name, and who it is about
+ * (with its move, when it has one) the line under it.
+ */
+export function clipText(
+    shot: LabelShot,
+    names: ShotNames,
+    t: Translate,
+): { angle: string; detail: string } {
+    const subject = subjectName(shot.subject, shot.marcherIds, names, t);
+    return {
+        angle: rigName(shot.rig, shot.rigSettings, names, t),
+        detail:
+            shot.move === "hold"
+                ? subject
+                : t("cinema.clip.detailWithMove", {
+                      subject,
+                      move: t(MOVE_KEYS[shot.move]),
+                  }),
+    };
+}
+
+/** A clip in one line, for a tooltip or a screen reader: "Press box · Whole band". */
 export function blockLabel(
     shot: LabelShot,
     names: ShotNames,
     t: Translate,
 ): string {
-    const parts = [
-        rigName(shot.rig, shot.rigSettings, names, t),
-        subjectName(shot.subject, shot.marcherIds, names, t),
-    ];
-    if (shot.move !== "hold") parts.push(t(MOVE_KEYS[shot.move]));
-    return parts.join(" · ");
+    const { angle, detail } = clipText(shot, names, t);
+    return t("cinema.clip.label", { angle, detail });
 }
 
 /** Counts to one decimal, without a trailing ".0". */
 const roundCounts = (counts: number) => Math.round(counts * 10) / 10;
 
 /**
- * The inspector's "why" line: what the shot is doing, in a sentence. "Following Brass (42
- * marchers), medium, leading 0.5 counts." or "Framing the whole band (148 marchers) from the
- * press box, wide."
+ * The inspector's "why" line: what the camera is doing, in a line. A locked-off shot says the
+ * count its framing was taken at ("25 yard line, side 1 · locked on Whole band at count 16"); a
+ * following one says how far ahead it leads.
  *
+ * @param startCount - the count the shot starts on, or undefined when its beat is gone
  * @param msPerCount - how long a count lasts where the shot starts, for the lead in counts
  */
 export function whyLine(
-    shot: LabelShot & Pick<CameraShotValues, "tightness">,
+    shot: LabelShot,
     names: ShotNames,
+    startCount: number | undefined,
     msPerCount: number,
     t: Translate,
 ): string {
     const name = subjectName(shot.subject, shot.marcherIds, names, t);
-    const count = subjectCount(shot.subject, shot.marcherIds, names);
     const who =
-        count === null
-            ? name
-            : count === 0
-              ? t("cinema.why.nobody", { subject: name })
-              : t("cinema.why.subject", { subject: name, count });
-    const tightness = t(WHY_TIGHTNESS_KEYS[shot.tightness]);
-    if (rigFollows(shot.rig) && msPerCount > 0)
-        return t("cinema.why.following", {
-            who,
-            tightness,
-            lead: roundCounts(DEFAULT_LEAD_MS / msPerCount),
-        });
-    return t("cinema.why.framing", {
-        who,
-        tightness,
-        rig: rigName(shot.rig, shot.rigSettings, names, t),
-    });
+        subjectCount(shot.subject, shot.marcherIds, names) === 0
+            ? t("cinema.why.nobody", { subject: name })
+            : name;
+    const rig = rigName(shot.rig, shot.rigSettings, names, t);
+    const line = shotFollows(shot)
+        ? t("cinema.why.following", {
+              rig,
+              who,
+              lead:
+                  msPerCount > 0
+                      ? roundCounts(DEFAULT_LEAD_MS / msPerCount)
+                      : 0,
+          })
+        : startCount === undefined
+          ? t("cinema.why.lockedNoCount", { rig, who })
+          : t("cinema.why.locked", { rig, who, count: startCount });
+    return shot.move === "hold"
+        ? line
+        : t("cinema.why.withMove", { line, move: t(MOVE_KEYS[shot.move]) });
 }

@@ -11,13 +11,17 @@ import {
     type CinemaShotInCounts,
 } from "@openmarch/core";
 
+/** The presets the demo cuts between: the still angles, not the camera moves. */
+const ANGLES = BUILTIN_PRESETS.filter((preset) => preset.kind === "angle");
+
 /** A new shot starts every this many counts. */
 export const DEMO_SHOT_COUNTS = 16;
 
 /**
  * The demo's shots as a count and a preset each: one every
- * {@link DEMO_SHOT_COUNTS} counts, cycling the built-in presets in their
- * order and skipping a preset on the same rig as the shot before it. A show
+ * {@link DEMO_SHOT_COUNTS} counts, cycling the built-in angles in their
+ * order and skipping one on the same rig as the shot before it. Every shot is
+ * a locked-off angle that arrives with a cut, as an editor's clips do. A show
  * with no counts gets the first preset alone.
  *
  * @param totalCounts - how many counts the show has
@@ -35,7 +39,7 @@ export function demoPresets(
     let next = 0;
     let previousRig: string | null = null;
     while (shots.length < shotCount) {
-        const preset = BUILTIN_PRESETS[next % BUILTIN_PRESETS.length];
+        const preset = ANGLES[next % ANGLES.length]!;
         next++;
         const rig = JSON.stringify(preset.shot.rig);
         if (rig === previousRig) continue;

@@ -19,10 +19,11 @@ describe("frustumOnGround", () => {
         expect(frustum.kind).toBe("wedge");
         if (frustum.kind !== "wedge") return;
         expect(frustum.eye).toEqual({ x: 0, z: 45 });
-        // Symmetric about the line of sight, and past the target
+        // Symmetric about the line of sight, and ending where the camera looks: it marks the
+        // view without covering the field behind the subject
         expect(frustum.left.x).toBeCloseTo(-frustum.right.x);
         expect(frustum.left.z).toBeCloseTo(frustum.right.z);
-        expect(frustum.left.z).toBeLessThan(-25);
+        expect(frustum.left.z).toBeCloseTo(-25);
         // The opening is the field of view: 20° either side of straight ahead
         const angle = Math.atan2(
             Math.abs(frustum.left.x),
@@ -39,8 +40,9 @@ describe("frustumOnGround", () => {
             fovDeg: 30,
         });
         if (frustum.kind !== "wedge") throw new Error("not a wedge");
-        expect(frustum.left.x).toBeGreaterThan(0);
-        expect(frustum.right.x).toBeGreaterThan(0);
+        expect(frustum.left.x).toBeCloseTo(0);
+        expect(frustum.right.x).toBeCloseTo(0);
+        expect(frustum.left.z).not.toBeCloseTo(frustum.right.z);
         expect((frustum.left.z + frustum.right.z) / 2).toBeCloseTo(-25);
     });
 

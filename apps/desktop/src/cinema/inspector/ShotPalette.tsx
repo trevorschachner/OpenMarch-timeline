@@ -18,6 +18,7 @@ import { MOVE_KEYS, RIG_KEYS, type Translate } from "../shotText";
 import { parseStoredRig } from "@/view3d/core/cameraTrack";
 import { useCameraTrackEdits } from "../useCameraTrackEdits";
 import { RigGlyph } from "./RigGlyph";
+import { useCinematicsModeStore } from "@/stores/CinematicsModeStore";
 
 /** What a card does, under its name: its rig and move. */
 function cardDetail(card: PresetCard, t: Translate): string {
@@ -30,10 +31,11 @@ function cardDetail(card: PresetCard, t: Translate): string {
 }
 
 /**
- * The shot palette: a grid of preset cards, the built-in ones then the show's own. Clicking a card
- * replaces the selected shot's camera work (or adds a shot at the playhead when none is selected),
- * dragging one onto the Camera lane puts a shot on that count, and keys 1 to 9 choose the first
- * nine. The selected shot can be saved as one of the show's presets.
+ * The shot palette: preset cards, the still angles then the ones with a camera move. A line at
+ * the top says what a click does now: with a shot selected it changes that shot's angle, with
+ * none it adds a shot at the playhead ("Add as new shots instead" lets go of the selection).
+ * Dragging a card onto the Camera track puts a shot on that count, and keys 1 to 9 choose the
+ * first nine. The selected shot can be saved as one of the show's presets.
  */
 export function ShotPalette({
     presets,
@@ -72,75 +74,122 @@ export function ShotPalette({
                     <Shortcut keys={["1–9"]} />
                 </span>
             </div>
-            <p className="text-sub text-text-subtitle">
-                {selected
-                    ? t("cinema.palette.hintReplace")
-                    : t("cinema.palette.hintAdd")}
-            </p>
-            <ul className="grid grid-cols-2 gap-6">
-                {cards.map((card, index) => (
-                    <li key={card.key} className="relative min-w-0">
-                        <button
-                            type="button"
-                            draggable
-                            data-testid="preset-card"
-                            data-card={card.key}
-                            onClick={() => onChoose(card)}
-                            onDragStart={(event) => {
-                                event.dataTransfer.setData(
-                                    PRESET_DRAG_TYPE,
-                                    card.key,
-                                );
-                                event.dataTransfer.effectAllowed = "copy";
-                            }}
-                            className={clsx(
-                                "rounded-6 border-stroke bg-fg-2 text-text flex w-full min-w-0 cursor-grab items-center gap-8 border p-6 text-left outline-hidden duration-150 ease-out",
-                                "hover:border-accent focus-visible:ring-accent focus-visible:ring-2 active:cursor-grabbing",
-                            )}
-                        >
-                            <RigGlyph
-                                rig={card.preset.rig}
-                                move={card.preset.move}
-                            />
-                            <span className="flex min-w-0 flex-col">
-                                <span className="text-sub truncate">
-                                    {card.name}
-                                </span>
-                                <span className="text-sub text-text-subtitle truncate">
-                                    {cardDetail(card, t) ||
-                                        t("cinema.palette.showPreset")}
-                                </span>
+            {/* What a click on a card does now */}
+            <div
+                data-testid="palette-mode"
+                data-mode={selected ? "replace" : "add"}
+                className="rounded-6 border-stroke bg-fg-2 text-sub text-text flex flex-col gap-4 border px-8 py-6"
+            >
+                <span>
+                    {selected
+                        ? t("cinema.palette.replaceMode")
+                        : t("cinema.palette.addMode")}
+                </span>
+                {selected && (
+                    <button
+                        type="button"
+                        data-testid="palette-add-instead"
+                        onClick={() =>
+                            useCinematicsModeStore.getState().selectShot(null)
+                        }
+                        className="text-accent w-fit text-left underline-offset-2 outline-hidden hover:underline focus-visible:underline"
+                    >
+                        {t("cinema.palette.addInstead")}
+                    </button>
+                )}
+            </div>
+            {(["angle", "move"] as const).map((kind) => {
+                const group = cards
+                    .map((card, index) => ({ card, index }))
+                    .filter(({ card }) => card.kind === kind);
+                if (group.length === 0) return null;
+                return (
+                    <div key={kind} className="flex flex-col gap-6">
+                        {kind === "move" && (
+                            <span className="text-sub text-text-subtitle">
+                                {t("cinema.palette.moves")}
                             </span>
-                            {index < 9 && (
-                                <span
-                                    aria-hidden="true"
-                                    className="text-sub text-text-subtitle ml-auto shrink-0 tabular-nums"
-                                >
-                                    {index + 1}
-                                </span>
-                            )}
-                        </button>
-                        {card.showPresetId !== undefined && (
-                            <button
-                                type="button"
-                                data-testid="preset-card-delete"
-                                aria-label={t("cinema.palette.deletePreset", {
-                                    name: card.name,
-                                })}
-                                title={t("cinema.palette.deletePreset", {
-                                    name: card.name,
-                                })}
-                                onClick={() =>
-                                    edits.deletePreset(card.showPresetId!)
-                                }
-                                className="bg-fg-1 border-stroke text-text-subtitle hover:text-red absolute -top-4 -right-4 rounded-full border p-2 outline-hidden"
-                            >
-                                <XIcon size={10} />
-                            </button>
                         )}
-                    </li>
-                ))}
-            </ul>
+                        <ul className="grid grid-cols-2 gap-6">
+                            {group.map(({ card, index }) => (
+                                <li key={card.key} className="relative min-w-0">
+                                    <button
+                                        type="button"
+                                        draggable
+                                        data-testid="preset-card"
+                                        data-card={card.key}
+                                        title={t(
+                                            selected
+                                                ? "cinema.palette.cardReplace"
+                                                : "cinema.palette.cardAdd",
+                                            { name: card.name },
+                                        )}
+                                        onClick={() => onChoose(card)}
+                                        onDragStart={(event) => {
+                                            event.dataTransfer.setData(
+                                                PRESET_DRAG_TYPE,
+                                                card.key,
+                                            );
+                                            event.dataTransfer.effectAllowed =
+                                                "copy";
+                                        }}
+                                        className={clsx(
+                                            "rounded-6 border-stroke bg-fg-2 text-text flex w-full min-w-0 cursor-grab items-center gap-8 border p-6 text-left outline-hidden duration-150 ease-out",
+                                            "hover:border-accent focus-visible:ring-accent focus-visible:ring-2 active:cursor-grabbing",
+                                        )}
+                                    >
+                                        <RigGlyph
+                                            rig={card.preset.rig}
+                                            move={card.preset.move}
+                                        />
+                                        <span className="flex min-w-0 flex-col">
+                                            <span className="text-sub truncate">
+                                                {card.name}
+                                            </span>
+                                            <span className="text-sub text-text-subtitle truncate">
+                                                {cardDetail(card, t) ||
+                                                    t(
+                                                        "cinema.palette.showPreset",
+                                                    )}
+                                            </span>
+                                        </span>
+                                        {index < 9 && (
+                                            <span
+                                                aria-hidden="true"
+                                                className="text-sub text-text-subtitle ml-auto shrink-0 tabular-nums"
+                                            >
+                                                {index + 1}
+                                            </span>
+                                        )}
+                                    </button>
+                                    {card.showPresetId !== undefined && (
+                                        <button
+                                            type="button"
+                                            data-testid="preset-card-delete"
+                                            aria-label={t(
+                                                "cinema.palette.deletePreset",
+                                                { name: card.name },
+                                            )}
+                                            title={t(
+                                                "cinema.palette.deletePreset",
+                                                { name: card.name },
+                                            )}
+                                            onClick={() =>
+                                                edits.deletePreset(
+                                                    card.showPresetId!,
+                                                )
+                                            }
+                                            className="bg-fg-1 border-stroke text-text-subtitle hover:text-red absolute -top-4 -right-4 rounded-full border p-2 outline-hidden"
+                                        >
+                                            <XIcon size={10} />
+                                        </button>
+                                    )}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                );
+            })}
             {selected &&
                 (naming ? (
                     <form

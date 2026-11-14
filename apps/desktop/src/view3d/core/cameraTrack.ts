@@ -102,7 +102,7 @@ const poseSchema = z.object({
 /**
  * `camera_shots.rig_settings_json`. A built-in rig reads the field terms. A
  * venue camera or saved view reads `pose` and `venue`: where it was, and in
- * which venue, when the shot was made.
+ * which venue, when the shot was made. Any rig reads `follow`.
  */
 export const storedRigSettingsSchema = z.object({
     side: z.union([z.literal(1), z.literal(2)]).optional(),
@@ -111,6 +111,12 @@ export const storedRigSettingsSchema = z.object({
     backM: z.number().optional(),
     pose: poseSchema.optional(),
     venue: z.string().min(1).optional(),
+    /**
+     * The camera keeps following its subject through the shot. Left out (the
+     * default) the shot is locked off, like a clip in an editor: its framing
+     * is worked out once, at its first count, and held.
+     */
+    follow: z.boolean().optional(),
 });
 export type StoredRigSettings = z.infer<typeof storedRigSettingsSchema>;
 
@@ -203,6 +209,7 @@ export function shotValuesOfBuiltinPreset(
         rigSettings: {
             ...rigSettings,
             ...(rig.kind === "pose" ? { pose: rig.pose } : {}),
+            ...(preset.shot.locked ? {} : { follow: true }),
         },
         subject: subject.kind === "set" ? { kind: "set" } : subject,
         tightness,
@@ -293,6 +300,8 @@ export function cinemaShotsFromStored(
                 : { transitionCounts: shot.transitionLength }),
             rig: resolveRig(shot.rig, shot.rigSettings, sources),
             rigSettings: { side, yardLine, heightM, backM },
+            // Locked off unless the shot asks to follow its subject
+            locked: shot.rigSettings.follow !== true,
             subject: coreSubject(shot),
             tightness: shot.tightness,
             move: shot.move,

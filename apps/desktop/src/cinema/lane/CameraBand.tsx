@@ -1,31 +1,43 @@
 /**
- * The Camera lane of the Cinematics workspace: the show's camera shots as blocks under the
- * read-only drill timeline (the timeline's `band` slot, as tempo mode's lanes use it).
+ * The Camera track of the Cinematics workspace: the show's camera shots as clips under the
+ * read-only drill timeline (the timeline's `band` slot, as tempo mode's lanes use it). It works
+ * like a video editor's track:
  *
- * - A block runs from its shot's count to the next shot's. It reads rig · subject · move, and a
- *   wedge at its start shows a transition that isn't a cut.
- * - Clicking a block makes it the one shot being edited, and shows it: unless the playhead is
- *   already inside it, it goes to where the shot has arrived (its start, or the end of its
- *   transition).
- * - Dragging a block's left edge moves the cut, snapped to counts, as one undo step on release.
- * - A preset card dropped on the lane puts its shot on the count under it.
- * - Delete or Backspace on a focused block removes its shot.
+ * - Clips butt against each other with no gaps. A clip runs from its shot's count to the next
+ *   shot's, and the first clip plays from the start of the show (its lead-in is drawn lighter).
+ * - A clip reads its camera angle, with who it shows under it. A transition that isn't a hard cut
+ *   is a small marker on the cut.
+ * - Clicking a clip makes it the one shot being edited, and shows it: unless the playhead is
+ *   already inside it, it goes to where the shot has arrived. Clicking empty track lets go of it.
+ * - The edge between two clips trims both: dragging it moves the cut, snapped to counts, as one
+ *   undo step on release.
+ * - Add shot (or a double-click anywhere on the track) puts a new clip on that count, and Split
+ *   cuts the clip under the playhead in two. A preset card dropped on the track does the same
+ *   with that card's angle.
+ * - Delete or Backspace on a focused clip removes it, and the clip before it plays on.
  */
 import {
     useMemo,
     useRef,
     useState,
     type DragEvent,
+    type MouseEvent,
     type PointerEvent,
 } from "react";
 import clsx from "clsx";
 import { useTranslate } from "@tolgee/react";
-import { VideoCameraIcon, WarningIcon } from "@phosphor-icons/react";
+import {
+    PlusIcon,
+    ScissorsIcon,
+    VideoCameraIcon,
+    WarningIcon,
+} from "@phosphor-icons/react";
 import { DEFAULT_TRANSITION_MS } from "@openmarch/core";
 import type {
     TimelineBand,
     TimelineBandGeometry,
 } from "@/components/timeline/TimelineBand";
+import Shortcut from "@/components/ui/Shortcut";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useCinemaShow } from "@/hooks/useCinemaShow";
 import { useIsPlaying } from "@/context/IsPlayingContext";
@@ -38,8 +50,14 @@ import {
 import { useCinematicsModeStore } from "@/stores/CinematicsModeStore";
 import type { StoredCameraShot } from "@/view3d/core/cameraTrack";
 import { PRESET_DRAG_TYPE, presetCards } from "../presetCards";
-import { blockLabel, TRANSITION_KEYS, type Translate } from "../shotText";
+import {
+    blockLabel,
+    clipText,
+    TRANSITION_KEYS,
+    type Translate,
+} from "../shotText";
 import { useCameraTrackEdits } from "../useCameraTrackEdits";
+import { useShotCommands } from "../useShotCommands";
 import {
     dragCut,
     laneBlocks,
@@ -49,12 +67,14 @@ import {
     type LaneBlock,
 } from "./laneMath";
 
-/** The lane's height under the waveform, and a block's inside it, in px. */
-export const CAMERA_BAND_HEIGHT = 52;
-const BLOCK_TOP = 16;
-const BLOCK_HEIGHT = 30;
-/** How wide a block's draggable left edge is, in px. */
-const EDGE_GRAB = 8;
+/** The track's height under the waveform: its header row, then the clips, in px. */
+export const CAMERA_BAND_HEIGHT = 68;
+const BLOCK_TOP = 24;
+const BLOCK_HEIGHT = 40;
+/** How wide the grab area on a cut is, in px. */
+const EDGE_GRAB = 10;
+const HEADER_BUTTON =
+    "rounded-full border-stroke bg-fg-1 text-text-subtitle hover:text-accent hover:border-accent focus-visible:ring-accent pointer-events-auto flex h-18 items-center gap-4 border px-6 outline-hidden duration-150 ease-out focus-visible:ring-2";
 
 function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
     const { t: translate } = useTranslate();
@@ -65,6 +85,7 @@ function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
     const { isPlaying, setIsPlaying } = useIsPlaying()!;
     const selectedShotId = useCinematicsModeStore((s) => s.selectedShotId);
     const edits = useCameraTrackEdits();
+    const commands = useShotCommands();
     const laneRef = useRef<HTMLDivElement>(null);
     /** A cut being dragged: the block and the count it would land on (view beats) */
     const [drag, setDrag] = useState<{ index: number; beat: number } | null>(
@@ -155,6 +176,23 @@ function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
         setDrag(null);
     };
 
+    /** A press on the track itself, not on a clip, a cut or a header button */
+    const onTrack = (event: MouseEvent) =>
+        !(event.target as Element).closest("button, [role=separator]");
+    const onLaneClick = (event: MouseEvent<HTMLDivElement>) => {
+        if (onTrack(event)) useCinematicsModeStore.getState().selectShot(null);
+    };
+    // A double-click adds a shot on the count under it, on a clip too
+    const onLaneDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+        if (
+            (event.target as Element).closest(
+                "[data-lane-header], [role=separator]",
+            )
+        )
+            return;
+        commands.addAt(axis.toSpec(beatAtClientX(event.clientX)));
+    };
+
     const carriesPreset = (event: DragEvent) =>
         event.dataTransfer.types.includes(PRESET_DRAG_TYPE);
     const onDragOver = (event: DragEvent<HTMLDivElement>) => {
@@ -173,6 +211,7 @@ function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
             edits.insertCard(card, axis.toSpec(beatAtClientX(event.clientX)));
     };
 
+    const first = blocks[0];
     return (
         <div
             ref={laneRef}
@@ -182,157 +221,233 @@ function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
             aria-label={t("cinema.lane.label")}
             className="absolute left-0"
             style={{ top, width, height: CAMERA_BAND_HEIGHT }}
+            onClick={onLaneClick}
+            onDoubleClick={onLaneDoubleClick}
             onDragOver={onDragOver}
             onDragLeave={() => setDropBeat(null)}
             onDrop={onDrop}
         >
-            {/* The lane's name stays at the pane's left edge while the lane scrolls */}
+            {/* The track's header stays at the pane's left edge while the track scrolls */}
             <div
-                aria-hidden="true"
-                className="pointer-events-none absolute top-0 h-0"
+                className="pointer-events-none absolute top-0 z-10 h-0"
                 style={{ left: -leadingInset, width: width + leadingInset }}
             >
-                <span className="text-text-subtitle text-micro sticky left-6 inline-flex h-16 items-center gap-4 font-sans">
-                    <VideoCameraIcon size={11} />
-                    {t("cinema.lane.label")}
-                </span>
+                <div
+                    data-lane-header=""
+                    className="text-micro sticky left-6 inline-flex h-20 items-center gap-6 font-sans"
+                >
+                    <span className="text-text-subtitle flex items-center gap-4">
+                        <VideoCameraIcon size={11} />
+                        {t("cinema.lane.label")}
+                    </span>
+                    <button
+                        type="button"
+                        data-testid="camera-add-shot"
+                        title={t("cinema.lane.addShotTip")}
+                        onClick={commands.addAtPlayhead}
+                        className={HEADER_BUTTON}
+                    >
+                        <PlusIcon size={10} weight="bold" />
+                        {t("cinema.lane.addShot")}
+                        <Shortcut action="cinemaAddShot" />
+                    </button>
+                    <button
+                        type="button"
+                        data-testid="camera-split-shot"
+                        title={t("cinema.lane.splitTip")}
+                        onClick={commands.splitAtPlayhead}
+                        className={HEADER_BUTTON}
+                    >
+                        <ScissorsIcon size={10} weight="bold" />
+                        {t("cinema.lane.split")}
+                        <Shortcut action="cinemaSplitShot" />
+                    </button>
+                </div>
             </div>
+            {/* The empty track */}
             <div
                 aria-hidden="true"
-                className="border-stroke bg-fg-2/30 rounded-4 absolute inset-x-0 border border-dashed"
+                className="border-stroke bg-fg-2/40 rounded-4 absolute inset-x-0 border"
                 style={{ top: BLOCK_TOP, height: BLOCK_HEIGHT }}
             />
             {blocks.length === 0 && (
                 <p
                     className="text-text-subtitle text-micro pointer-events-none absolute font-sans"
-                    style={{ top: BLOCK_TOP + 8, left: 8 }}
+                    style={{ top: BLOCK_TOP + 13, left: 8 }}
                 >
                     {t("cinema.lane.empty")}
                 </p>
             )}
-            {blocks.map((block, index) => {
+            {/* The show starts on the first shot: its clip reaches back to the start */}
+            {first && first.start > 0 && shotById.get(first.shotId) && (
+                <button
+                    type="button"
+                    tabIndex={-1}
+                    data-testid="camera-lead-in"
+                    title={t("cinema.lane.leadIn", {
+                        label: blockLabel(
+                            shotById.get(first.shotId)!,
+                            names,
+                            t,
+                        ),
+                    })}
+                    onClick={() => select(first)}
+                    className={clsx(
+                        "rounded-l-4 absolute border border-r-0 border-dashed outline-hidden",
+                        first.shotId === selectedShotId
+                            ? "border-accent bg-accent/10"
+                            : "border-stroke bg-fg-2/70",
+                    )}
+                    style={{
+                        top: BLOCK_TOP,
+                        left: 0,
+                        width: first.start * pixelsPerBeat,
+                        height: BLOCK_HEIGHT,
+                    }}
+                />
+            )}
+            {blocks.map((block) => {
                 const shot = shotById.get(block.shotId);
                 if (!shot) return null;
                 const selected = block.shotId === selectedShotId;
                 const label = blockLabel(shot, names, t);
-                const blockWidth = (block.end - block.start) * pixelsPerBeat;
-                const wedge =
+                const { angle, detail } = clipText(shot, names, t);
+                const tie = block.hiddenShotIds.length > 0;
+                return (
+                    <button
+                        key={block.shotId}
+                        type="button"
+                        data-testid="camera-block"
+                        data-shot-id={block.shotId}
+                        data-selected={selected || undefined}
+                        aria-pressed={selected}
+                        aria-label={label}
+                        title={
+                            tie
+                                ? t("cinema.lane.tie", {
+                                      label,
+                                      count: block.hiddenShotIds.length,
+                                  })
+                                : shot.transition !== "cut"
+                                  ? t("cinema.clip.transition", {
+                                        label,
+                                        transition: t(
+                                            TRANSITION_KEYS[shot.transition],
+                                        ),
+                                    })
+                                  : label
+                        }
+                        onClick={() => select(block)}
+                        onKeyDown={(event) => {
+                            if (
+                                event.key !== "Delete" &&
+                                event.key !== "Backspace"
+                            )
+                                return;
+                            event.preventDefault();
+                            edits.removeShots([
+                                block.shotId,
+                                ...block.hiddenShotIds,
+                            ]);
+                        }}
+                        className={clsx(
+                            "rounded-4 absolute flex flex-col justify-center overflow-hidden border px-6 text-left font-sans outline-hidden duration-150 ease-out",
+                            "focus-visible:ring-accent focus-visible:ring-2",
+                            selected
+                                ? "border-accent bg-accent/30 text-text z-[1]"
+                                : "border-text/25 bg-fg-1 text-text hover:border-text/50",
+                        )}
+                        style={{
+                            top: BLOCK_TOP,
+                            // A hairline of track shows between clips: the cut
+                            left: block.start * pixelsPerBeat + 1,
+                            width: Math.max(
+                                (block.end - block.start) * pixelsPerBeat - 2,
+                                2,
+                            ),
+                            height: BLOCK_HEIGHT,
+                        }}
+                    >
+                        <span className="text-sub flex min-w-0 items-center gap-4 leading-[14px] font-medium">
+                            {tie && (
+                                <WarningIcon
+                                    size={11}
+                                    className="text-yellow shrink-0"
+                                />
+                            )}
+                            <span className="truncate">{angle}</span>
+                        </span>
+                        <span className="text-micro text-text-subtitle truncate leading-[12px]">
+                            {detail}
+                        </span>
+                    </button>
+                );
+            })}
+            {/* The cuts: each is the end of one clip and the start of the next, trimmed together */}
+            {blocks.map((block, index) => {
+                const shot = shotById.get(block.shotId);
+                if (!shot) return null;
+                const overlap =
                     wedgeBeats(
                         shot.transition,
                         transitionBeats(shot, block),
                         block,
-                    ) * pixelsPerBeat;
-                const tie = block.hiddenShotIds.length > 0;
+                    ) > 0;
                 return (
                     <div
                         key={block.shotId}
-                        className="absolute"
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label={t("cinema.lane.trim", {
+                            label: blockLabel(shot, names, t),
+                        })}
+                        data-testid="camera-cut-handle"
+                        data-dragging={drag?.index === index || undefined}
+                        className={clsx(
+                            "group/cut absolute z-[2] cursor-ew-resize touch-none",
+                            "after:bg-accent after:absolute after:inset-y-0 after:left-1/2 after:w-3 after:-translate-x-1/2 after:rounded-full after:opacity-0 after:duration-150 hover:after:opacity-100 data-[dragging]:after:opacity-100",
+                        )}
                         style={{
                             top: BLOCK_TOP,
-                            left: block.start * pixelsPerBeat,
-                            width: Math.max(blockWidth - 1, 2),
                             height: BLOCK_HEIGHT,
+                            left: block.start * pixelsPerBeat - EDGE_GRAB / 2,
+                            width: EDGE_GRAB,
                         }}
+                        onPointerDown={(event) => onEdgeDown(event, index)}
+                        onPointerMove={onEdgeMove}
+                        onPointerUp={onEdgeUp}
+                        onPointerCancel={() => setDrag(null)}
+                        onDoubleClick={(event) => event.stopPropagation()}
                     >
-                        <button
-                            type="button"
-                            data-testid="camera-block"
-                            data-shot-id={block.shotId}
-                            data-selected={selected || undefined}
-                            aria-pressed={selected}
-                            title={
-                                tie
-                                    ? t("cinema.lane.tie", {
-                                          label,
-                                          count: block.hiddenShotIds.length,
-                                      })
-                                    : wedge > 0
-                                      ? t("cinema.lane.blockWithTransition", {
-                                            label,
-                                            transition: t(
-                                                TRANSITION_KEYS[
-                                                    shot.transition
-                                                ],
-                                            ),
-                                        })
-                                      : label
-                            }
-                            onClick={() => select(block)}
-                            onKeyDown={(event) => {
-                                if (
-                                    event.key !== "Delete" &&
-                                    event.key !== "Backspace"
-                                )
-                                    return;
-                                event.preventDefault();
-                                edits.removeShots([
-                                    block.shotId,
-                                    ...block.hiddenShotIds,
-                                ]);
-                            }}
-                            className={clsx(
-                                "rounded-4 text-micro relative flex h-full w-full items-center overflow-hidden border text-left font-sans outline-hidden duration-150 ease-out",
-                                "focus-visible:ring-accent focus-visible:ring-2",
-                                selected
-                                    ? "border-accent bg-accent/25 text-text"
-                                    : "border-stroke bg-fg-2 text-text-subtitle hover:text-text hover:border-text/40",
-                            )}
-                        >
-                            {wedge > 0 && (
-                                <svg
-                                    aria-hidden="true"
-                                    data-testid="camera-block-wedge"
-                                    className={clsx(
-                                        "pointer-events-none absolute inset-y-0 left-0 h-full",
-                                        selected
-                                            ? "text-accent/50"
-                                            : "text-text/15",
-                                    )}
-                                    width={wedge}
-                                    viewBox="0 0 10 10"
-                                    preserveAspectRatio="none"
-                                >
-                                    <polygon
-                                        points="0,0 10,10 0,10"
-                                        fill="currentColor"
-                                    />
-                                </svg>
-                            )}
-                            <span className="relative flex min-w-0 items-center gap-4 px-8">
-                                {tie && (
-                                    <WarningIcon
-                                        size={11}
-                                        className="text-yellow shrink-0"
-                                    />
-                                )}
-                                <span className="truncate">{label}</span>
-                            </span>
-                        </button>
-                        {/* The cut: this shot's start, dragged along the counts */}
-                        <div
-                            role="separator"
-                            aria-orientation="vertical"
-                            aria-label={t("cinema.lane.cut", { label })}
-                            data-testid="camera-cut-handle"
-                            data-dragging={drag?.index === index || undefined}
-                            className={clsx(
-                                "absolute inset-y-0 cursor-ew-resize touch-none",
-                                "after:bg-accent after:absolute after:inset-y-2 after:left-1/2 after:w-2 after:-translate-x-1/2 after:rounded-full after:opacity-0 after:duration-150 hover:after:opacity-100 data-[dragging]:after:opacity-100",
-                            )}
-                            style={{ left: -EDGE_GRAB / 2, width: EDGE_GRAB }}
-                            onPointerDown={(event) => onEdgeDown(event, index)}
-                            onPointerMove={onEdgeMove}
-                            onPointerUp={onEdgeUp}
-                            onPointerCancel={() => setDrag(null)}
-                        />
+                        {/* Not a hard cut: the two clips overlap here */}
+                        {overlap && (
+                            <svg
+                                aria-hidden="true"
+                                data-testid="camera-transition-marker"
+                                className="text-accent pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2"
+                                width="12"
+                                height="10"
+                                viewBox="0 0 12 10"
+                            >
+                                <polygon
+                                    points="0,0 6,5 0,10"
+                                    fill="currentColor"
+                                />
+                                <polygon
+                                    points="12,0 6,5 12,10"
+                                    fill="currentColor"
+                                    fillOpacity="0.55"
+                                />
+                            </svg>
+                        )}
                     </div>
                 );
             })}
             {drag && (
                 <span
                     data-testid="camera-cut-count"
-                    className="bg-accent text-text-invert text-micro rounded-4 pointer-events-none absolute -translate-x-1/2 px-4 font-sans"
-                    style={{ top: 0, left: drag.beat * pixelsPerBeat }}
+                    className="bg-accent text-text-invert text-micro rounded-4 pointer-events-none absolute z-20 -translate-x-1/2 px-4 font-sans"
+                    style={{ top: 4, left: drag.beat * pixelsPerBeat }}
                 >
                     {t("cinema.lane.count", {
                         count: axis.toSpec(drag.beat),
@@ -343,7 +458,7 @@ function CameraLane({ geometry }: { geometry: TimelineBandGeometry }) {
                 <div
                     aria-hidden="true"
                     data-testid="camera-drop-line"
-                    className="bg-accent pointer-events-none absolute w-2 rounded-full"
+                    className="bg-accent pointer-events-none absolute z-20 w-2 rounded-full"
                     style={{
                         top: BLOCK_TOP - 4,
                         height: BLOCK_HEIGHT + 8,

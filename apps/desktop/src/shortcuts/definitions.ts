@@ -594,6 +594,25 @@ const STATIC_ACTIONS = {
         defaultBindings: ["Alt+P"],
         ignoreRepeat: true,
     },
+    // Cinematics: the camera track's editor. Only there (`CinematicsModeHost` runs them). I
+    // inserts a shot and J cuts one in two (a J-cut); A, S, B and C are taken by the field, and K
+    // stays unused (it once kept the selection on a page)
+    cinemaAddShot: {
+        labelKey: "actions.timeline.cinemaAddShot",
+        keywordsKey: "actions.timeline.cinemaAddShotKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: ["I"],
+        ignoreRepeat: true,
+    },
+    cinemaSplitShot: {
+        labelKey: "actions.timeline.cinemaSplitShot",
+        keywordsKey: "actions.timeline.cinemaSplitShotKeywords",
+        category: "timeline",
+        scope: "global",
+        defaultBindings: ["J"],
+        ignoreRepeat: true,
+    },
     // UI-17 follow-up: ? lists every shortcut
     showShortcuts: {
         labelKey: "actions.ui.showShortcuts",

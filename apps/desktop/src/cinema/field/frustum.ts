@@ -7,8 +7,11 @@ import type { CameraPose, WorldPoint } from "@openmarch/core";
 
 /** The picture shape the frustum is drawn for: the 3D View's usual wide picture. */
 export const FRUSTUM_ASPECT = 16 / 9;
-/** How far past its target a camera's wedge is drawn, as a multiple of the distance to it. */
-const REACH_PAST_TARGET = 1.25;
+/**
+ * How far a camera's wedge is drawn, as a multiple of the distance to its target: it ends where
+ * the camera is looking, so it marks the view without covering the field behind it.
+ */
+const REACH_PAST_TARGET = 1;
 /** A camera this close to straight over its target (m on the ground) is drawn as looking down. */
 const OVERHEAD_GROUND_DISTANCE = 1;
 
@@ -71,7 +74,7 @@ export function frustumOnGround(
 
     const half = horizontalFov(pose.fovDeg, aspect) / 2;
     const heading = Math.atan2(dx, dz);
-    // The edges reach as far as the middle of the picture does, a little past the target
+    // The edges reach as far as the middle of the picture does: to the target
     const reach = (ground * REACH_PAST_TARGET) / Math.cos(half);
     const edge = (angle: number): WorldPoint => ({
         x: ex + reach * Math.sin(angle),

@@ -345,3 +345,52 @@ describe("cinemaShotsFromStored", () => {
         expect(cameraAt(2000, track, ctx).shotId).toBe("7");
     });
 });
+
+describe("locked-off and following shots", () => {
+    const sources: TrackSources = {
+        countOfBeat: (beatId) => beatId,
+        countToMs: (count) => count * 500,
+        currentVenue: null,
+        livePose: () => null,
+        presetRig: () => undefined,
+    };
+    const stored = (
+        id: number,
+        rigSettings: Record<string, unknown>,
+    ): StoredCameraShot => ({
+        id,
+        beatId: id * 8,
+        marcherIds: [],
+        ...cameraShotValuesSchema.parse({
+            rig: "builtin:pressBox",
+            rigSettings,
+            subject: { kind: "band" },
+            tightness: "medium",
+            move: "hold",
+            transition: "cut",
+        }),
+    });
+
+    it("locks a shot off unless it asks to follow", () => {
+        const [plain, following, side] = cinemaShotsFromStored(
+            [
+                stored(1, {}),
+                stored(2, { follow: true }),
+                stored(3, { side: 2, follow: false }),
+            ],
+            sources,
+        );
+        expect(plain!.locked).toBe(true);
+        expect(following!.locked).toBe(false);
+        expect(side!.locked).toBe(true);
+        // The choice is not a rig setting core reads
+        expect(following!.rigSettings).not.toHaveProperty("follow");
+    });
+
+    it("stores every built-in preset locked off", () => {
+        for (const preset of BUILTIN_PRESETS)
+            expect(
+                shotValuesOfBuiltinPreset(preset).rigSettings.follow,
+            ).toBeUndefined();
+    });
+});

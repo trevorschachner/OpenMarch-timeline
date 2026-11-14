@@ -1,12 +1,12 @@
 /**
  * The selected camera shot on the 2D field (Cinematics workspace): who it is about, ringed, and
- * its camera, drawn from above as the wedge of ground in its picture, so you see where the
- * camera sits. An SVG over the WebGL field in screen space, like `FieldOverlay`; it takes no
+ * its camera: an icon where it stands and a thin outline of its view, from above, with a light
+ * fill, so you see where the camera sits without it covering the field. An SVG over the WebGL field in screen space, like `FieldOverlay`; it takes no
  * pointer events.
  *
  * The camera is the shot's own pose at the time the field shows (`cameraAt`'s subject framing
- * over the editor's resolver), so it moves with the subject and the shot's move as the show is
- * scrubbed or played.
+ * over the editor's resolver): a locked-off shot's stays put, and a following or moving one's
+ * moves as the show is scrubbed or played.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useTranslate } from "@tolgee/react";
@@ -39,7 +39,6 @@ import { editorTrack, selectedShotPose } from "./selectedShotPose";
 
 /** The shot's color on the field: the app's accent, which reads on turf and on a field image. */
 const INK = "var(--color-accent)";
-const CASING = "rgba(0, 0, 0, 0.45)";
 /** A subject's ring round each marcher, in CSS px. */
 const RING_RADIUS = 7;
 /** Above this many marchers only the circle round the subject is drawn, not a ring each. */
@@ -125,6 +124,8 @@ export default function CinemaFieldOverlay({
         shot.subject.kind === "center"
             ? { kind: "band" as const }
             : shot.subject;
+    // The whole band needs no mark: it is everyone on the field
+    const wholeBand = subject.kind === "band";
     const points = ctx.subjectPoints(subject, ms);
     const bounds =
         points.length > 0
@@ -142,7 +143,6 @@ export default function CinemaFieldOverlay({
         .map(({ x, y }) => `${x},${y}`)
         .join(" ");
     const eye = toElement(frustum.eye);
-    const target = toElement(frustum.target);
     const marker = clampToBox(eye, view, MARKER_MARGIN);
     const label = rigName(stored.rig, stored.rigSettings, names, t);
     // About 6 px a letter at this size: close enough for a pill
@@ -156,7 +156,8 @@ export default function CinemaFieldOverlay({
             role="img"
             aria-label={t("cinema.field.label", { rig: label })}
         >
-            {bounds && center && (
+            {/* Who the shot is about: a ring each, or one circle round a subject too big for that */}
+            {bounds && center && points.length > MAX_RINGS && !wholeBand && (
                 <circle
                     data-testid="cinema-subject-bounds"
                     cx={center.x}
@@ -164,8 +165,8 @@ export default function CinemaFieldOverlay({
                     r={bounds.radius * scale}
                     fill="none"
                     stroke={INK}
-                    strokeWidth={1.5}
-                    strokeDasharray="6 4"
+                    strokeWidth={1}
+                    strokeDasharray="4 4"
                 />
             )}
             {points.length <= MAX_RINGS &&
@@ -180,38 +181,22 @@ export default function CinemaFieldOverlay({
                             r={RING_RADIUS}
                             fill="none"
                             stroke={INK}
-                            strokeWidth={2}
+                            strokeWidth={1.5}
                         />
                     );
                 })}
+            {/* The view: a thin outline with a light fill, so the field stays readable */}
             <polygon
                 data-testid="cinema-frustum"
                 data-kind={frustum.kind}
                 points={outline}
                 fill={INK}
-                fillOpacity={0.1}
-                stroke={CASING}
-                strokeWidth={3.5}
-                strokeLinejoin="round"
-            />
-            <polygon
-                points={outline}
-                fill="none"
+                fillOpacity={0.05}
                 stroke={INK}
-                strokeWidth={1.5}
+                strokeOpacity={0.8}
+                strokeWidth={1}
                 strokeLinejoin="round"
             />
-            {frustum.kind === "wedge" && (
-                <line
-                    x1={eye.x}
-                    y1={eye.y}
-                    x2={target.x}
-                    y2={target.y}
-                    stroke={INK}
-                    strokeWidth={1}
-                    strokeDasharray="2 4"
-                />
-            )}
             {/* The camera: where it stands, or the pane's edge nearest it when it is off the pane */}
             <g
                 data-testid="cinema-camera-marker"

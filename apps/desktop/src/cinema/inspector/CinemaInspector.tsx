@@ -30,6 +30,7 @@ import {
     SelectItem,
     SelectLabel,
     SelectTriggerButton,
+    Switch,
     TextArea,
 } from "@openmarch/ui";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
@@ -47,13 +48,13 @@ import {
     type StoredRigSettings,
     type StoredSubject,
 } from "@/view3d/core/cameraTrack";
-import { presetCards } from "../presetCards";
 import {
     blockLabel,
     MOVE_KEYS,
     RIG_KEYS,
     rigHasSides,
     rigName,
+    shotFollows,
     subjectName,
     TIGHTNESS_KEYS,
     TRANSITION_KEYS,
@@ -62,6 +63,7 @@ import {
 } from "../shotText";
 import { useCameraTrackEdits } from "../useCameraTrackEdits";
 import { useChooseCard } from "../useChooseCard";
+import { useShotCommands } from "../useShotCommands";
 import { ShotPalette } from "./ShotPalette";
 
 /**
@@ -123,19 +125,23 @@ function rigChoice(
     savedViews: readonly SavedViewRig[],
 ): { rig: string; rigSettings: StoredRigSettings } {
     const rig = parseStoredRig(value);
+    // Whether the camera follows is the shot's choice, whatever rig it is on
+    const follow = shot.rigSettings.follow ? { follow: true } : {};
     if (rig?.kind === "view") {
         const view = savedViews.find((v) => v.id === rig.id);
         return {
             rig: value,
-            rigSettings: view ? { pose: view.pose, venue: view.venue } : {},
+            rigSettings: view
+                ? { pose: view.pose, venue: view.venue, ...follow }
+                : follow,
         };
     }
     if (rig?.kind === "builtin" && rigHasSides(rig.id))
         return {
             rig: value,
-            rigSettings: { side: shot.rigSettings.side ?? 1 },
+            rigSettings: { side: shot.rigSettings.side ?? 1, ...follow },
         };
-    return { rig: value, rigSettings: {} };
+    return { rig: value, rigSettings: follow };
 }
 
 function ShotFields({
@@ -235,6 +241,7 @@ function ShotFields({
                 {whyLine(
                     shot,
                     names,
+                    startCount,
                     startCount === undefined
                         ? 0
                         : countGrid.durationAt(startCount) * 1000,
@@ -475,6 +482,33 @@ function ShotFields({
                 />
             </Field>
 
+            {/* Optional: a clip is a locked-off angle that cuts in unless these say otherwise */}
+            <h4 className="text-sub text-text border-stroke border-t pt-10">
+                {t("cinema.inspector.camera")}
+            </h4>
+            <div className="flex flex-col gap-4">
+                <label className="flex items-center justify-between gap-8">
+                    <span className="text-body text-text">
+                        {t("cinema.inspector.follow")}
+                    </span>
+                    <Switch
+                        data-testid="follow-switch"
+                        checked={shotFollows(shot)}
+                        onCheckedChange={(follow) => {
+                            const { follow: _was, ...rest } = shot.rigSettings;
+                            set({
+                                rigSettings: follow
+                                    ? { ...rest, follow: true }
+                                    : rest,
+                            });
+                        }}
+                    />
+                </label>
+                <span className="text-sub text-text-subtitle">
+                    {t("cinema.inspector.followHint")}
+                </span>
+            </div>
+
             <Field label={t("cinema.inspector.move")}>
                 <Select
                     value={shot.move}
@@ -571,6 +605,7 @@ export default function CinemaInspector() {
     const safeFrame = useCinematicsModeStore((s) => s.safeFrame);
     const setSafeFrame = useCinematicsModeStore((s) => s.setSafeFrame);
     const chooseCard = useChooseCard(shots);
+    const commands = useShotCommands();
 
     // The shots in track order, for "Shot 2 of 8"
     const ordered = useMemo(() => {
@@ -625,9 +660,7 @@ export default function CinemaInspector() {
                             size="compact"
                             data-testid="add-shot"
                             className={`w-full ${BODY_TEXT}`}
-                            onClick={() =>
-                                chooseCard(presetCards(presets, t)[0]!)
-                            }
+                            onClick={commands.addAtPlayhead}
                         >
                             <PlusIcon size={14} />
                             {t("cinema.inspector.addShot")}
