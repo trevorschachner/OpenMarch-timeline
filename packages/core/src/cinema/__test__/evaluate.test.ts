@@ -388,15 +388,143 @@ describe("BUILTIN_PRESETS", () => {
             subject: { kind: "band" },
             tightness: "medium",
             move: "hold",
-            transition: "smooth",
+            transition: "cut",
+            locked: true,
         });
         expect(byId.yard25L!.rigSettings).toEqual({ side: 1 });
         expect(byId.yard25R!.rigSettings).toEqual({ side: 2 });
-        expect(byId.lowSideline!.move).toBe("track");
+        expect(byId.lowSideline!.move).toBe("hold");
         expect(byId.closeUp!.tightness).toBe("closeUp");
         expect(byId.follow!.subject).toEqual({ kind: "center" });
         expect(byId.craneOver!.move).toBe("craneOver");
         expect(byId.cableCam!.moveSettings).toMatchObject({ meters: 40 });
         expect(byId.pushIn!.move).toBe("pushIn");
+    });
+
+    it("cuts like an editor: every preset is locked off and arrives with a cut", () => {
+        for (const preset of BUILTIN_PRESETS) {
+            expect(preset.shot.locked).toBe(true);
+            expect(preset.shot.transition).toBe("cut");
+        }
+    });
+
+    it("holds still on every angle, and moves only on the presets named for a move", () => {
+        const kinds = Object.fromEntries(
+            BUILTIN_PRESETS.map((preset) => [preset.id, preset.kind]),
+        );
+        for (const preset of BUILTIN_PRESETS)
+            expect(preset.shot.move === "hold").toBe(preset.kind === "angle");
+        expect(kinds).toMatchObject({
+            box: "angle",
+            follow: "angle",
+            craneOver: "move",
+            cableCam: "move",
+            pushIn: "move",
+        });
+        // The angles come first, so keys 1 to 8 are angles
+        const firstMove = BUILTIN_PRESETS.findIndex((p) => p.kind === "move");
+        expect(
+            BUILTIN_PRESETS.slice(firstMove).every((p) => p.kind === "move"),
+        ).toBe(true);
+    });
+});
+
+describe("a locked-off shot", () => {
+    // The band walks toward side 2 and spreads out as it goes
+    const moving: CinemaContext = {
+        ...ctx,
+        subjectPoints: (_subject, ms) => {
+            const x = ms / 500;
+            const spread = 4 + ms / 2000;
+            return [
+                { x: x - spread, z: -20 },
+                { x: x + spread, z: -30 },
+            ];
+        },
+    };
+    const lockedShot = (overrides: Partial<CinemaShot> = {}): CinemaShot => ({
+        id: "locked",
+        startMs: 8000,
+        rig: { kind: "builtin", id: "follow" },
+        subject: { kind: "band" },
+        tightness: "medium",
+        move: "hold",
+        transition: "cut",
+        locked: true,
+        ...overrides,
+    });
+    const before: CinemaShot = {
+        ...lockedShot(),
+        id: "before",
+        startMs: 0,
+        rig: { kind: "builtin", id: "pressBox" },
+    };
+
+    it("holds the framing of its first count for the whole shot", () => {
+        const shots = [before, lockedShot()];
+        const atStart = cameraAt(8000, shots, moving).pose;
+        for (const ms of [8001, 9000, 12_345, 60_000])
+            expect(cameraAt(ms, shots, moving).pose).toEqual(atStart);
+    });
+
+    it("frames who the subject is at its start, not later", () => {
+        const pose = cameraAt(20_000, [before, lockedShot()], moving).pose;
+        const following = cameraAt(
+            20_000,
+            [before, lockedShot({ locked: false })],
+            moving,
+        ).pose;
+        // The band was at x = 16 at 8 s and is at x = 40 at 20 s
+        expect(Math.abs(pose.target[0] - 16)).toBeLessThan(2);
+        expect(following.target[0]).toBeGreaterThan(pose.target[0] + 15);
+    });
+
+    it("cuts hard: the frame before the cut is the shot before, the frame on it is the new one", () => {
+        const shots = [before, lockedShot()];
+        const last = cameraAt(7999, shots, moving);
+        const first = cameraAt(8000, shots, moving);
+        expect(last.shotId).toBe("before");
+        expect(first.shotId).toBe("locked");
+        expect(first.inTransition).toBe(false);
+        expect(last.pose).toEqual(cameraAt(0, shots, moving).pose);
+        expect(first.pose.position).not.toEqual(last.pose.position);
+    });
+
+    it("gives the same picture scrubbed in any order as played in order", () => {
+        const shots = [
+            before,
+            lockedShot(),
+            lockedShot({
+                id: "third",
+                startMs: 16_000,
+                rig: { kind: "builtin", id: "topDown" },
+            }),
+        ];
+        const times = Array.from({ length: 60 }, (_, i) => i * 400);
+        const played = times.map((ms) => cameraAt(ms, shots, moving).pose);
+        const scrubbed = new Map<number, unknown>();
+        for (const ms of [...times].reverse().sort((a, b) => (a % 7) - (b % 7)))
+            scrubbed.set(ms, cameraAt(ms, shots, moving).pose);
+        times.forEach((ms, i) => expect(scrubbed.get(ms)).toEqual(played[i]));
+    });
+
+    it("still runs a move over the held framing", () => {
+        const shots = [
+            before,
+            lockedShot({ move: "pushIn" }),
+            lockedShot({ id: "end", startMs: 16_000 }),
+        ];
+        const early = cameraAt(8000, shots, moving).pose;
+        const late = cameraAt(15_000, shots, moving).pose;
+        // The camera went in toward a target that stayed put
+        expect(late.target).toEqual(early.target);
+        expect(late.position).not.toEqual(early.position);
+    });
+
+    it("holds through a time before its start, as the first shot of a track", () => {
+        const only = [lockedShot()];
+        expect(cameraAt(0, only, moving).pose).toEqual(
+            cameraAt(8000, only, moving).pose,
+        );
     });
 });

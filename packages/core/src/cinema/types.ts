@@ -66,6 +66,13 @@ export interface CinemaShot {
         backM?: number;
     };
     subject: CinemaSubject;
+    /**
+     * A locked-off camera, as an editor's clip is: the framing is worked out
+     * once, at the shot's start, and held for the whole shot, so the camera
+     * doesn't pan or zoom to keep up with the subject. A move still runs over
+     * the held framing. False or missing: the camera follows the subject.
+     */
+    locked?: boolean;
     tightness: Tightness;
     move: MoveId;
     moveSettings?: Record<string, number>;

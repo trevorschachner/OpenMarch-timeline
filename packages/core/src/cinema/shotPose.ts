@@ -110,7 +110,9 @@ export function basePose(
  * The shot's pose at ms given its end time (the next shot's start, or
  * Infinity: then moves run over {@link OPEN_SHOT_MOVE_MS}). Before the shot's
  * start the move sits at its beginning, and after its end at its finish, while
- * the camera keeps following the subject.
+ * the camera keeps following the subject. A locked shot (`CinemaShot.locked`)
+ * frames the subject once, at its start, and holds that: without a move its
+ * pose is the same at every time.
  */
 export function shotPoseAt(
     shot: CinemaShot,
@@ -123,5 +125,7 @@ export function shotPoseAt(
         : OPEN_SHOT_MOVE_MS;
     const msInShot = Math.max(0, ms - shot.startMs);
     const p = span > 0 ? msInShot / span : 1;
-    return applyMove(basePose(shot, ms, ctx), shot, p, msInShot);
+    // A locked-off shot frames its subject once, where they are at its start
+    const framedAt = shot.locked ? shot.startMs : ms;
+    return applyMove(basePose(shot, framedAt, ctx), shot, p, msInShot);
 }
