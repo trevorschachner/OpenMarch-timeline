@@ -1,6 +1,7 @@
 # Starter props: design
 
-Status: draft for the owner's approval, 2026-11-29. Builds on
+Status: approved by the owner on 2026-11-29. Slices 1 and 2 are built (branch
+`props/starters`); slice 3, pictures, is not. Builds on
 [props-spec.md](props-spec.md) and ADR 0010.
 
 ## Intent
@@ -86,6 +87,11 @@ the owner should correct any that are off.
 | Back panel     | rectangle | 8 ft × 4 in   | 10 ft  | obstacle | block  | front        |
 | Floor tarp     | rectangle | 40 × 30 ft    | 0      | floor    | block  | top          |
 | Round platform | circle    | 6 ft across   | 2 ft   | platform | block  | none         |
+| Column         | circle    | 2 ft across   | 8 ft   | obstacle | block  | none         |
+
+The column was added on 2026-11-29 at the owner's word: across 88 sample
+drill files, columns were the second most used prop shape after standing
+panels.
 
 "Picture face" is only the face the Edit Prop panel offers first. Any block
 prop, starter or drawn, can take a picture (slice 3).
@@ -130,14 +136,20 @@ work per count, with transitions.
 ### Standing on them
 
 - Block platforms lift performers as today (`platformLift.ts`).
-- On a ramp or stairs a performer's height is the slope's height under their
-  dot, with today's edge easing at the sides and the low end. Stairs use the
-  same smooth slope as the ramp in this version.
-- The high edge is the point of a ramp: a performer walking off it onto a
-  platform of the same height must not dip or pop. The high edge doesn't
-  ease, and the lift must stop dipping at a seam between two tops of equal
-  height (today two abutting platforms dip to about 75% there). Fixing that
-  seam for existing shows is wanted, not a side effect to avoid. My call.
+- On a ramp a performer's height is the slope's height under their dot. On
+  stairs it is a slope that meets each tread at its middle and stays on the
+  top tread from its middle back, so nobody sinks into a tread (as built;
+  the first draft used the ramp's slope).
+- Edges ease as a platform's do, over half a count's travel. Platforms side
+  by side share that step: each has a share of the dot, the highest takes
+  its share first and those under it the rest, down to the ground. So a
+  performer walking off a ramp's high edge onto a platform of the same
+  height neither dips nor pops, and two platforms of the same height no
+  longer dip at their seam (they dipped to about 75% before). That changes
+  existing shows with touching platforms, on purpose. A ramp's high edge
+  with nothing behind it eases down like any platform edge. My call.
+- A prop standing on a ramp or stairs stands at its full height, as on a
+  block.
 - An older build draws a ramp or stairs as a block and lifts performers to
   its full height. Accepted, as with an unknown `items.model`.
 
@@ -200,17 +212,27 @@ My calls, for the builder to confirm against ADR 0010 before migrating.
 1. **Starters that need nothing new.** The Starters section, the catalog,
    click-to-place, naming, the palette entries, and the five block starters
    (box, platform, back panel, floor tarp, round platform).
-   No migration. User guide section and What's New entry.
+   No migration. User guide section. Built, with the column.
 2. **Ramp, stairs and front screen.** `items.form`, the two solids in the
    3D View, their 2D look (the outline plus a slope arrow or tread lines),
    the lift, the Leans back box, the three starter tiles, hit testing on the
    solid's silhouette. The front screen waits for this slice so it never
-   ships standing upright.
+   ships standing upright. Built, as migration 0030 and an ADR 0010
+   amendment. A ramp or stairs is hit on its Outline, which is its
+   silhouette from above, so hit testing needed nothing.
 3. **Pictures.** The `picture` asset kind, the two columns, the Edit Prop
    controls, face rendering in the 3D View, Top pictures in 2D, the Assets
    view.
 
 Slices 2 and 3 don't depend on each other.
+
+## Related work
+
+The drill import branches (`drill-interop/3dz-shapes`, local at the time of
+writing) generate fixed-size models for ramps, stairs, columns and picture
+boxes and store them as imported models. Starters keep a form on the prop
+instead, so they stay resizable on every side after placing. Slice 3 should
+look at that branch's picture-on-a-box code before building its own.
 
 ## Left to the builder
 

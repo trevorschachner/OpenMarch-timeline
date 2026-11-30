@@ -1,17 +1,23 @@
 ---
 title: Add props to the field
-description: Start from a ready-made box, platform, back panel or floor tarp, draw props such as risers, walls and backdrops on the field, import your own 3D models, add your guard's flag designs, size and turn props, move them during the show, and see them in the 3D View.
+description: Start from a ready-made box, platform, ramp, stairs, front screen or back panel, draw props such as risers, walls and backdrops on the field, import your own 3D models, add your guard's flag designs, size and turn props, move them during the show, and see them in the 3D View.
 type: how-to
 covers:
   - apps/desktop/src/components/items
   - apps/desktop/src/items
   - apps/desktop/src/items/starterProps.ts
+  - apps/desktop/src/items/propForm.ts
+  - apps/desktop/src/view3d/window/props/formGeometry.ts
   - apps/desktop/src/components/items/StarterProps.tsx
   - action:addStarterBox
   - action:addStarterPlatform
   - action:addStarterBackPanel
   - action:addStarterFloorTarp
   - action:addStarterRoundPlatform
+  - action:addStarterRamp
+  - action:addStarterColumn
+  - action:addStarterFrontScreen
+  - action:addStarterStairs
   - apps/desktop/src/field/editor/propTool.ts
   - apps/desktop/src/field/editor/itemTransform.ts
   - apps/desktop/src/view3d/window/props
@@ -49,15 +55,19 @@ The pit's instruments, speakers and podiums aren't props: see [Set up the front 
 
 ## Start from a starter
 
-A starter is a ready-made prop at a common size, so you don't begin from an empty field. There are five, under <Ui k="props.starters.title" plain /> at the top of the Props panel:
+A starter is a ready-made prop at a common size, so you don't begin from an empty field. They're under <Ui k="props.starters.title" plain /> at the top of the Props panel:
 
 | Starter | Size | What it is |
 | --- | --- | --- |
 | <Ui k="props.starters.box" plain /> | 4 × 4 ft, 4 ft tall | A plain box. |
 | <Ui k="props.starters.platform" plain /> | 8 × 4 ft, 2 ft tall | A stage deck. Performers on it stand on top. |
+| <Ui k="props.starters.ramp" plain /> | 4 ft wide, 8 ft long, 2 ft tall | A ramp, high at the back. Performers walk up its slope. |
+| <Ui k="props.starters.stairs" plain /> | 4 ft wide, 3 ft deep, 2 ft tall | Three steps up to the height of a platform. Performers walk up them. |
+| <Ui k="props.starters.frontScreen" plain /> | 8 ft wide, 4 ft tall | A screen for the front sideline. Its face leans back a little, tilted up toward the stands. |
 | <Ui k="props.starters.backPanel" plain /> | 8 ft wide, 10 ft tall | A flat backdrop panel. |
 | <Ui k="props.starters.floorTarp" plain /> | 40 × 30 ft | A flat floor covering that performers march over. |
 | <Ui k="props.starters.roundPlatform" plain /> | 6 ft across, 2 ft tall | A round deck. Performers on it stand on top. |
+| <Ui k="props.starters.column" plain /> | 2 ft across, 8 ft tall | A round pillar. |
 
 Each tile shows the size in the show's units: feet and inches when the field is imperial, meters when it's metric.
 
@@ -75,13 +85,25 @@ Each tile shows the size in the show's units: feet and inches when the field is 
 
 <Media
   id="3d-props-starters"
-  alt="The Starters group at the top of the Props panel: tiles for a Box, a Platform, a Back panel, a Floor tarp and a Round platform, each a small line drawing with its name and its size under it."
+  alt="The Starters group at the top of the Props panel: tiles for a Box, a Platform, a Ramp, Stairs, a Front screen, a Back panel, a Floor tarp, a Round platform and a Column, each a small line drawing with its name and its size under it."
   maxWidth={420}
 />
 
 The prop's settings open as soon as it's placed, so you can change its name, color and size right away ([Change a prop's name, color and size](#change-a-props-name-color-and-size)). The size is only a starting point: every side changes on its own, in the settings or with the prop's handles on the field ([Resize and turn a prop on the field](#resize-and-turn-a-prop-on-the-field)).
 
 From then on a starter is a prop like any other. It's named after its starter and numbered, such as Platform 1 and Platform 2, and it moves during the show the way a drawn prop does. Each starter is also in the command palette, such as <Ui k="actions.items.addStarterPlatform" />.
+
+### Ramps, stairs and the front screen
+
+<Media
+  id="3d-props-starters-3d"
+  alt="The 3D View behind the band: a grey platform with a ramp and a short flight of stairs against its front edge, a tall back panel behind it, a column to its left and a front screen leaning back on its right."
+/>
+
+- A ramp and stairs are high at the back, the side away from the audience, and come down toward the front. Turn the prop to point them another way. On the field, an arrow on a ramp points up its slope, and stairs show a line between each pair of steps.
+- Performers whose dots are on a ramp or stairs stand on the slope, higher the farther up they are. Put a ramp's or the stairs' back edge against a platform of the same height and performers walk from one onto the other with no step between.
+- Stairs have as many steps as their height needs for each to rise 8 inches or less: three at 2 feet, six at 4 feet. Make them taller and they gain steps; make them deeper and each step gets deeper.
+- A front screen is 1 foot deep at its base, which leans its face back 14°. Its settings show this as <Ui k="props.leansBack" />: type another angle and the screen's depth changes to match. Making it deeper or shorter on the field leans it back more.
 
 ## Draw a prop
 
@@ -314,7 +336,7 @@ The Props panel lists every prop:
 
 <Media
   id="3d-props-panel"
-  alt="The Props panel: the Starters group with a Box, a Platform, a Back panel, a Floor tarp and a Round platform, buttons to draw a Rectangle, Circle, Arc, Polygon or Freehand prop, the Imported group with Import…, a chair model and a Manage assets link, a Show all names switch, and a prop named Riser with its eye, edit and delete buttons."
+  alt="The Props panel: the Starters group with nine ready-made props from a Box to a Column, buttons to draw a Rectangle, Circle, Arc, Polygon or Freehand prop, the Imported group with Import…, a chair model and a Manage assets link, a Show all names switch, and a prop named Riser with its eye, edit and delete buttons."
   maxWidth={420}
 />
 

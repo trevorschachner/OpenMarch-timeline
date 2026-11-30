@@ -159,7 +159,13 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 952,
-        "height": 372
+        "height": 600
+    },
+    "3d-props-starters-3d": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1080,
+        "height": 480
     },
     "3d-settings": {
         "chapter": "3d-view",
@@ -1089,6 +1095,18 @@
         "width": 1280,
         "height": 296,
         "seconds": 6.9
+    },
+    "tmp-forms-2d": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 1000
+    },
+    "tmp-forms-3d": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 1600,
+        "height": 1000
     },
     "venue-camera-on-field": {
         "chapter": "3d-view",

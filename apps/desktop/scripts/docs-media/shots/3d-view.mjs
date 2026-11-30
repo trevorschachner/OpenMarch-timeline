@@ -898,6 +898,56 @@ const shots = [
         },
     },
     {
+        id: "3d-props-starters-3d",
+        kind: "still",
+        // Starters in the 3D View: a platform with a ramp and stairs against its front edge, a
+        // back panel behind it, a column to its left and a front screen leaning back on its right
+        async setup(ctx) {
+            const { page } = ctx;
+            await seekInPage(page, 2, 0.02);
+            const toScreen = await fieldToScreen(page);
+            const { pps, center } = await riserSpot(page);
+            // Offsets in steps from the riser's spot: the ramp and the stairs meet the platform
+            const spots = [
+                ["platform", 0, 0],
+                ["ramp", -1.07, 3.2],
+                ["stairs", 1.07, 1.87],
+                ["frontScreen", 8, 6],
+                ["column", -8, 0],
+                ["backPanel", 0, -6],
+            ];
+            for (const [id, dx, dy] of spots) {
+                await propsPanel(page);
+                await page.getByTestId(`starter-prop-${id}`).click();
+                await page.waitForTimeout(400);
+                const at = toScreen({
+                    x: center.x + dx * pps,
+                    y: center.y + dy * pps,
+                });
+                await page.mouse.move(at.x, at.y);
+                await page.mouse.click(at.x, at.y);
+                await page.waitForTimeout(900);
+                // Its settings open: close them for the next one
+                await page.keyboard.press("Escape");
+                await page.waitForTimeout(400);
+            }
+            await seekInPage(page, 2, 0.5);
+            const { view } = await open3d(ctx);
+            const block = { x: 633, y: 649 };
+            await view.mouse.move(block.x, block.y);
+            for (let i = 0; i < 7; i++) {
+                await view.mouse.wheel(0, -120);
+                await ctx.wait(150);
+            }
+            await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
+            await ctx.wait(3000);
+            return {
+                box: { x: 400, y: 505, width: 540, height: 240 },
+                target: view,
+            };
+        },
+    },
+    {
         id: "3d-props-flags",
         kind: "still",
         // Props › Flags with two flags added, "Opener silk" and "Closer silk", and a few of the
