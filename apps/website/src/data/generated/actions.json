@@ -3904,5 +3904,30 @@
         "label": "Select all drums",
         "category": "select",
         "bindings": []
+    },
+    "addStarterBox": {
+        "label": "Add a box",
+        "category": "edit",
+        "bindings": []
+    },
+    "addStarterPlatform": {
+        "label": "Add a platform",
+        "category": "edit",
+        "bindings": []
+    },
+    "addStarterBackPanel": {
+        "label": "Add a back panel",
+        "category": "edit",
+        "bindings": []
+    },
+    "addStarterFloorTarp": {
+        "label": "Add a floor tarp",
+        "category": "edit",
+        "bindings": []
+    },
+    "addStarterRoundPlatform": {
+        "label": "Add a round platform",
+        "category": "edit",
+        "bindings": []
     }
 }

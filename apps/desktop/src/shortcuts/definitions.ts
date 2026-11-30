@@ -1,4 +1,5 @@
 import { isWebBuild } from "@/utilities/webBuild";
+import { STARTER_PROPS, type StarterPropId } from "@/items/starterProps";
 /**
  * Where an action's key works. `canvas` keys beat `global` ones on the same key; `fieldEdit` keys
  * work only in the Edit field mode (#824), whose handlers exist only while it's on, and beat both
@@ -233,6 +234,31 @@ export const selectHoldingActionOf = (
 /** The action that selects who holds anything of `family` at the playhead. */
 export const selectFamilyActionOf = (family: EquipmentFamilyKey): ActionId =>
     `selectHoldingFamily${capitalize(family)}`;
+
+type StarterActionId = `addStarter${Capitalize<StarterPropId>}`;
+
+/** The action that starts placing the starter prop `id`. */
+export const starterActionOf = (id: StarterPropId): ActionId =>
+    `addStarter${capitalize(id)}`;
+
+/**
+ * Starter props (docs/3d/starter-props.md): one action per starter, "Add a platform", which
+ * starts placing it with a click on the field, as its tile in the Props panel does. Unbound
+ */
+function buildStarterActions(): Record<StarterActionId, ActionDefinition> {
+    const result = {} as Record<StarterActionId, ActionDefinition>;
+    for (const { id } of STARTER_PROPS) {
+        const action: StarterActionId = `addStarter${capitalize(id)}`;
+        result[action] = {
+            labelKey: `actions.items.${action}`,
+            keywordsKey: `actions.items.${action}Keywords`,
+            category: "edit",
+            scope: "global",
+            defaultBindings: [],
+        };
+    }
+    return result;
+}
 
 /**
  * Equipment cues (ADR 0015 D-3, D-6; fork #992): what the selected performers hold from the
@@ -2164,6 +2190,7 @@ export const ACTIONS = {
     ...buildNudgeActions(),
     ...buildFieldLineNudgeActions(),
     ...buildEquipmentActions(),
+    ...buildStarterActions(),
 } as const satisfies Record<string, ActionDefinition>;
 
 export type ActionId = keyof typeof ACTIONS;

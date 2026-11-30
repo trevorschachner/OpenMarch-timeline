@@ -317,7 +317,17 @@
             "importModel": "Import a 3D model…",
             "importModelKeywords": "import 3d model glb gltf prop upload file object",
             "placeImportedModel": "Place an imported model",
-            "placeImportedModelKeywords": "place imported model prop 3d custom glb"
+            "placeImportedModelKeywords": "place imported model prop 3d custom glb",
+            "addStarterBox": "Add a box",
+            "addStarterBoxKeywords": "prop starter cube block",
+            "addStarterPlatform": "Add a platform",
+            "addStarterPlatformKeywords": "prop starter riser stage deck",
+            "addStarterBackPanel": "Add a back panel",
+            "addStarterBackPanelKeywords": "prop starter backdrop wall flat",
+            "addStarterFloorTarp": "Add a floor tarp",
+            "addStarterFloorTarpKeywords": "prop starter floor mat tarp",
+            "addStarterRoundPlatform": "Add a round platform",
+            "addStarterRoundPlatformKeywords": "prop starter riser circle drum"
         },
         "cues": {
             "equipmentNone": "Equipment: Nothing",

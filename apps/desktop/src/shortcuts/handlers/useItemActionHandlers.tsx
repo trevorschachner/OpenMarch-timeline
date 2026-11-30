@@ -13,7 +13,7 @@ import {
 } from "@/items/itemHandlesStore";
 import { itemLabel } from "@/components/items/ItemRows";
 import { openItemEditor } from "@/components/items/openItemEditor";
-import { useActionHandler } from "../useActionHandler";
+import { useActionHandler, useActionHandlerGroup } from "../useActionHandler";
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { useItemDrawingStore } from "@/stores/ItemDrawingStore";
 import { showAssetsQueryOptions } from "@/hooks/queries/useShowAssets";
@@ -23,6 +23,15 @@ import { showAssetsView } from "@/components/assets/openAssets";
 import { showPropsPanel } from "@/components/items/openProps";
 import { importedModels } from "@/components/items/modelImport/ImportedModels";
 import { showAssetRefValue } from "@/showAssets/ref";
+import { STARTER_PROPS } from "@/items/starterProps";
+import { placeStarterProp } from "@/components/items/StarterProps";
+import { starterActionOf, type ActionId } from "../definitions";
+
+/** Each starter prop by the action that places it */
+const STARTER_BY_ACTION = new Map<ActionId, (typeof STARTER_PROPS)[number]>(
+    STARTER_PROPS.map((starter) => [starterActionOf(starter.id), starter]),
+);
+const STARTER_ACTIONS = [...STARTER_BY_ACTION.keys()];
 
 /**
  * Editing the one selected item (a prop, a piece of front ensemble equipment, a podium): opens its
@@ -100,6 +109,10 @@ export function useItemActionHandlers() {
     useActionHandler("removeUnusedAssets", () =>
         showAssetsView({ openRemove: true }),
     );
+    useActionHandlerGroup(STARTER_ACTIONS, (id) => {
+        const starter = STARTER_BY_ACTION.get(id);
+        if (starter) placeStarterProp(starter, t(starter.nameKey));
+    });
     useActionHandler("placeImportedModel", (args) => {
         const { setContent, setOpen } = useSidebarModalStore.getState();
         const model = importedModels(

@@ -22,6 +22,7 @@ import { STARTER_PROPS, starterPropById } from "@/items/starterProps";
 import { formatLength } from "@/view3d/core/sizes/units";
 import SidebarModal from "@/components/sidebar/SidebarModal";
 import { useItemActionHandlers } from "@/shortcuts/handlers/useItemActionHandlers";
+import { runAction } from "@/shortcuts/registry";
 import { showPropsPanel } from "../openProps";
 
 /**
@@ -227,4 +228,27 @@ describeDbTests("Starter props", (it) => {
         expect(useItemDrawingStore.getState().placing).toBeNull();
         expect(await getItems({ db })).toHaveLength(0);
     });
+
+    for (const [action, id, name] of [
+        ["addStarterBox", "box", "Box"],
+        ["addStarterPlatform", "platform", "Platform"],
+        ["addStarterBackPanel", "backPanel", "Back panel"],
+        ["addStarterFloorTarp", "floorTarp", "Floor tarp"],
+        ["addStarterRoundPlatform", "roundPlatform", "Round platform"],
+    ] as const)
+        it(`the ${action} action starts placing the ${id} starter`, async ({
+            db,
+            marchersAndPages,
+        }) => {
+            expect(db).toBeDefined();
+            expect(marchersAndPages).toBeDefined();
+            await openPanel();
+            await act(async () => runAction(action));
+            expect(useItemDrawingStore.getState().placing).toEqual({
+                kind: "starter",
+                starter: starterPropById(id),
+                baseName: name,
+            });
+            expect(useSidebarModalStore.getState().isOpen).toBe(false);
+        });
 });
