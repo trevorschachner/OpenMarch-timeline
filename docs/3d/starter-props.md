@@ -76,16 +76,16 @@ shapes the app builds that are simple."
 Default sizes are my call, from common school builds (4 × 8 ft sheet goods);
 the owner should correct any that are off.
 
-| Starter        | Outline   | Width × depth    | Height     | Surface  | Form   | Picture face |
-| -------------- | --------- | ---------------- | ---------- | -------- | ------ | ------------ |
-| Box            | rectangle | 4 × 4 ft         | 4 ft       | obstacle | block  | none         |
-| Platform       | rectangle | 8 × 4 ft         | 2 ft       | platform | block  | none         |
-| Ramp           | rectangle | 4 × 8 ft         | 2 ft       | platform | ramp   | none         |
-| Stairs         | rectangle | 4 × 3 ft         | 2 ft       | platform | stairs | none         |
-| Front screen   | rectangle | 8 × 1 ft         | 4 ft       | obstacle | ramp   | front        |
-| Back panel     | rectangle | 8 ft × 4 in      | 10 ft      | obstacle | block  | front        |
-| Floor tarp     | rectangle | 40 × 30 ft       | 0          | floor    | block  | top          |
-| Round platform | circle    | 6 ft across      | 2 ft       | platform | block  | none         |
+| Starter        | Outline   | Width × depth | Height | Surface  | Form   | Picture face |
+| -------------- | --------- | ------------- | ------ | -------- | ------ | ------------ |
+| Box            | rectangle | 4 × 4 ft      | 4 ft   | obstacle | block  | none         |
+| Platform       | rectangle | 8 × 4 ft      | 2 ft   | platform | block  | none         |
+| Ramp           | rectangle | 4 × 8 ft      | 2 ft   | platform | ramp   | none         |
+| Stairs         | rectangle | 4 × 3 ft      | 2 ft   | platform | stairs | none         |
+| Front screen   | rectangle | 8 × 1 ft      | 4 ft   | obstacle | ramp   | front        |
+| Back panel     | rectangle | 8 ft × 4 in   | 10 ft  | obstacle | block  | front        |
+| Floor tarp     | rectangle | 40 × 30 ft    | 0      | floor    | block  | top          |
+| Round platform | circle    | 6 ft across   | 2 ft   | platform | block  | none         |
 
 "Picture face" is only the face the Edit Prop panel offers first. Any block
 prop, starter or drawn, can take a picture (slice 3).
