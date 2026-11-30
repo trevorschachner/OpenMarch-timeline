@@ -12,7 +12,8 @@ export type StarterPropId =
     | "platform"
     | "backPanel"
     | "floorTarp"
-    | "roundPlatform";
+    | "roundPlatform"
+    | "column";
 
 export interface StarterProp {
     readonly id: StarterPropId;
@@ -56,6 +57,7 @@ export const STARTER_PROPS: readonly StarterProp[] = [
     starter("backPanel", "rectangle", "obstacle", [8, 4 / 12, 10]),
     starter("floorTarp", "rectangle", "floor", [40, 30, 0]),
     starter("roundPlatform", "circle", "platform", [6, 6, 2]),
+    starter("column", "circle", "obstacle", [2, 2, 8]),
 ];
 
 /** The starter with this id, or undefined when there is none. */

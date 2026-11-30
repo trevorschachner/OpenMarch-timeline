@@ -21,6 +21,12 @@ const DRAWINGS: Record<StarterPropId, React.ReactNode> = {
         </>
     ),
     floorTarp: <path d="M24 10 45 19 24 28 3 19Z" />,
+    column: (
+        <>
+            <ellipse cx="24" cy="7" rx="7" ry="3" />
+            <path d="M17 7V29A7 3 0 0 0 31 29V7" />
+        </>
+    ),
     roundPlatform: (
         <>
             <ellipse cx="24" cy="14" rx="15" ry="6.5" />

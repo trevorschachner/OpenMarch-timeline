@@ -3929,5 +3929,10 @@
         "label": "Add a round platform",
         "category": "edit",
         "bindings": []
+    },
+    "addStarterColumn": {
+        "label": "Add a column",
+        "category": "edit",
+        "bindings": []
     }
 }

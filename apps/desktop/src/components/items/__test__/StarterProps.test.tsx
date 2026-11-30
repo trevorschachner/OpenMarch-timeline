@@ -238,6 +238,7 @@ describeDbTests("Starter props", (it) => {
         ["addStarterBackPanel", "backPanel", "Back panel"],
         ["addStarterFloorTarp", "floorTarp", "Floor tarp"],
         ["addStarterRoundPlatform", "roundPlatform", "Round platform"],
+        ["addStarterColumn", "column", "Column"],
     ] as const)
         it(`the ${action} action starts placing the ${id} starter`, async ({
             db,

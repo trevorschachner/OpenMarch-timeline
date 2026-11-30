@@ -7,13 +7,14 @@ import {
 
 const FT = 0.3048;
 
-it("lists the five block starters in panel order", () => {
+it("lists the block starters in panel order", () => {
     expect(STARTER_PROPS.map((s) => s.id)).toEqual([
         "box",
         "platform",
         "backPanel",
         "floorTarp",
         "roundPlatform",
+        "column",
     ]);
 });
 
@@ -23,6 +24,7 @@ it.each([
     ["backPanel", "rectangle", "obstacle", 8, 4 / 12, 10],
     ["floorTarp", "rectangle", "floor", 40, 30, 0],
     ["roundPlatform", "circle", "platform", 6, 6, 2],
+    ["column", "circle", "obstacle", 2, 2, 8],
 ] as const)(
     "%s is a %s %s of %d × %d ft, %d ft tall",
     (id, outline, surface, width, depth, height) => {

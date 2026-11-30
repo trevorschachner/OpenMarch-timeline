@@ -327,7 +327,9 @@
             "addStarterFloorTarp": "Add a floor tarp",
             "addStarterFloorTarpKeywords": "prop starter floor mat tarp",
             "addStarterRoundPlatform": "Add a round platform",
-            "addStarterRoundPlatformKeywords": "prop starter riser circle drum"
+            "addStarterRoundPlatformKeywords": "prop starter riser circle drum",
+            "addStarterColumn": "Add a column",
+            "addStarterColumnKeywords": "prop starter pillar cylinder post tube"
         },
         "cues": {
             "equipmentNone": "Equipment: Nothing",
@@ -1759,6 +1761,7 @@
             "backPanel": "Back panel",
             "floorTarp": "Floor tarp",
             "roundPlatform": "Round platform",
+            "column": "Column",
             "footprint": "{width} × {depth}",
             "tall": "{height} tall"
         },
