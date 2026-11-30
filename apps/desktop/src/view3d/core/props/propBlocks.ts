@@ -13,11 +13,15 @@
  * - World axes as `positions.ts`: field x is +X, field y (down the screen,
  *   toward the audience) is +Z, so the 2D turn (clockwise on screen) turns
  *   +X toward +Z.
+ * - A ramp or stairs (`items.form`) has its own unit solid in place of the extruded footprint:
+ *   one for every ramp, and one per step count for stairs, whose steps follow their height.
  */
 import { itemGeometryAt, type GeometryChange } from "@openmarch/core";
 import type { ItemGeometry, WorldPoint } from "@openmarch/core";
 import { outlineShape, type Pt } from "@/items/itemOutlines";
 import type { ItemOutlineChanges } from "@/items/itemOutlineTimeline";
+import type { PropForm } from "@/db-functions/items";
+import { propFormOf, stairSteps } from "@/items/propForm";
 
 /**
  * The thinnest block, in meters: a Floor prop (a tarp, a mat) has no height,
@@ -36,6 +40,8 @@ export interface PropTrack {
     changes: readonly GeometryChange[];
     /** Its own color, or null for the frame's default */
     color: BlockRgb | null;
+    /** Its form (`items.form`), or null for a block; read through {@link propFormOf} */
+    form: string | null;
 }
 
 /**
@@ -49,10 +55,13 @@ export function propTracks(
     {
         hidden,
         colorOf,
+        formOf,
     }: {
         hidden?: ReadonlySet<number>;
         /** The prop's own color by marcher id, or null for none */
         colorOf?: (marcherId: number) => BlockRgb | null;
+        /** The prop's form (`items.form`) by marcher id, or null for a block */
+        formOf?: (marcherId: number) => string | null;
     } = {},
 ): PropTrack[] {
     return [...changes]
@@ -61,6 +70,7 @@ export function propTracks(
             marcherId,
             changes: [...list].sort((a, b) => a.beat - b.beat),
             color: colorOf?.(marcherId) ?? null,
+            form: formOf?.(marcherId) ?? null,
         }))
         .sort((a, b) => a.marcherId - b.marcherId);
 }
@@ -97,27 +107,84 @@ export function unitFootprint(
     return outlineShape(outlineType, customOutline, 1, 1).points;
 }
 
-/** A footprint the show's props use: its key and its unit polygon. */
+/**
+ * The key of the solid a prop draws as at one moment: its form's when it has one and its Outline
+ * is a rectangle, with the step count for stairs, and its footprint's otherwise.
+ */
+export function solidKey(
+    form: string | null,
+    geometry: Pick<ItemGeometry, "outlineType" | "customOutline" | "height">,
+): string {
+    const drawn = propFormOf(form, geometry.outlineType);
+    if (drawn === "ramp") return "form:ramp";
+    if (drawn === "stairs") return `form:stairs:${stairSteps(geometry.height)}`;
+    return propShapeKey(geometry.outlineType, geometry.customOutline);
+}
+
+/**
+ * A solid the show's props use: its key and its unit footprint, and for a ramp or stairs its form
+ * and step count (1 for a ramp).
+ */
 export interface PropShape {
     key: string;
     footprint: Pt[];
+    form?: PropForm;
+    steps?: number;
 }
 
-/** Every footprint the show's props use at any moment, in key order. */
+/**
+ * Every solid the show's props use at any moment, in key order. Stairs whose height changes pass
+ * through every step count between two changes while they ease, so each is listed.
+ */
 export function propShapes(tracks: readonly PropTrack[]): PropShape[] {
-    const shapes = new Map<string, Pt[]>();
-    for (const track of tracks)
+    const shapes = new Map<string, PropShape>();
+    const add = (form: string | null, geometry: GeometryChange) => {
+        const key = solidKey(form, geometry);
+        if (shapes.has(key)) return;
+        const drawn = propFormOf(form, geometry.outlineType);
+        shapes.set(key, {
+            key,
+            footprint: unitFootprint(
+                geometry.outlineType,
+                geometry.customOutline,
+            ),
+            ...(drawn
+                ? {
+                      form: drawn,
+                      steps:
+                          drawn === "stairs" ? stairSteps(geometry.height) : 1,
+                  }
+                : {}),
+        });
+    };
+    for (const track of tracks) {
+        let before: GeometryChange | null = null;
         for (const change of track.changes) {
-            const key = propShapeKey(change.outlineType, change.customOutline);
-            if (!shapes.has(key))
-                shapes.set(
-                    key,
-                    unitFootprint(change.outlineType, change.customOutline),
-                );
+            add(track.form, change);
+            if (
+                before &&
+                propFormOf(track.form, change.outlineType) === "stairs"
+            ) {
+                const from = stairSteps(before.height);
+                const to = stairSteps(change.height);
+                const rise = (change.height - before.height) / (to - from);
+                for (
+                    let n = Math.min(from, to) + 1;
+                    n < Math.max(from, to);
+                    n++
+                )
+                    add(track.form, {
+                        ...change,
+                        // A height with `n` steps, between the two
+                        height: before.height + rise * (n - from),
+                    });
+            }
+            before = change;
         }
-    return [...shapes]
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([key, footprint]) => ({ key, footprint }));
+    }
+    return [...shapes.values()].sort((a, b) =>
+        a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+    );
 }
 
 /**
@@ -201,7 +268,7 @@ export function placePropBlocks(
     beat: number,
     positionInto: (marcherId: number, out: WorldPoint) => boolean,
     frame: PropBlockFrame,
-    keyOf: (geometry: ItemGeometry) => string,
+    keyOf: (geometry: ItemGeometry, form: string | null) => string,
     baseY = 0,
     liftOf?: (marcherId: number) => number,
 ): void {
@@ -209,7 +276,7 @@ export function placePropBlocks(
     for (const track of tracks) {
         const geometry = itemGeometryAt(track.changes, beat);
         if (!geometry || !positionInto(track.marcherId, scratch)) continue;
-        const k = frame.keys.indexOf(keyOf(geometry));
+        const k = frame.keys.indexOf(keyOf(geometry, track.form));
         if (k < 0) continue;
         const index = frame.counts[k]++;
         const y = baseY + (liftOf?.(track.marcherId) ?? 0);
@@ -221,10 +288,18 @@ export function placePropBlocks(
 
 const scratch: WorldPoint = { x: 0, z: 0 };
 
-/** A {@link placePropBlocks} `keyOf` that computes each Outline's key once. */
-export function cachedShapeKey(): (geometry: ItemGeometry) => string {
+/**
+ * A {@link placePropBlocks} `keyOf` that computes each Outline's key once. A ramp's or stairs' key
+ * is cheap and follows the height, so it isn't cached.
+ */
+export function cachedShapeKey(): (
+    geometry: ItemGeometry,
+    form?: string | null,
+) => string {
     const byType = new Map<string, Map<unknown, string>>();
-    return (geometry) => {
+    return (geometry, form = null) => {
+        if (propFormOf(form, geometry.outlineType))
+            return solidKey(form, geometry);
         let byOutline = byType.get(geometry.outlineType);
         if (!byOutline)
             byType.set(geometry.outlineType, (byOutline = new Map()));

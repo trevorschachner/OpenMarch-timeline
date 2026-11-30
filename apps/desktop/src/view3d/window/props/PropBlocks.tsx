@@ -6,9 +6,10 @@
  * panel's "Hide on the field", relayed on `view3d:hidden-props`) isn't drawn,
  * nor is an item drawn as its built-in model (`PitModels.tsx`).
  *
- * - One `InstancedMesh` per footprint the show uses (`propShapes`): every
+ * - One `InstancedMesh` per solid the show uses (`propShapes`): every
  *   rectangle prop shares one, every circle another, each custom outline its
- *   own. A show with a handful of props costs a handful of draws.
+ *   own, and so do every ramp and the stairs of each step count
+ *   (`items.form`). A show with a handful of props costs a handful of draws.
  * - Matrices update in `useFrame` from the sync store's `showMs()`, at the
  *   same show time and beat the 2D field draws, so props move and turn with
  *   the timeline while playing and scrubbing. Nothing is recomputed while the
@@ -66,12 +67,15 @@ import { propSolidsAt } from "./performerLift";
 import { modelsByMarcher } from "@/view3d/core/pit/pitModels";
 import { usePitModelFailures } from "./pitModelAssets";
 import { useDrawnLibraryModels } from "./libraryModelAssets";
+import { formGeometry } from "./formGeometry";
 
 /**
- * A unit footprint extruded 1 m up, base on y = 0. The shape is drawn in
- * (x, -field y) so that turning it upright puts field y on +Z.
+ * A unit footprint extruded 1 m up, base on y = 0, or a ramp's or stairs'
+ * unit solid. The shape is drawn in (x, -field y) so that turning it upright
+ * puts field y on +Z.
  */
 function footprintGeometry(shape: PropShape): ExtrudeGeometry {
+    if (shape.form) return formGeometry(shape.form, shape.steps ?? 1);
     const outline = new Shape(
         shape.footprint.map((p) => new Vector2(p.x, -p.y)),
     );
@@ -119,6 +123,7 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
     const tracks = useMemo(() => {
         const rows = items ?? [];
         const colors = propColorsByMarcher(rows);
+        const forms = new Map(rows.map((item) => [item.marcher_id, item.form]));
         // Items with a built-in model draw as it instead (`PitModels.tsx`), and so do those with
         // an imported model once it has loaded
         const models = modelsByMarcher(rows, failures);
@@ -145,6 +150,7 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
                     const color = colors.get(marcherId);
                     return color ? linearRgb(color.r, color.g, color.b) : null;
                 },
+                formOf: (marcherId) => forms.get(marcherId) ?? null,
             },
         );
     }, [items, geometry, beats, hiddenItemIds, failures, drawnImported]);

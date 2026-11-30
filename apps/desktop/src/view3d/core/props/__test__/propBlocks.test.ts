@@ -308,3 +308,84 @@ it("stores Outline sizes in meters (PIXELS_PER_METER)", () => {
         FieldProperties.PIXELS_PER_INCH / 0.0254,
     );
 });
+
+describe("ramps and stairs", () => {
+    const tracks = propTracks(
+        new Map([
+            [1, [change({ beat: 0 })]],
+            [2, [change({ beat: 0, height: 0.6 })]],
+            // Stairs that grow from 2 ft (3 steps) to 4 ft (6 steps) over 4 counts
+            [
+                3,
+                [
+                    change({ beat: 0, height: 0.6096 }),
+                    change({ beat: 8, height: 1.2192, transitionLength: 4 }),
+                ],
+            ],
+            // A form on a circle draws as the plain circle
+            [4, [change({ beat: 0, outlineType: "circle" })]],
+        ]),
+        {
+            formOf: (marcherId) =>
+                marcherId === 2 || marcherId === 4
+                    ? "ramp"
+                    : marcherId === 3
+                      ? "stairs"
+                      : null,
+        },
+    );
+    const shapes = propShapes(tracks);
+    const keys = shapes.map((s) => s.key);
+    const at = () => (_: number, out: WorldPoint) => {
+        out.x = 0;
+        out.z = 0;
+        return true;
+    };
+
+    it("gives a ramp its own shape, and stairs one per step count they pass through", () => {
+        expect([...keys].sort()).toEqual(
+            [
+                "circle",
+                "form:ramp",
+                "form:stairs:3",
+                "form:stairs:4",
+                "form:stairs:5",
+                "form:stairs:6",
+                "rectangle",
+            ].sort(),
+        );
+        expect(shapes.find((s) => s.key === "form:ramp")).toMatchObject({
+            form: "ramp",
+            steps: 1,
+        });
+        expect(shapes.find((s) => s.key === "form:stairs:5")).toMatchObject({
+            form: "stairs",
+            steps: 5,
+        });
+        expect(shapes.find((s) => s.key === "rectangle")?.form).toBeUndefined();
+    });
+
+    it("places each prop under its form's shape, at the Outline's size", () => {
+        const frame = createPropBlockFrame(keys, tracks.length);
+        placePropBlocks(tracks, 1, at(), frame, cachedShapeKey());
+        for (const key of ["rectangle", "circle", "form:ramp", "form:stairs:3"])
+            expect(frame.counts[keys.indexOf(key)]).toBe(1);
+        const ramp = keys.indexOf("form:ramp");
+        // The unit solid's top back corner lands at the ramp's height
+        expect(apply(frame.matrices[ramp], 0, 0.5, 1, -0.5)).toEqual({
+            x: 1,
+            y: expect.closeTo(0.6, 6),
+            z: -0.5,
+        });
+    });
+
+    it("moves stairs to the shape with the steps their height has as they grow", () => {
+        const frame = createPropBlockFrame(keys, tracks.length);
+        // Halfway through the transition (beats 5 to 8): 3 ft tall, 5 steps
+        placePropBlocks(tracks, 6.5, at(), frame, cachedShapeKey());
+        expect(frame.counts[keys.indexOf("form:stairs:3")]).toBe(0);
+        expect(frame.counts[keys.indexOf("form:stairs:5")]).toBe(1);
+        placePropBlocks(tracks, 8, at(), frame, cachedShapeKey());
+        expect(frame.counts[keys.indexOf("form:stairs:6")]).toBe(1);
+    });
+});
