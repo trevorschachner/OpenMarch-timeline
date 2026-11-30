@@ -245,6 +245,57 @@ describeDbTests("Starter props", (it) => {
         ]);
     });
 
+    it("shows how far a front screen leans back, and leans it by changing its depth", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await openPanel();
+        fireEvent.click(screen.getByTestId("starter-prop-frontScreen"));
+        clickField(300, 200);
+        // 1 ft deep and 4 ft tall leans back 14°
+        const lean =
+            await screen.findByLabelText<HTMLInputElement>("Leans back");
+        expect(lean.value).toBe("14");
+        fireEvent.change(lean, { target: { value: "30" } });
+        fireEvent.blur(lean);
+        const tall = 4 * FT;
+        await waitFor(async () =>
+            expect((await getItemGeometry({ db }))[0].depth).toBeCloseTo(
+                tall * Math.tan((30 * Math.PI) / 180),
+                6,
+            ),
+        );
+        expect((await getItemGeometry({ db }))[0]).toMatchObject({
+            width: 8 * FT,
+            height: tall,
+        });
+        await waitFor(() =>
+            expect(
+                screen.getByLabelText<HTMLInputElement>("Leans back").value,
+            ).toBe("30"),
+        );
+    });
+
+    it("has no lean for a block, or for a ramp performers walk up", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(db).toBeDefined();
+        expect(marchersAndPages).toBeDefined();
+        await openPanel();
+        for (const [index, id] of ["platform", "ramp"].entries()) {
+            await act(async () => showPropsPanel());
+            fireEvent.click(await screen.findByTestId(`starter-prop-${id}`));
+            clickField(300 + index * 100, 200);
+            await screen.findByLabelText("Height");
+            await waitFor(async () =>
+                expect(await getItems({ db })).toHaveLength(index + 1),
+            );
+            expect(screen.queryByLabelText("Leans back")).toBeNull();
+        }
+    });
+
     it("makes nothing when the placement is canceled", async ({
         db,
         marchersAndPages,

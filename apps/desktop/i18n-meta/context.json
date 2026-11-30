@@ -3963,6 +3963,7 @@
     "actions.items.addStarterColumnKeywords": "Search words for the action that adds a tall round pillar as a ready-made prop; never shown.",
     "actions.items.placeImportedModel": "Command palette action: puts a 3D model the user imported into the show onto the field as a prop, with a click. From the palette it opens the Props panel's Imported group to choose which one.",
     "actions.items.placeImportedModelKeywords": "Search words for the Place an imported model action; never shown.",
+    "props.leansBack": "Label of a number box in a prop's settings, in degrees: how far the face of a leaning screen tilts back from upright (0 would be a wall). Changing it changes the prop's depth. Short.",
     "props.starters.title": "Heading in the Props panel over ready-made props (a box, a platform, a back panel…) the user places with a click instead of drawing. Short.",
     "props.starters.box": "Name of a ready-made prop: a plain box, 4 ft on each side. Also the name new props made from it are numbered after (Box 1, Box 2). Very short.",
     "props.starters.platform": "Name of a ready-made prop: a low rectangular stage deck performers stand on. Also the name new props made from it are numbered after. Very short.",

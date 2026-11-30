@@ -1,3 +1,4 @@
+import { depthForLean, leanDegrees, propFormOf } from "@/items/propForm";
 import { useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LockSimpleIcon } from "@phosphor-icons/react";
@@ -200,6 +201,10 @@ function CommitLength({
     );
 }
 
+/** A screen's lean, from nearly upright to nearly flat: past these its depth stops making sense */
+const MIN_LEAN_DEGREES = 1;
+const MAX_LEAN_DEGREES = 85;
+
 /**
  * An item's edit view, shared by the Props and Front ensemble panels: its name, its model (for
  * equipment), its lock, its color and surface (for a prop), and its Outline at the playhead.
@@ -245,6 +250,12 @@ export function ItemEditor({ itemId }: { itemId: number }) {
 
     const shown = itemGeometryAt(changes, beat);
     const writeBeat = outlineWriteBeat(beats, beat);
+    // A ramp nobody walks up is a screen: its depth is shown as how far its face leans back too
+    const leans =
+        !!shown &&
+        shown.height > 0 &&
+        item.surface_type === "obstacle" &&
+        propFormOf(item.form, shown.outlineType) === "ramp";
     const existing = rows?.find(
         (r) => r.item_id === item.id && r.beat_id === writeBeat?.id,
     );
@@ -434,6 +445,28 @@ export function ItemEditor({ itemId }: { itemId: number }) {
                                 })
                             }
                         />
+                        {leans && (
+                            <CommitNumber
+                                label={t("props.leansBack")}
+                                unit="°"
+                                min={MIN_LEAN_DEGREES}
+                                step={1}
+                                value={
+                                    Math.round(
+                                        leanDegrees(shown.depth, shown.height) *
+                                            10,
+                                    ) / 10
+                                }
+                                onCommit={(degrees) =>
+                                    writeOutline({
+                                        depth: depthForLean(
+                                            shown.height,
+                                            Math.min(degrees, MAX_LEAN_DEGREES),
+                                        ),
+                                    })
+                                }
+                            />
+                        )}
                         {standsUp && (
                             <p
                                 className="text-sub text-text-subtitle col-span-2"
