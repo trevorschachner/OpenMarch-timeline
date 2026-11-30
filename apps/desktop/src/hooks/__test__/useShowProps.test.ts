@@ -237,6 +237,16 @@ describe("propInputs with imported models", () => {
         });
     });
 
+    it("passes on a prop's form, for the slope performers stand on", () => {
+        const [ramp] = propInputs(
+            [{ ...item("platform", null), form: "ramp" }],
+            new Map(),
+        );
+        expect(ramp.form).toBe("ramp");
+        const [block] = propInputs([item("platform", null)], new Map());
+        expect(block.form ?? null).toBeNull();
+    });
+
     it("leaves an obstacle, or a model the show doesn't have, at its Outline's height", () => {
         for (const props of [
             [item("obstacle", "library:a@b")],

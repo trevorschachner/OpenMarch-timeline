@@ -73,6 +73,110 @@ describe("liftAt", () => {
     });
 });
 
+/** A platform `width` × `depth` centered at (cx, cz), turned `rotation`, as `propsAt` lays it out */
+const slab = (
+    id: number,
+    cx: number,
+    cz: number,
+    width: number,
+    depth: number,
+    height: number,
+    form?: PropSolid["form"],
+    rotation = 0,
+): PropSolid => {
+    const radians = (rotation * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    return {
+        id,
+        surface: "platform",
+        center: { x: cx, z: cz },
+        base: 0,
+        height,
+        outline: [
+            [-width / 2, -depth / 2],
+            [width / 2, -depth / 2],
+            [width / 2, depth / 2],
+            [-width / 2, depth / 2],
+        ].map(([x, y]) => ({
+            x: cx + x * cos - y * sin,
+            z: cz + x * sin + y * cos,
+        })),
+        closed: true,
+        geometry: { width, depth, height, rotation } as ItemGeometry,
+        ...(form ? { form } : {}),
+    };
+};
+
+describe("platforms side by side", () => {
+    it("doesn't dip at the seam between two platforms of the same height", () => {
+        const platforms = liftPlatforms([
+            slab(1, -2, 0, 4, 4, 0.6),
+            slab(2, 2, 0, 4, 4, 0.6),
+        ]);
+        for (const x of [-RAMP / 2, -RAMP / 4, 0, RAMP / 4, RAMP / 2])
+            expect(liftAt(platforms, x, 0, RAMP)).toBeCloseTo(0.6, 6);
+        // Their outer edges still step down
+        expect(liftAt(platforms, 4, 0, RAMP)).toBeCloseTo(0.3, 6);
+    });
+
+    it("steps evenly between two platforms of different heights", () => {
+        const platforms = liftPlatforms([
+            slab(1, -2, 0, 4, 4, 0.4),
+            slab(2, 2, 0, 4, 4, 1),
+        ]);
+        expect(liftAt(platforms, -RAMP / 2, 0, RAMP)).toBeCloseTo(0.4, 6);
+        expect(liftAt(platforms, 0, 0, RAMP)).toBeCloseTo(0.7, 6);
+        expect(liftAt(platforms, RAMP / 2, 0, RAMP)).toBeCloseTo(1, 6);
+    });
+});
+
+describe("ramps and stairs", () => {
+    it("stands a performer on a ramp's slope: high at the back, the ground at the front", () => {
+        // 4 m deep: the back at z = -2, the front at z = 2
+        const ramp = liftPlatforms([slab(1, 0, 0, 4, 4, 1, "ramp")]);
+        expect(liftAt(ramp, 0, -1, RAMP)).toBeCloseTo(0.75, 6);
+        expect(liftAt(ramp, 0, 0, RAMP)).toBeCloseTo(0.5, 6);
+        expect(liftAt(ramp, 0, 1, RAMP)).toBeCloseTo(0.25, 6);
+        expect(liftAt(ramp, 0, 2.5, RAMP)).toBe(0);
+    });
+
+    it("turns the slope with the prop", () => {
+        // Turned a quarter turn clockwise on screen, the back is toward +X
+        const ramp = liftPlatforms([slab(1, 0, 0, 4, 4, 1, "ramp", 90)]);
+        expect(liftAt(ramp, 1, 0, RAMP)).toBeCloseTo(0.75, 6);
+        expect(liftAt(ramp, -1, 0, RAMP)).toBeCloseTo(0.25, 6);
+    });
+
+    it("walks off a ramp's high edge onto a platform of the same height with no dip or pop", () => {
+        const set = liftPlatforms([
+            slab(1, 0, 0, 4, 4, 1, "ramp"),
+            // Behind the ramp, against its back edge
+            slab(2, 0, -4, 4, 4, 1),
+        ]);
+        expect(liftAt(set, 0, -2, RAMP)).toBeCloseTo(1, 6);
+        expect(liftAt(set, 0, -2 - RAMP / 4, RAMP)).toBeCloseTo(1, 6);
+        const justBelow = liftAt(set, 0, -2 + RAMP / 4, RAMP);
+        expect(justBelow).toBeLessThanOrEqual(1);
+        expect(justBelow).toBeGreaterThan(0.97);
+    });
+
+    it("stands a performer on a ramp raised on a platform at the slope above its base", () => {
+        const [ramp] = liftPlatforms([
+            { ...slab(1, 0, 0, 4, 4, 1, "ramp"), base: 0.5 },
+        ]);
+        expect(liftAt([ramp], 0, 0, RAMP)).toBeCloseTo(1, 6);
+    });
+
+    it("meets each stair tread at its middle", () => {
+        // 0.6 m tall: three steps, treads 1 m deep, middles at z = 1, 0 and -1
+        const stairs = liftPlatforms([slab(1, 0, 0, 4, 3, 0.6, "stairs")]);
+        expect(liftAt(stairs, 0, 1, RAMP)).toBeCloseTo(0.2, 6);
+        expect(liftAt(stairs, 0, 0, RAMP)).toBeCloseTo(0.4, 6);
+        expect(liftAt(stairs, 0, -1, RAMP)).toBeCloseTo(0.6, 6);
+    });
+});
+
 describe("writeLifts", () => {
     it("writes each placed performer's lift, and 0 for the rest", () => {
         const platforms = liftPlatforms([square(1, 0, 2, 0, 0.6)]);

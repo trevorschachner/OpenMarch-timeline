@@ -19,7 +19,8 @@ import {
     type GeometryChange,
     type ItemGeometry,
 } from "@openmarch/core";
-import type { SurfaceType } from "@/db-functions/items";
+import type { PropForm, SurfaceType } from "@/db-functions/items";
+import { propFormOf } from "@/items/propForm";
 import {
     insideOutline,
     outlineShape,
@@ -38,6 +39,8 @@ export interface PropInput {
     surface: SurfaceType;
     /** Its Outline changes, by beat ordinal */
     changes: readonly GeometryChange[];
+    /** Its form (`items.form`): a ramp or stairs performers stand on along the slope */
+    form?: string | null;
     /**
      * How high performers stand on it (m), in place of its Outline's height: a podium item's
      * standing height from its model (docs/3d/instruments.md §6), or the top of an imported model
@@ -76,6 +79,12 @@ export interface PropSolid {
     /** False for an open freehand path, which has no inside */
     closed: boolean;
     geometry: ItemGeometry;
+    /**
+     * A ramp or stairs (`items.form` on a rectangle Outline): performers stand on its slope, from
+     * its full height at the Outline's back down to its front. Props stacked on it stand at its
+     * full height, as on a block.
+     */
+    form?: PropForm;
     /** A podium, as {@link PropInput.facesAcross} */
     facesAcross?: boolean;
     /** A podium's stand point on the ground, placed and turned with it (world meters) */
@@ -100,6 +109,7 @@ function footprintOf(
     const cos = Math.cos(radians);
     const sin = Math.sin(radians);
     const scale = input.modelSizeM ? modelScale(geometry, input.modelSizeM) : 1;
+    const form = propFormOf(input.form, geometry.outlineType);
     // The field's +y is the world's +z, so its turn reads the same seen from above
     const outline = shape.points.map((p) => ({
         x: center.x + (p.x * cos - p.y * sin) / PIXELS_PER_METER,
@@ -118,6 +128,7 @@ function footprintOf(
         outline,
         closed: shape.closed,
         geometry,
+        ...(form ? { form } : {}),
         ...(input.facesAcross ? { facesAcross: true } : {}),
         ...(input.standAt
             ? {

@@ -5,7 +5,12 @@
  *
  * The step is a ramp across the edge, `ramp` wide and centered on it: the distance a dot covers in
  * half a count at the show's step size. On the edge a performer is halfway up. Stacked platforms
- * make steps: each platform lifts from whatever is under it toward its own top.
+ * make steps: each platform lifts from whatever is under it toward its own top. Platforms side by
+ * side share the step between them: across the seam of two the same height nobody dips, and a
+ * ramp's high edge meets the platform behind it with no step at all.
+ *
+ * A ramp or stairs (`items.form`) is stood on along its slope: its top under a dot is the slope's
+ * height there (`formHeightAt`), not its full height.
  *
  * A podium is not a ramp: a performer whose dot is on it, or within {@link PODIUM_REACH} of it,
  * stands on its deck at the stand point, exactly (`writePodiumStands`).
@@ -13,13 +18,30 @@
  * Plain TypeScript only, and the per-frame path allocates nothing.
  */
 import type { PropSolid } from "./propLayout";
+import type { PropForm } from "@/db-functions/items";
+import { formHeightAt, stairSteps } from "@/items/propForm";
 import { podiumHeading } from "../pit/pitModels";
 
 /** A platform as the lift reads it: its Outline as flat x, z pairs, its top and its bounds. */
 export interface LiftPlatform {
     /** x0, z0, x1, z1, … */
     readonly ring: Float64Array;
+    /** Its top: for a ramp or stairs, the top of its high edge */
     readonly top: number;
+    /** A ramp or stairs: where its slope runs, to find its top under a dot */
+    readonly slope?: {
+        readonly form: PropForm;
+        readonly steps: number;
+        /** The height of its underside */
+        readonly base: number;
+        /** Its center, and the turn of its Outline as a cosine and sine */
+        readonly cx: number;
+        readonly cz: number;
+        readonly cos: number;
+        readonly sin: number;
+        /** Back to front, in meters */
+        readonly depth: number;
+    };
     readonly minX: number;
     readonly maxX: number;
     readonly minZ: number;
@@ -84,7 +106,29 @@ function toPlatform(s: PropSolid): LiftPlatform {
         minZ = Math.min(minZ, p.z);
         maxZ = Math.max(maxZ, p.z);
     });
-    return { ring, top: s.base + s.height, minX, maxX, minZ, maxZ };
+    const radians = ((s.geometry.rotation ?? 0) * Math.PI) / 180;
+    return {
+        ring,
+        top: s.base + s.height,
+        ...(s.form && s.geometry.depth > 0
+            ? {
+                  slope: {
+                      form: s.form,
+                      steps: stairSteps(s.height),
+                      base: s.base,
+                      cx: s.center.x,
+                      cz: s.center.z,
+                      cos: Math.cos(radians),
+                      sin: Math.sin(radians),
+                      depth: s.geometry.depth,
+                  },
+              }
+            : {}),
+        minX,
+        maxX,
+        minZ,
+        maxZ,
+    };
 }
 
 /** How far (x, z) is inside the ring: positive inside, negative outside, 0 on an edge. */
@@ -120,7 +164,30 @@ function signedDistance(ring: Float64Array, x: number, z: number): number {
     return inside ? nearest : -nearest;
 }
 
-/** The height a performer whose dot is at (x, z) stands at. */
+/** The platform's top under (x, z): its slope's height there for a ramp or stairs. */
+function topAt(p: LiftPlatform, x: number, z: number): number {
+    const slope = p.slope;
+    if (!slope) return p.top;
+    // The dot in the Outline's own frame, back (-0.5) to front (0.5), as `footprintOf` turns it
+    const y =
+        (-(x - slope.cx) * slope.sin + (z - slope.cz) * slope.cos) /
+        slope.depth;
+    return (
+        slope.base +
+        (p.top - slope.base) * formHeightAt(slope.form, slope.steps, y)
+    );
+}
+
+/** Per platform in reach of a dot: how far onto it the dot is (0 to 1) and its top there. */
+let onto = new Float64Array(8);
+let tops = new Float64Array(8);
+
+/**
+ * The height a performer whose dot is at (x, z) stands at. Each platform in reach has a share of
+ * the dot, from 0 half a ramp outside its edge to 1 half a ramp inside. The highest takes its
+ * share first and those under it the rest, down to the ground: so a dot crossing from one platform
+ * straight onto another goes from one top to the other with nothing between.
+ */
 export function liftAt(
     platforms: readonly LiftPlatform[],
     x: number,
@@ -128,21 +195,37 @@ export function liftAt(
     ramp: number,
 ): number {
     const half = ramp / 2;
-    let height = 0;
+    if (onto.length < platforms.length) {
+        onto = new Float64Array(platforms.length * 2);
+        tops = new Float64Array(platforms.length * 2);
+    }
+    let reached = 0;
     for (const p of platforms) {
         if (
-            p.top <= height ||
             x < p.minX - half ||
             x > p.maxX + half ||
             z < p.minZ - half ||
             z > p.maxZ + half
         )
             continue;
-        const along = Math.min(
-            1,
-            Math.max(0, 0.5 + signedDistance(p.ring, x, z) / ramp),
-        );
-        height += (p.top - height) * along;
+        const share = Math.min(1, 0.5 + signedDistance(p.ring, x, z) / ramp);
+        if (share <= 0) continue;
+        onto[reached] = share;
+        tops[reached] = topAt(p, x, z);
+        reached++;
+    }
+    let height = 0;
+    let left = 1;
+    while (left > 1e-9) {
+        let highest = -1;
+        for (let i = 0; i < reached; i++)
+            if (onto[i] > 0 && (highest < 0 || tops[i] > tops[highest]))
+                highest = i;
+        if (highest < 0) break;
+        const share = Math.min(onto[highest], left);
+        height += share * tops[highest];
+        left -= share;
+        onto[highest] = 0;
     }
     return height;
 }

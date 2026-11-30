@@ -31,7 +31,8 @@ import type { PlayedInstrumentInput } from "@/view3d/core/pit/pitPlayers";
 type ShowPropItem = Pick<
     DatabaseItem,
     "id" | "marcher_id" | "kind" | "surface_type" | "model"
->;
+> &
+    Partial<Pick<DatabaseItem, "form">>;
 
 export type ShowPropsReturn = {
     props: PropInput[];
@@ -76,6 +77,7 @@ export function propInputs(
                     id: item.marcher_id,
                     surface: item.surface_type,
                     changes,
+                    ...(item.form ? { form: item.form } : {}),
                     ...(stand?.stand
                         ? {
                               standTop: stand.stand.topM,
