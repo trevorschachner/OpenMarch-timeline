@@ -99,8 +99,10 @@ export function writePerformerLifts(
         return;
     }
     const at = layout(moment);
-    at.platforms ??= liftPlatforms(at.solids);
-    writeLifts(at.platforms, xz, placed, stepRamp(moment.fieldProperties), out);
+    const ramp = stepRamp(moment.fieldProperties);
+    // A ramp's high edge reaches half a step under the platform it meets
+    at.platforms ??= liftPlatforms(at.solids, ramp / 2);
+    writeLifts(at.platforms, xz, placed, ramp, out);
 }
 
 /** The field's front-to-back midpoint, in world meters, by field properties. */

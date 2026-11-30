@@ -108,56 +108,6 @@ const slab = (
     };
 };
 
-describe("platforms side by side", () => {
-    it("doesn't dip at the seam between two platforms of the same height", () => {
-        const platforms = liftPlatforms([
-            slab(1, -2, 0, 4, 4, 0.6),
-            slab(2, 2, 0, 4, 4, 0.6),
-        ]);
-        for (const x of [-RAMP / 2, -RAMP / 4, 0, RAMP / 4, RAMP / 2])
-            expect(liftAt(platforms, x, 0, RAMP)).toBeCloseTo(0.6, 6);
-        // Their outer edges still step down
-        expect(liftAt(platforms, 4, 0, RAMP)).toBeCloseTo(0.3, 6);
-    });
-
-    it("steps evenly between two platforms of different heights", () => {
-        const platforms = liftPlatforms([
-            slab(1, -2, 0, 4, 4, 0.4),
-            slab(2, 2, 0, 4, 4, 1),
-        ]);
-        expect(liftAt(platforms, -RAMP / 2, 0, RAMP)).toBeCloseTo(0.4, 6);
-        expect(liftAt(platforms, 0, 0, RAMP)).toBeCloseTo(0.7, 6);
-        expect(liftAt(platforms, RAMP / 2, 0, RAMP)).toBeCloseTo(1, 6);
-    });
-});
-
-describe("platforms over each other", () => {
-    it("steps down the shared edge of two decks stacked edge to edge as one edge", () => {
-        // 1 m of decks over the same footprint: halfway on the edge, as one 1 m platform is
-        const stack = liftPlatforms([
-            slab(1, 0, 0, 4, 4, 0.6),
-            { ...slab(2, 0, 0, 4, 4, 0.4), base: 0.6 },
-        ]);
-        expect(liftAt(stack, 2, 0, RAMP)).toBeCloseTo(0.5, 6);
-        expect(liftAt(stack, 2 - RAMP / 2, 0, RAMP)).toBeCloseTo(1, 6);
-        expect(liftAt(stack, 2 + RAMP / 2, 0, RAMP)).toBeCloseTo(0, 6);
-    });
-
-    it("counts what a smaller platform covers once, when its edge is near the one under it", () => {
-        // The upper deck's edge is 0.1 m inside the lower one's, less than the step's width
-        const stack = liftPlatforms([
-            slab(1, 0, 0, 4, 4, 0.6),
-            { ...slab(2, 0, 0, 3.8, 3.8, 0.4), base: 0.6 },
-        ]);
-        // On the lower edge: half the step is ground, and the upper deck is 0.1 m further in
-        const upper = 0.5 - 0.1 / RAMP;
-        expect(liftAt(stack, 2, 0, RAMP)).toBeCloseTo(
-            upper * 1 + (0.5 - upper) * 0.6,
-            6,
-        );
-    });
-});
-
 describe("ramps and stairs", () => {
     it("stands a performer on a ramp's slope: high at the back, the ground at the front", () => {
         // 4 m deep: the back at z = -2, the front at z = 2
@@ -175,17 +125,58 @@ describe("ramps and stairs", () => {
         expect(liftAt(ramp, -1, 0, RAMP)).toBeCloseTo(0.25, 6);
     });
 
-    it("walks off a ramp's high edge onto a platform of the same height with no dip or pop", () => {
-        const set = liftPlatforms([
+    it("walks off a ramp's high edge onto the platform behind it without dipping a quarter of the way down", () => {
+        const solids = [
             slab(1, 0, 0, 4, 4, 1, "ramp"),
             // Behind the ramp, against its back edge
             slab(2, 0, -4, 4, 4, 1),
-        ]);
+        ];
+        const set = liftPlatforms(solids, RAMP / 2);
         expect(liftAt(set, 0, -2, RAMP)).toBeCloseTo(1, 6);
-        expect(liftAt(set, 0, -2 - RAMP / 4, RAMP)).toBeCloseTo(1, 6);
-        const justBelow = liftAt(set, 0, -2 + RAMP / 4, RAMP);
-        expect(justBelow).toBeLessThanOrEqual(1);
-        expect(justBelow).toBeGreaterThan(0.97);
+        // Never more than a sixteenth of the height down on the way across the seam
+        for (let step = -8; step <= 8; step++) {
+            const lift = liftAt(set, 0, -2 + (step * RAMP) / 16, RAMP);
+            expect(lift).toBeLessThanOrEqual(1 + 1e-9);
+            expect(lift).toBeGreaterThanOrEqual(0.9375 - 1e-9);
+        }
+        // Without the overlap the seam dips as two platforms side by side do
+        expect(liftAt(liftPlatforms(solids), 0, -2, RAMP)).toBeCloseTo(0.75, 6);
+    });
+
+    it("turns the overlap with the ramp", () => {
+        // A quarter turn clockwise on screen: the back is toward +X, where the platform is
+        const set = liftPlatforms(
+            [slab(1, 0, 0, 4, 4, 1, "ramp", 90), slab(2, 4, 0, 4, 4, 1)],
+            RAMP / 2,
+        );
+        expect(liftAt(set, 2, 0, RAMP)).toBeCloseTo(1, 6);
+    });
+
+    it("leaves a ramp with nothing behind it its own high edge, and one behind a lower platform too", () => {
+        const alone = liftPlatforms([slab(1, 0, 0, 4, 4, 1, "ramp")], RAMP / 2);
+        expect(liftAt(alone, 0, -2, RAMP)).toBeCloseTo(0.5, 6);
+        expect(liftAt(alone, 0, -2 - RAMP / 2, RAMP)).toBeCloseTo(0, 6);
+        const low = liftPlatforms(
+            [slab(1, 0, 0, 4, 4, 1, "ramp"), slab(2, 0, -4, 4, 4, 0.5)],
+            RAMP / 2,
+        );
+        expect(liftAt(low, 0, -2 - RAMP / 2, RAMP)).toBeCloseTo(0.5, 6);
+    });
+
+    it("keeps the lift smooth where the seam meets the outer edges", () => {
+        const set = liftPlatforms(
+            [slab(1, 0, 0, 4, 4, 1, "ramp"), slab(2, 0, -4, 4, 4, 1)],
+            RAMP / 2,
+        );
+        // Along the side edge, across the seam, in 2 mm steps: no pop
+        for (const x of [1.95, 2, 2.05])
+            for (let z = -2.4; z < -1.6; z += 0.002)
+                expect(
+                    Math.abs(
+                        liftAt(set, x, z + 0.002, RAMP) -
+                            liftAt(set, x, z, RAMP),
+                    ),
+                ).toBeLessThan(0.02);
     });
 
     it("stands a performer on a ramp raised on a platform at the slope above its base", () => {

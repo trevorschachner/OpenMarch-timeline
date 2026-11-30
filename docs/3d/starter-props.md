@@ -140,16 +140,19 @@ work per count, with transitions.
   stairs it is the tread under the dot over the tread's front half, then a
   rise to the next tread over its back half, so nobody stands below the
   tread they are on (as built; the first draft used the ramp's slope).
-- Edges ease as a platform's do, over half a count's travel. The lift is the
-  average height under that width across the nearest edge: each platform in
-  reach covers a share of it, the highest first, and one under it adds only
-  what it covers beyond that. So platforms side by side add up: a performer
-  walking off a ramp's high edge onto a platform of the same height neither
-  dips nor pops, and two platforms of the same height no longer dip at
-  their seam (they dipped to about 75% before). Decks stacked with a shared
-  edge step down it as one edge (halfway at the edge; about 65% of the way
-  up before). Both change existing shows, on purpose. A ramp's high edge
-  with nothing behind it eases down like any platform edge. My call.
+- Edges ease as a platform's do, over half a count's travel, with the same
+  blend as before, so existing shows look as they did.
+- Where a ramp's or the stairs' high edge meets a platform at least as high,
+  the slope's footprint reaches half a step under that platform. A
+  performer walking off the top stays within a sixteenth of the height of
+  the platform, where two platforms side by side dip a quarter of the way
+  down at their seam. A ramp with nothing behind its high edge keeps its
+  own edge and eases down like any platform edge.
+- Not done: removing the dip at the seam of two touching platforms. A first
+  attempt (sharing the step between platforms by the side their inside is
+  on) made performers pop where a seam meets an outer edge, and was backed
+  out. It needs the distance to the outline of the platforms taken
+  together, which is a change of its own.
 - A prop standing on a ramp or stairs stands at its full height, as on a
   block.
 - An older build draws a ramp or stairs as a block and lifts performers to
