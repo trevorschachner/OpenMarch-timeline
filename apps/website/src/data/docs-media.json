@@ -146,7 +146,7 @@
         "chapter": "3d-view",
         "kind": "still",
         "width": 996,
-        "height": 1072
+        "height": 1784
     },
     "3d-props-polygon": {
         "chapter": "3d-view",
@@ -154,6 +154,12 @@
         "width": 1280,
         "height": 572,
         "seconds": 7.8
+    },
+    "3d-props-starters": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 952,
+        "height": 372
     },
     "3d-settings": {
         "chapter": "3d-view",

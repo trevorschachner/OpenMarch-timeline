@@ -112,9 +112,8 @@ describeDbTests("Starter props", (it) => {
 
         const platform = screen.getByTestId("starter-prop-platform");
         expect(platform).toHaveTextContent("Platform");
-        expect(platform).toHaveTextContent(
-            `${feet(8)} × ${feet(4)}, ${feet(2)} tall`,
-        );
+        expect(platform).toHaveTextContent(`${feet(8)} × ${feet(4)}`);
+        expect(platform).toHaveTextContent(`${feet(2)} tall`);
         const tarp = screen.getByTestId("starter-prop-floorTarp");
         expect(tarp).toHaveTextContent(`${feet(40)} × ${feet(30)}`);
         expect(tarp).not.toHaveTextContent("tall");

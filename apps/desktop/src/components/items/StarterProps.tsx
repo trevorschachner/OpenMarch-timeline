@@ -15,8 +15,9 @@ export function placeStarterProp(starter: StarterProp, name: string) {
     useSidebarModalStore.getState().setOpen(false);
 }
 
+/** As the Draw tiles under it, so the two rows read as one set of ways to make a prop */
 const TILE_CLASS =
-    "rounded-6 hover:border-accent/60 focus-visible:outline-accent flex min-w-0 flex-col gap-4 border border-transparent p-2 text-left outline-hidden duration-150 ease-out focus-visible:outline-2";
+    "bg-fg-2 hover:bg-fg-3 border-stroke rounded-6 focus-visible:outline-accent flex min-w-0 flex-col items-center gap-4 border px-4 py-12 text-center outline-hidden transition-colors focus-visible:outline-2";
 
 /**
  * The Props panel's Starters group (docs/3d/starter-props.md): the pieces most shows use, each
@@ -35,7 +36,7 @@ export default function StarterProps() {
             <h5 className="text-text/70 text-body font-medium">
                 <T keyName="props.starters.title" />
             </h5>
-            <div className="grid grid-cols-4 gap-6">
+            <div className="grid grid-cols-5 gap-8">
                 {STARTER_PROPS.map((starter) => {
                     const { width, depth, height } = starter.size;
                     const size = {
@@ -53,16 +54,19 @@ export default function StarterProps() {
                             className={TILE_CLASS}
                             data-testid={`starter-prop-${starter.id}`}
                         >
-                            <span className="rounded-4 bg-fg-2 border-stroke text-text flex aspect-[4/3] items-center justify-center border">
-                                <StarterPropIcon id={starter.id} />
-                            </span>
-                            <span className="text-sub text-text min-w-0 px-2 leading-tight font-medium">
+                            <StarterPropIcon id={starter.id} />
+                            <span className="text-sub leading-tight">
                                 {t(starter.nameKey)}
                             </span>
-                            <span className="text-sub text-text-subtitle min-w-0 px-2 leading-tight tabular-nums">
-                                {height > 0
-                                    ? t("props.starters.size", size)
-                                    : t("props.starters.sizeFlat", size)}
+                            <span className="text-text-subtitle text-sub flex flex-col leading-tight tabular-nums">
+                                <span>
+                                    {t("props.starters.footprint", size)}
+                                </span>
+                                {height > 0 && (
+                                    <span>
+                                        {t("props.starters.tall", size)}
+                                    </span>
+                                )}
                             </span>
                         </button>
                     );

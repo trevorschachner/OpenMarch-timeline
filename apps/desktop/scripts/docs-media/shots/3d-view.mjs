@@ -884,6 +884,20 @@ const shots = [
         },
     },
     {
+        id: "3d-props-starters",
+        kind: "still",
+        // Props › Starters: the five ready-made props, each with its size
+        async setup(ctx) {
+            const { page } = ctx;
+            await propsPanel(page);
+            await page.mouse.move(1596, 996);
+            await ctx.wait(800);
+            return {
+                box: await ctx.around(page.getByTestId("starter-props"), 16),
+            };
+        },
+    },
+    {
         id: "3d-props-flags",
         kind: "still",
         // Props › Flags with two flags added, "Opener silk" and "Closer silk", and a few of the

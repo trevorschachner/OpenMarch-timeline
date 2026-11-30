@@ -1,10 +1,17 @@
 ---
 title: Add props to the field
-description: Draw props such as risers, platforms, tarps, walls and backdrops on the field, import your own 3D models, add your guard's flag designs, size and turn props, move them during the show, and see them in the 3D View.
+description: Start from a ready-made box, platform, back panel or floor tarp, draw props such as risers, walls and backdrops on the field, import your own 3D models, add your guard's flag designs, size and turn props, move them during the show, and see them in the 3D View.
 type: how-to
 covers:
   - apps/desktop/src/components/items
   - apps/desktop/src/items
+  - apps/desktop/src/items/starterProps.ts
+  - apps/desktop/src/components/items/StarterProps.tsx
+  - action:addStarterBox
+  - action:addStarterPlatform
+  - action:addStarterBackPanel
+  - action:addStarterFloorTarp
+  - action:addStarterRoundPlatform
   - apps/desktop/src/field/editor/propTool.ts
   - apps/desktop/src/field/editor/itemTransform.ts
   - apps/desktop/src/view3d/window/props
@@ -36,9 +43,45 @@ import { Steps } from "@astrojs/starlight/components";
 
 <InShort>Put the playhead where the prop first appears, select <Ui k="props.title" /> (the cube) in the sidebar, choose an outline such as <Ui k="props.outline.rectangle" plain />, and draw it on the field.</InShort>
 
-A prop is a set piece on the field: a riser, a platform, a floor tarp, a wall or a backdrop. You draw its outline on the field and give it a height, or [import a 3D model](#import-a-3d-model) of it, and move it during the show the way you move marchers. The 3D View draws a drawn prop as a plain block, and an imported one as its model.
+A prop is a set piece on the field: a riser, a platform, a floor tarp, a wall or a backdrop. You [start from a starter](#start-from-a-starter), draw its outline on the field and give it a height, or [import a 3D model](#import-a-3d-model) of it, and move it during the show the way you move marchers. The 3D View draws a starter or a drawn prop as a plain block, and an imported one as its model.
 
 The pit's instruments, speakers and podiums aren't props: see [Set up the front ensemble](/guides/3d-view/front-ensemble/).
+
+## Start from a starter
+
+A starter is a ready-made prop at a common size, so you don't begin from an empty field. There are five, under <Ui k="props.starters.title" plain /> at the top of the Props panel:
+
+| Starter | Size | What it is |
+| --- | --- | --- |
+| <Ui k="props.starters.box" plain /> | 4 × 4 ft, 4 ft tall | A plain box. |
+| <Ui k="props.starters.platform" plain /> | 8 × 4 ft, 2 ft tall | A stage deck. Performers on it stand on top. |
+| <Ui k="props.starters.backPanel" plain /> | 8 ft wide, 10 ft tall | A flat backdrop panel. |
+| <Ui k="props.starters.floorTarp" plain /> | 40 × 30 ft | A flat floor covering that performers march over. |
+| <Ui k="props.starters.roundPlatform" plain /> | 6 ft across, 2 ft tall | A round deck. Performers on it stand on top. |
+
+Each tile shows the size in the show's units: feet and inches when the field is imperial, meters when it's metric.
+
+<Steps>
+
+1. Move the playhead to the count where the prop first appears on the field.
+
+2. Select <Ui k="props.title" /> (the cube) in the sidebar.
+
+3. Under <Ui k="props.starters.title" plain />, select a starter. The panel closes and the starter's footprint follows the pointer.
+
+4. Click the field where the prop goes (on a tablet, tap). To stop without making a prop, select <Ui k="props.draw.cancel" /> in the note or press <Kbd keys="Escape" />.
+
+</Steps>
+
+<Media
+  id="3d-props-starters"
+  alt="The Starters group at the top of the Props panel: tiles for a Box, a Platform, a Back panel, a Floor tarp and a Round platform, each a small line drawing with its name and its size under it."
+  maxWidth={420}
+/>
+
+The prop's settings open as soon as it's placed, so you can change its name, color and size right away ([Change a prop's name, color and size](#change-a-props-name-color-and-size)). The size is only a starting point: every side changes on its own, in the settings or with the prop's handles on the field ([Resize and turn a prop on the field](#resize-and-turn-a-prop-on-the-field)).
+
+From then on a starter is a prop like any other. It's named after its starter and numbered, such as Platform 1 and Platform 2, and it moves during the show the way a drawn prop does. Each starter is also in the command palette, such as <Ui k="actions.items.addStarterPlatform" />.
 
 ## Draw a prop
 
@@ -271,7 +314,7 @@ The Props panel lists every prop:
 
 <Media
   id="3d-props-panel"
-  alt="The Props panel: buttons to draw a Rectangle, Circle, Arc, Polygon or Freehand prop, the Imported group with Import…, a chair model and a Manage assets link, a Show all names switch, and a prop named Riser with its eye, edit and delete buttons."
+  alt="The Props panel: the Starters group with a Box, a Platform, a Back panel, a Floor tarp and a Round platform, buttons to draw a Rectangle, Circle, Arc, Polygon or Freehand prop, the Imported group with Import…, a chair model and a Manage assets link, a Show all names switch, and a prop named Riser with its eye, edit and delete buttons."
   maxWidth={420}
 />
 

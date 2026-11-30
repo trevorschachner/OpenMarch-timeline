@@ -1759,8 +1759,8 @@
             "backPanel": "Back panel",
             "floorTarp": "Floor tarp",
             "roundPlatform": "Round platform",
-            "size": "{width} × {depth}, {height} tall",
-            "sizeFlat": "{width} × {depth}"
+            "footprint": "{width} × {depth}",
+            "tall": "{height} tall"
         },
         "imported": {
             "title": "Imported",
