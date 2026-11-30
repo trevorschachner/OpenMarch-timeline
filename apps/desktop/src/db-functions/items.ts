@@ -19,6 +19,9 @@ import { updateMarcherHomesInTransaction } from "./marcherHome";
 export type DatabaseItem = typeof schema.items.$inferSelect;
 export type DatabaseItemGeometry = typeof schema.item_geometry.$inferSelect;
 export type ItemKind = (typeof schema.ITEM_KINDS)[number];
+/** The solids a rectangle prop can draw as in place of a block (`items.form`). */
+export const PROP_FORMS = ["ramp", "stairs"] as const;
+export type PropForm = (typeof PROP_FORMS)[number];
 export type SurfaceType = (typeof schema.SURFACE_TYPES)[number];
 export type OutlineType = (typeof schema.OUTLINE_TYPES)[number];
 export type LeadingEdge = (typeof schema.LEADING_EDGES)[number];
@@ -46,6 +49,8 @@ export interface NewItemArgs {
     surfaceType?: SurfaceType;
     /** A built-in 3D model id such as `pit/marimba-5.0`; none (a block) by default */
     model?: string | null;
+    /** The solid a rectangle prop draws as: a ramp or stairs; none (a block) by default */
+    form?: PropForm | null;
     /** Kept from being selected or moved on the field; equipment starts locked, props unlocked */
     locked?: boolean;
     /** Placed by a front ensemble preset; false by default */
@@ -152,6 +157,7 @@ export async function createItemsInTransaction({
                         ? (newItem.surfaceType ?? "obstacle")
                         : null,
                 model: newItem.model ?? null,
+                form: newItem.form ?? null,
                 locked: newItem.locked ?? newItem.kind === "equipment",
                 from_preset: newItem.fromPreset ?? false,
             })

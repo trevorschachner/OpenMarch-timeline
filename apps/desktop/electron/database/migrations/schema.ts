@@ -952,6 +952,13 @@ export const items = sqliteTable(
          */
         model: text(),
         /**
+         * The solid a prop with a rectangle Outline is drawn as in the 3D View, in place of a
+         * block (docs/3d/starter-props.md; ADR 0010, amendment 2026-11-29): `ramp`, a wedge
+         * whose high edge is the Outline's back, or `stairs`, steps up to it. Null is a block.
+         * No CHECK: an app that doesn't know a value draws the block, as with `model`.
+         */
+        form: text(),
+        /**
          * Kept from being selected or moved on the field until it's unlocked (props epic step 2,
          * fork #1239). It keeps its moves either way. Equipment is created locked.
          */

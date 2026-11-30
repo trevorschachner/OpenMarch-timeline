@@ -96,6 +96,27 @@ describeDbTests("items", (it) => {
         );
 
         testWithHistory(
+            "stores a prop's form, and none for a plain block",
+            async ({ db, beats }) => {
+                expect(beats).toBeDefined();
+                const [beat] = await firstBeatIds(db);
+                await createItems({
+                    db,
+                    newItems: [
+                        riser(beat),
+                        { ...riser(beat), form: "ramp" },
+                        { ...riser(beat), form: "stairs" },
+                    ],
+                });
+                expect((await getItems({ db })).map((i) => i.form)).toEqual([
+                    null,
+                    "ramp",
+                    "stairs",
+                ]);
+            },
+        );
+
+        testWithHistory(
             "numbers props and equipment apart, and pins a Library model",
             async ({ db, beats }) => {
                 expect(beats).toBeDefined();
