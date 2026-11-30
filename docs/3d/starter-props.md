@@ -82,7 +82,7 @@ the owner should correct any that are off.
 | Platform       | rectangle | 8 × 4 ft         | 2 ft       | platform | block  | none         |
 | Ramp           | rectangle | 4 × 8 ft         | 2 ft       | platform | ramp   | none         |
 | Stairs         | rectangle | 4 × 3 ft         | 2 ft       | platform | stairs | none         |
-| Front screen   | rectangle | 8 ft × 4 in      | 4 ft       | obstacle | block  | front        |
+| Front screen   | rectangle | 8 × 1 ft         | 4 ft       | obstacle | ramp   | front        |
 | Back panel     | rectangle | 8 ft × 4 in      | 10 ft      | obstacle | block  | front        |
 | Floor tarp     | rectangle | 40 × 30 ft       | 0          | floor    | block  | top          |
 | Round platform | circle    | 6 ft across      | 2 ft       | platform | block  | none         |
@@ -114,6 +114,13 @@ work per count, with transitions.
 - **Ramp:** width is across the slope, depth is the run, height is the high
   edge. The high edge is the back (away from the audience) at rotation 0;
   turning the prop turns the slope.
+- **Front screen:** a front screen leans back a little, its face tilted up
+  toward the stands (owner, 2026-11-29). It is the ramp solid stood steep:
+  the sloped face is the screen's front, the back is vertical, and the lean
+  follows from depth and height (1 ft deep and 4 ft tall leans back 14°).
+  The Edit Prop panel shows **Leans back** in degrees for a ramp that isn't
+  stood on; typing an angle changes the depth to match. Resizing on the
+  field changes the lean the same way. No lean is stored.
 - **Stairs:** same axes as the ramp. The step count follows from the height:
   the fewest steps whose rise is 8 in or less, each tread an equal share of
   the depth. The top tread is at the full height, so default stairs (three
@@ -154,8 +161,10 @@ work per count, with transitions.
   Assets view with models and flags, and removable there when unused.
 - The 2D field draws a Top picture inside the prop's outline. Front pictures
   don't show in 2D.
-- Pictures apply to block props with a rectangle outline only in this
-  version. Ramps, stairs, circles and custom outlines take color only.
+- Pictures apply to props with a rectangle outline that are a block or a
+  ramp. On a ramp, Front is the sloped face, which is how a front screen
+  carries its picture, and there is no Front and back. Stairs, circles and
+  custom outlines take color only.
 
 ## Storage
 
@@ -189,12 +198,14 @@ My calls, for the builder to confirm against ADR 0010 before migrating.
 ## Slices
 
 1. **Starters that need nothing new.** The Starters section, the catalog,
-   click-to-place, naming, the palette entries, and the six block starters
-   (box, platform, front screen, back panel, floor tarp, round platform).
+   click-to-place, naming, the palette entries, and the five block starters
+   (box, platform, back panel, floor tarp, round platform).
    No migration. User guide section and What's New entry.
-2. **Ramp and stairs.** `items.form`, the two solids in the 3D View, their
-   2D look (the outline plus a slope arrow or tread lines), the lift, the
-   two starter tiles, hit testing on the solid's silhouette.
+2. **Ramp, stairs and front screen.** `items.form`, the two solids in the
+   3D View, their 2D look (the outline plus a slope arrow or tread lines),
+   the lift, the Leans back box, the three starter tiles, hit testing on the
+   solid's silhouette. The front screen waits for this slice so it never
+   ships standing upright.
 3. **Pictures.** The `picture` asset kind, the two columns, the Edit Prop
    controls, face rendering in the 3D View, Top pictures in 2D, the Assets
    view.
