@@ -1,9 +1,9 @@
 import type { FieldTheme } from "@openmarch/core";
 import { rgbaOf, type Rgba, type StrokePlan } from "@/field/timelineOverlays";
-import type { Pt } from "@/items/itemOutlines";
+import { PIXELS_PER_METER, placeOutline, type Pt } from "@/items/itemOutlines";
+import { stairSteps } from "@/items/propForm";
 import type { DrawnItemOutline } from "./fieldItems";
 import { SELECTION_RGBA01 } from "./selectionRing";
-import { PIXELS_PER_METER } from "@/items/itemOutlines";
 import type { PlacedPitPlan } from "@/view3d/core/pit/pitPlan";
 
 /** An Outline's line, in CSS px: thicker while selected. */
@@ -139,11 +139,48 @@ type ItemDrawing = {
     marks: FillPlan[];
 };
 
-/** An item drawn as its Outline: filled and outlined, closed unless it's an open path */
+/**
+ * What marks a ramp or stairs on its Outline, as lines in field units: an arrow up a ramp's slope,
+ * toward its back, and a line across stairs between each pair of treads. None for a block.
+ */
+function formMarks({ form, geometry, center }: DrawnItemOutline): Pt[][] {
+    if (!form) return [];
+    const width = geometry.width * PIXELS_PER_METER;
+    const depth = geometry.depth * PIXELS_PER_METER;
+    // In the Outline's own frame: x across, y from the back (-depth / 2) to the front
+    const lines: Pt[][] = [];
+    if (form === "stairs") {
+        const steps = stairSteps(geometry.height);
+        for (let i = 1; i < steps; i++) {
+            const y = -depth / 2 + (depth * i) / steps;
+            lines.push([
+                { x: -width / 2, y },
+                { x: width / 2, y },
+            ]);
+        }
+    } else {
+        const tip = { x: 0, y: -depth * 0.3 };
+        const barb = Math.min(width, depth) * 0.15;
+        lines.push(
+            [{ x: 0, y: depth * 0.3 }, tip],
+            [{ x: -barb, y: tip.y + barb }, tip, { x: barb, y: tip.y + barb }],
+        );
+    }
+    return lines.map((points) =>
+        placeOutline({ points, closed: false }, center, geometry.rotation),
+    );
+}
+
+/**
+ * An item drawn as its Outline: filled and outlined, closed unless it's an open path, with a
+ * ramp's or stairs' marks inside it in the theme's line color
+ */
 function planOutline(
-    { points, closed }: DrawnItemOutline,
-    { fill, stroke }: ItemLook,
+    outline: DrawnItemOutline,
+    { fill, stroke, line }: ItemLook,
 ): ItemDrawing {
+    const { points, closed } = outline;
+    const mark = faded(line, EQUIPMENT_DETAIL_ALPHA);
     return {
         fills: [{ points, color: fill }],
         strokes: [
@@ -154,7 +191,13 @@ function planOutline(
                 round: true,
             },
         ],
-        details: [],
+        details: formMarks(outline).map((marks) => ({
+            points: marks,
+            color: mark,
+            width: EQUIPMENT_DETAIL_WIDTH,
+            dash: null,
+            round: true,
+        })),
         marks: [],
     };
 }

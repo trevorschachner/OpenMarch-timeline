@@ -29,6 +29,8 @@ import {
     type LibraryModel,
 } from "@/showAssets/libraryModels";
 import type { FieldItemSource, FieldMarchers } from "./fieldMarchers";
+import type { PropForm } from "@/db-functions/items";
+import { propFormOf } from "@/items/propForm";
 
 /** An item's Outline where the field draws it. */
 export type DrawnItemOutline = {
@@ -53,6 +55,11 @@ export type DrawnItemOutline = {
      * Outline as the 3D View draws it. Null draws the Outline.
      */
     readonly plan: PlacedPitPlan | null;
+    /**
+     * A ramp or stairs (`items.form` on a rectangle Outline), marked on its Outline with an arrow
+     * up its slope or a line between treads; unset or null for a block.
+     */
+    readonly form?: PropForm | null;
 };
 
 /**
@@ -76,6 +83,7 @@ export class FieldItems implements FieldItemSource {
     private locked: ReadonlySet<number> = new Set();
     private models: ReadonlyMap<number, string> = new Map();
     private library: ReadonlyMap<string, LibraryModel> = new Map();
+    private forms: ReadonlyMap<number, string> = new Map();
     private previews = new Map<number, DrawnItemGeometry>();
     private drawn: {
         version: number;
@@ -117,6 +125,7 @@ export class FieldItems implements FieldItemSource {
         locked = new Set(),
         models = new Map(),
         library = new Map(),
+        forms = new Map(),
     }: {
         itemIds: ReadonlySet<number>;
         changes: ItemOutlineChanges;
@@ -125,6 +134,8 @@ export class FieldItems implements FieldItemSource {
         locked?: ReadonlySet<number>;
         models?: ReadonlyMap<number, string>;
         library?: ReadonlyMap<string, LibraryModel>;
+        /** Each item's form (`items.form`) by marcher id, for those that have one */
+        forms?: ReadonlyMap<number, string>;
     }) {
         this.ids = itemIds;
         this.changes = changes;
@@ -133,6 +144,7 @@ export class FieldItems implements FieldItemSource {
         this.locked = locked;
         this.models = models;
         this.library = library;
+        this.forms = forms;
         this.geometries = null;
         this.placedPlans.clear();
         // The marchers' marks first, so a listener reads the items as they now are
@@ -202,6 +214,7 @@ export class FieldItems implements FieldItemSource {
                     color: this.colors.get(id) ?? null,
                     locked: this.locked.has(id),
                     plan: this.planOf(id, center, geometry),
+                    form: propFormOf(this.forms.get(id), geometry.outlineType),
                     playingSpot: playingSpotOf(
                         this.models.get(id),
                         {

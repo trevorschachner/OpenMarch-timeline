@@ -201,3 +201,69 @@ describe("planItems for the front ensemble", () => {
         });
     });
 });
+
+describe("a ramp's and stairs' marks", () => {
+    /** 4 m wide and 3 m deep at (100, 200): the back is up the screen */
+    const formed = (
+        form: DrawnItemOutline["form"],
+        height: number,
+        rotation = 0,
+    ): DrawnItemOutline => ({
+        ...square(1),
+        center: { x: 100, y: 200 },
+        geometry: {
+            ...square(1).geometry,
+            width: 4,
+            depth: 3,
+            height,
+            rotation,
+        },
+        form,
+    });
+    const M = PIXELS_PER_METER;
+    /** The strokes that aren't an Outline's own line */
+    const marks = (outline: DrawnItemOutline) =>
+        planItems([outline], options).strokes.filter(
+            (stroke) => stroke.width !== ITEM_STROKE_WIDTH,
+        );
+
+    it("draws nothing more on a block", () => {
+        expect(marks(formed(null, 0.6))).toEqual([]);
+        expect(marks(square(1))).toEqual([]);
+    });
+
+    it("draws a line across stairs between each pair of treads", () => {
+        // 2 ft tall: three steps, so two lines, a third and two thirds of the way back to front
+        const lines = marks(formed("stairs", 0.6096));
+        expect(lines).toHaveLength(2);
+        expect(lines[0].points).toEqual([
+            {
+                x: expect.closeTo(100 - 2 * M, 6),
+                y: expect.closeTo(200 - 0.5 * M, 6),
+            },
+            {
+                x: expect.closeTo(100 + 2 * M, 6),
+                y: expect.closeTo(200 - 0.5 * M, 6),
+            },
+        ]);
+        expect(lines[1].points[0].y).toBeCloseTo(200 + 0.5 * M, 6);
+    });
+
+    it("draws an arrow up a ramp's slope, toward its back", () => {
+        const [shaft, head] = marks(formed("ramp", 0.6));
+        expect(shaft.points).toHaveLength(2);
+        // From toward the front (down the screen) up to the tip
+        expect(shaft.points[0].y).toBeGreaterThan(shaft.points[1].y);
+        expect(shaft.points[1].x).toBeCloseTo(100, 6);
+        expect(head.points).toHaveLength(3);
+        expect(head.points[1]).toEqual(shaft.points[1]);
+        expect(head.points[0].y).toBeGreaterThan(head.points[1].y);
+    });
+
+    it("turns the marks with the prop", () => {
+        // A quarter turn clockwise on screen: the back is to the right
+        const [shaft] = marks(formed("ramp", 0.6, 90));
+        expect(shaft.points[1].x).toBeGreaterThan(shaft.points[0].x);
+        expect(shaft.points[1].y).toBeCloseTo(200, 6);
+    });
+});

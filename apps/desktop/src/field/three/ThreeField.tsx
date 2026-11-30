@@ -1086,6 +1086,11 @@ function useFieldItems(
                 ),
             ),
             library,
+            forms: new Map(
+                rows.flatMap((item) =>
+                    item.form ? [[item.marcher_id, item.form] as const] : [],
+                ),
+            ),
         });
     }, [items, itemRows, geometry, beats, hiddenPropIds, library]);
     return useMemo(
