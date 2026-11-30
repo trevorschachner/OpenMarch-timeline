@@ -1,8 +1,15 @@
 import { useSidebarModalStore } from "@/stores/SidebarModalStore";
-import { PropListContents } from "./PropsModal";
+import { PropEditContents, PropListContents } from "./PropsModal";
 
 /** Asks again open the panel afresh, so Add flag opens each time */
 let opened = 0;
+
+/** Opens the Props panel on one prop's settings, as its row's edit button does. */
+export function showPropEditor(itemId: number) {
+    const { setContent, setOpen } = useSidebarModalStore.getState();
+    setContent(<PropEditContents itemId={itemId} />, "props");
+    setOpen(true);
+}
 
 /**
  * Opens the Props panel, with its Flags group's Add flag open for the `addFlag` action (fork

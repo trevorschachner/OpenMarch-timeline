@@ -13,18 +13,15 @@ import { getRoundCoordinates2 } from "@/utilities/CoordinateActions";
 import { outlineWriteBeatNow } from "@/items/itemOutlineTimeline";
 import { newPropFromDrawing } from "@/items/newPropFromDrawing";
 import { PIXELS_PER_METER, type DrawnOutline } from "@/items/itemOutlines";
-import {
-    equipmentRotationAt,
-    newEquipment,
-    nextEquipmentName,
-} from "@/items/newEquipment";
-import { newImportedProp } from "@/items/newImportedProp";
+import { equipmentRotationAt } from "@/items/newEquipment";
+import { newPlacedItem } from "@/items/newPlacedItem";
+import { showPropEditor } from "@/components/items/openProps";
 import type { PropToolStamp } from "@/field/editor/propTool";
 import type { FieldEditor, FieldPoint } from "@/field/editor/fieldEditor";
 
 /**
- * The footprint equipment or an imported model is placed with, in field units, turned for where
- * it lands (a podium on the back half is turned around) once the field is known
+ * The footprint equipment, an imported model or a starter prop is placed with, in field units,
+ * turned for where it lands (a podium on the back half is turned around) once the field is known
  */
 const stampOf = (
     placing: Placement | null,
@@ -34,7 +31,9 @@ const stampOf = (
     const footprint =
         placing.kind === "equipment"
             ? placing.variant.footprint
-            : placing.footprint;
+            : placing.kind === "starter"
+              ? placing.starter.size
+              : placing.footprint;
     return {
         widthPixels: footprint.width * PIXELS_PER_METER,
         depthPixels: footprint.depth * PIXELS_PER_METER,
@@ -123,9 +122,11 @@ export function snapToRounding(
 }
 
 /**
- * Makes the prop the prop tool drew, or the equipment it placed: home at its
- * Outline's center, on field from the beat at or before the playhead, then
- * turns the tool off. Returns the editor's `propDrawn` port.
+ * Makes the prop the prop tool drew, or the equipment, model or starter it
+ * placed: home at its Outline's center, on field from the beat at or before
+ * the playhead, then turns the tool off. A starter's settings open once it's
+ * made, where its size, color and name are. Returns the editor's `propDrawn`
+ * port.
  */
 export function usePropDrawn(): (outline: DrawnOutline) => void {
     const queryClient = useQueryClient();
@@ -146,28 +147,22 @@ export function usePropDrawn(): (outline: DrawnOutline) => void {
             mutate([newPropFromDrawing(outline, beat.id)]);
             return;
         }
-        const name = nextEquipmentName(
-            placing.baseName,
-            (items ?? []).map((item) => item.marcher.name),
+        mutate(
+            [
+                newPlacedItem({
+                    placing,
+                    outline,
+                    names: (items ?? []).map((item) => item.marcher.name),
+                    beatId: beat.id,
+                }),
+            ],
+            placing.kind === "starter"
+                ? {
+                      onSuccess: (created) => {
+                          if (created[0]) showPropEditor(created[0].id);
+                      },
+                  }
+                : undefined,
         );
-        const home: [number, number] = [outline.centerX, outline.centerY];
-        mutate([
-            placing.kind === "equipment"
-                ? newEquipment({
-                      variant: placing.variant,
-                      name,
-                      home,
-                      beatId: beat.id,
-                      rotation: outline.rotation,
-                  })
-                : newImportedProp({
-                      modelValue: placing.modelValue,
-                      footprint: placing.footprint,
-                      name,
-                      home,
-                      beatId: beat.id,
-                      rotation: outline.rotation,
-                  }),
-        ]);
     }, []);
 }

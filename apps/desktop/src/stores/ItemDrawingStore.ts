@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { OutlineType } from "@/db-functions/items";
 import type { PitVariant } from "@/view3d/core/pit/catalog";
+import type { StarterProp } from "@/items/starterProps";
 
 /** The Outline being drawn on the canvas to create a prop, or null when not drawing. */
 export type ItemDrawingMode = OutlineType | null;
@@ -32,13 +33,23 @@ export type ModelPlacement = {
     readonly baseName: string;
 };
 
-export type Placement = EquipmentPlacement | ModelPlacement;
+/**
+ * A starter prop being placed on the field (docs/3d/starter-props.md): its recipe, and the
+ * translated name its number follows ("Platform" for "Platform 2").
+ */
+export type StarterPlacement = {
+    readonly kind: "starter";
+    readonly starter: StarterProp;
+    readonly baseName: string;
+};
+
+export type Placement = EquipmentPlacement | ModelPlacement | StarterPlacement;
 
 type ItemDrawingStore = {
     drawingMode: ItemDrawingMode;
     /**
-     * Set while placing equipment or an imported model, whose footprint is its model's; the mode
-     * is then a rectangle
+     * Set while placing equipment, an imported model or a starter prop, whose footprint is fixed.
+     * The mode is then a rectangle, or the starter's own outline.
      */
     placing: Placement | null;
     setDrawingMode: (mode: ItemDrawingMode) => void;
@@ -46,6 +57,8 @@ type ItemDrawingStore = {
     placeEquipment: (placement: Omit<EquipmentPlacement, "kind">) => void;
     /** Turns the tool on to place one imported model as a prop */
     placeModel: (placement: Omit<ModelPlacement, "kind">) => void;
+    /** Turns the tool on to place one starter prop */
+    placeStarter: (placement: Omit<StarterPlacement, "kind">) => void;
     resetDrawingState: () => void;
 };
 
@@ -62,6 +75,11 @@ export const useItemDrawingStore = create<ItemDrawingStore>((set) => ({
         set({
             drawingMode: "rectangle",
             placing: { kind: "model", ...placement },
+        }),
+    placeStarter: (placement) =>
+        set({
+            drawingMode: placement.starter.outlineType,
+            placing: { kind: "starter", ...placement },
         }),
     resetDrawingState: () => set({ drawingMode: null, placing: null }),
 }));
