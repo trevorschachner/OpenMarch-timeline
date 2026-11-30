@@ -283,6 +283,90 @@ test("Escape turns the prop tool off, and nothing is drawn", async ({
     expect(await show.query("SELECT id FROM items")).toEqual([{ id: 1 }]);
 });
 
+/** Picks a starter in the Props panel's Starters, which closes the panel to place it. */
+async function pickStarter(page: Page, id: string) {
+    await page.getByTestId(`starter-prop-${id}`).click();
+    await expect
+        .poll(() => page.evaluate(() => window.fieldTest!.activeGesture()))
+        .toBe("prop");
+}
+
+const STARTER_ROWS =
+    "SELECT kind, surface_type, model, color, locked, name, outline_type, width, depth, height, rotation, beat_id FROM items JOIN item_geometry ON item_geometry.item_id = items.id JOIN marchers ON marchers.id = items.marcher_id WHERE items.id != 1 ORDER BY items.id";
+
+test("places a starter platform with one click, opens its settings, and numbers the next one", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expect.poll(() => drawnItems(page)).toHaveLength(1);
+    await page.locator("#sidebar-launcher-props").click();
+    await pickStarter(page, "platform");
+
+    // The footprint follows the pointer before the click
+    const box = (await page.getByTestId("fieldCanvas").first().boundingBox())!;
+    const at = { x: box.x + box.width * 0.6, y: box.y + box.height * 0.7 };
+    await page.mouse.move(at.x, at.y);
+    await expect
+        .poll(() =>
+            page.evaluate(() => window.fieldTest!.propTool?.()?.preview),
+        )
+        .not.toBeNull();
+    await page.mouse.click(at.x, at.y);
+    await waitForIdle(page);
+    await expect.poll(() => drawnItems(page)).toHaveLength(2);
+    expect(
+        await page.evaluate(() => window.fieldTest!.activeGesture()),
+    ).toBeNull();
+    // An ordinary prop: 8 x 4 ft, 2 ft tall, to stand on, from the playhead
+    const platform = {
+        kind: "prop",
+        surface_type: "platform",
+        model: null,
+        color: null,
+        locked: 0,
+        outline_type: "rectangle",
+        width: 2.4384,
+        depth: 1.2192,
+        height: 0.6096,
+        rotation: 0,
+        beat_id: 0,
+    };
+    expect(await show.query(STARTER_ROWS)).toEqual([
+        { ...platform, name: "Platform 1" },
+    ]);
+    await expectCanvasMatchesShow(show);
+
+    // Its settings open, where its name, color and size are
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue(
+        "Platform 1",
+    );
+    await expect(page.getByLabel("Width")).toHaveValue(/^8/);
+    await expect(page.getByLabel("Height")).toHaveValue(/^2/);
+
+    // Back in the list, the next platform is numbered after it
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await pickStarter(page, "platform");
+    await page.mouse.click(at.x - 120, at.y);
+    await waitForIdle(page);
+    await expect.poll(() => drawnItems(page)).toHaveLength(3);
+    expect(await show.query(STARTER_ROWS)).toEqual([
+        { ...platform, name: "Platform 1" },
+        { ...platform, name: "Platform 2" },
+    ]);
+});
+
+test("Escape while placing a starter makes nothing", async ({ show }) => {
+    const { page } = show;
+    await expect.poll(() => drawnItems(page)).toHaveLength(1);
+    await page.locator("#sidebar-launcher-props").click();
+    await pickStarter(page, "box");
+    await page.keyboard.press("Escape");
+    await expect
+        .poll(() => page.evaluate(() => window.fieldTest!.propTool?.()))
+        .toBeNull();
+    expect(await show.query("SELECT id FROM items")).toEqual([{ id: 1 }]);
+});
+
 /** The front ensemble view, opened from its row at the top of the Marchers panel */
 async function openFrontEnsemble(page: Page) {
     await page.locator("#sidebar-launcher-marchers").click();
