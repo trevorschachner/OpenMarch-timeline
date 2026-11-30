@@ -131,6 +131,33 @@ describe("platforms side by side", () => {
     });
 });
 
+describe("platforms over each other", () => {
+    it("steps down the shared edge of two decks stacked edge to edge as one edge", () => {
+        // 1 m of decks over the same footprint: halfway on the edge, as one 1 m platform is
+        const stack = liftPlatforms([
+            slab(1, 0, 0, 4, 4, 0.6),
+            { ...slab(2, 0, 0, 4, 4, 0.4), base: 0.6 },
+        ]);
+        expect(liftAt(stack, 2, 0, RAMP)).toBeCloseTo(0.5, 6);
+        expect(liftAt(stack, 2 - RAMP / 2, 0, RAMP)).toBeCloseTo(1, 6);
+        expect(liftAt(stack, 2 + RAMP / 2, 0, RAMP)).toBeCloseTo(0, 6);
+    });
+
+    it("counts what a smaller platform covers once, when its edge is near the one under it", () => {
+        // The upper deck's edge is 0.1 m inside the lower one's, less than the step's width
+        const stack = liftPlatforms([
+            slab(1, 0, 0, 4, 4, 0.6),
+            { ...slab(2, 0, 0, 3.8, 3.8, 0.4), base: 0.6 },
+        ]);
+        // On the lower edge: half the step is ground, and the upper deck is 0.1 m further in
+        const upper = 0.5 - 0.1 / RAMP;
+        expect(liftAt(stack, 2, 0, RAMP)).toBeCloseTo(
+            upper * 1 + (0.5 - upper) * 0.6,
+            6,
+        );
+    });
+});
+
 describe("ramps and stairs", () => {
     it("stands a performer on a ramp's slope: high at the back, the ground at the front", () => {
         // 4 m deep: the back at z = -2, the front at z = 2
@@ -174,6 +201,8 @@ describe("ramps and stairs", () => {
         expect(liftAt(stairs, 0, 1, RAMP)).toBeCloseTo(0.2, 6);
         expect(liftAt(stairs, 0, 0, RAMP)).toBeCloseTo(0.4, 6);
         expect(liftAt(stairs, 0, -1, RAMP)).toBeCloseTo(0.6, 6);
+        // On the front half of the first tread: on it, not sunk into it
+        expect(liftAt(stairs, 0, 1.25, RAMP)).toBeCloseTo(0.2, 6);
     });
 });
 

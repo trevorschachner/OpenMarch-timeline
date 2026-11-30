@@ -137,16 +137,18 @@ work per count, with transitions.
 
 - Block platforms lift performers as today (`platformLift.ts`).
 - On a ramp a performer's height is the slope's height under their dot. On
-  stairs it is a slope that meets each tread at its middle and stays on the
-  top tread from its middle back, so nobody sinks into a tread (as built;
-  the first draft used the ramp's slope).
-- Edges ease as a platform's do, over half a count's travel. Platforms side
-  by side share that step: each has a share of the dot, the highest takes
-  its share first and those under it the rest, down to the ground. So a
-  performer walking off a ramp's high edge onto a platform of the same
-  height neither dips nor pops, and two platforms of the same height no
-  longer dip at their seam (they dipped to about 75% before). That changes
-  existing shows with touching platforms, on purpose. A ramp's high edge
+  stairs it is the tread under the dot over the tread's front half, then a
+  rise to the next tread over its back half, so nobody stands below the
+  tread they are on (as built; the first draft used the ramp's slope).
+- Edges ease as a platform's do, over half a count's travel. The lift is the
+  average height under that width across the nearest edge: each platform in
+  reach covers a share of it, the highest first, and one under it adds only
+  what it covers beyond that. So platforms side by side add up: a performer
+  walking off a ramp's high edge onto a platform of the same height neither
+  dips nor pops, and two platforms of the same height no longer dip at
+  their seam (they dipped to about 75% before). Decks stacked with a shared
+  edge step down it as one edge (halfway at the edge; about 65% of the way
+  up before). Both change existing shows, on purpose. A ramp's high edge
   with nothing behind it eases down like any platform edge. My call.
 - A prop standing on a ramp or stairs stands at its full height, as on a
   block.

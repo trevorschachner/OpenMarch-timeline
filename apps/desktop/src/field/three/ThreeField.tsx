@@ -41,6 +41,7 @@ import {
     itemOutlineChanges,
 } from "@/items/itemOutlineTimeline";
 import { propColorsByMarcher } from "@/items/propColor";
+import { propFormsByMarcher } from "@/items/propForm";
 import { useDatabaseReady } from "@/hooks/useDatabaseReady";
 import { useTimingObjects } from "@/hooks";
 import { useFieldImage } from "@/view3d/window/useFieldImage";
@@ -1086,11 +1087,7 @@ function useFieldItems(
                 ),
             ),
             library,
-            forms: new Map(
-                rows.flatMap((item) =>
-                    item.form ? [[item.marcher_id, item.form] as const] : [],
-                ),
-            ),
+            forms: propFormsByMarcher(rows),
         });
     }, [items, itemRows, geometry, beats, hiddenPropIds, library]);
     return useMemo(

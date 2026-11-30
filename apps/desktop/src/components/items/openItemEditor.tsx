@@ -4,7 +4,7 @@ import {
     FrontEnsembleEditContents,
 } from "@/components/frontEnsemble/FrontEnsembleModal";
 import { MarcherListContents } from "@/components/marcher/MarchersModal";
-import { PropEditContents } from "./PropsModal";
+import { showPropEditor } from "./openProps";
 import type { ItemWithMarcher } from "./ItemRows";
 
 /**
@@ -22,6 +22,6 @@ export function openItemEditor(item: ItemWithMarcher) {
             />,
             FRONT_ENSEMBLE_PANEL_ID,
         );
-    else setContent(<PropEditContents itemId={item.id} />, "props");
+    else return showPropEditor(item.id);
     setOpen(true);
 }

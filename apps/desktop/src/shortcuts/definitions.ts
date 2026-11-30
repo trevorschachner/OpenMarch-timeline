@@ -238,7 +238,7 @@ export const selectFamilyActionOf = (family: EquipmentFamilyKey): ActionId =>
 type StarterActionId = `addStarter${Capitalize<StarterPropId>}`;
 
 /** The action that starts placing the starter prop `id`. */
-export const starterActionOf = (id: StarterPropId): ActionId =>
+export const starterActionOf = (id: StarterPropId): StarterActionId =>
     `addStarter${capitalize(id)}`;
 
 /**
@@ -248,7 +248,7 @@ export const starterActionOf = (id: StarterPropId): ActionId =>
 function buildStarterActions(): Record<StarterActionId, ActionDefinition> {
     const result = {} as Record<StarterActionId, ActionDefinition>;
     for (const { id } of STARTER_PROPS) {
-        const action: StarterActionId = `addStarter${capitalize(id)}`;
+        const action = starterActionOf(id);
         result[action] = {
             labelKey: `actions.items.${action}`,
             keywordsKey: `actions.items.${action}Keywords`,

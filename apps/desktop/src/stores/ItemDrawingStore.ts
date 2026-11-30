@@ -41,6 +41,8 @@ export type StarterPlacement = {
     readonly kind: "starter";
     readonly starter: StarterProp;
     readonly baseName: string;
+    /** Called with the new prop's item id once it's made, such as to open its settings */
+    readonly onPlaced?: (itemId: number) => void;
 };
 
 export type Placement = EquipmentPlacement | ModelPlacement | StarterPlacement;

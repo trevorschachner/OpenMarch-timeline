@@ -1,21 +1,9 @@
 import { T, useTranslate } from "@tolgee/react";
-import { useItemDrawingStore } from "@/stores/ItemDrawingStore";
-import { useSidebarModalStore } from "@/stores/SidebarModalStore";
 import { useShowLengths } from "@/hooks/useMeasurementSystem";
-import { STARTER_PROPS, type StarterProp } from "@/items/starterProps";
+import { STARTER_PROPS } from "@/items/starterProps";
+import { placeStarterProp } from "./openProps";
 import { StarterPropIcon } from "./StarterPropIcon";
 
-/**
- * Turns the prop tool on to place one starter with a click on the field, and closes the sidebar
- * so the field is clear, as placing an imported model does. `name` is the starter's translated
- * name: its props are numbered after it ("Platform 2").
- */
-export function placeStarterProp(starter: StarterProp, name: string) {
-    useItemDrawingStore.getState().placeStarter({ starter, baseName: name });
-    useSidebarModalStore.getState().setOpen(false);
-}
-
-/** As the Draw tiles under it, so the two rows read as one set of ways to make a prop */
 /** A formatted length that never breaks inside itself: a narrow tile wraps at the × only */
 const unbroken = (length: string) => length.replaceAll(" ", "\u00a0");
 

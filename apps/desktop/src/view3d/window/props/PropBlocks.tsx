@@ -48,6 +48,7 @@ import {
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useShowProps } from "@/hooks/useShowProps";
 import { propColorsByMarcher } from "@/items/propColor";
+import { propFormsByMarcher } from "@/items/propForm";
 import { FIELD_SURFACE_Y } from "@/view3d/core/field";
 import {
     cachedShapeKey,
@@ -123,7 +124,7 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
     const tracks = useMemo(() => {
         const rows = items ?? [];
         const colors = propColorsByMarcher(rows);
-        const forms = new Map(rows.map((item) => [item.marcher_id, item.form]));
+        const forms = propFormsByMarcher(rows);
         // Items with a built-in model draw as it instead (`PitModels.tsx`), and so do those with
         // an imported model once it has loaded
         const models = modelsByMarcher(rows, failures);

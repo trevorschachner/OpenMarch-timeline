@@ -15,7 +15,6 @@ import { newPropFromDrawing } from "@/items/newPropFromDrawing";
 import { PIXELS_PER_METER, type DrawnOutline } from "@/items/itemOutlines";
 import { equipmentRotationAt } from "@/items/newEquipment";
 import { newPlacedItem } from "@/items/newPlacedItem";
-import { showPropEditor } from "@/components/items/openProps";
 import type { PropToolStamp } from "@/field/editor/propTool";
 import type { FieldEditor, FieldPoint } from "@/field/editor/fieldEditor";
 
@@ -124,9 +123,8 @@ export function snapToRounding(
 /**
  * Makes the prop the prop tool drew, or the equipment, model or starter it
  * placed: home at its Outline's center, on field from the beat at or before
- * the playhead, then turns the tool off. A starter's settings open once it's
- * made, where its size, color and name are. Returns the editor's `propDrawn`
- * port.
+ * the playhead, then turns the tool off, and tells a starter's placement its
+ * prop is made (`onPlaced`). Returns the editor's `propDrawn` port.
  */
 export function usePropDrawn(): (outline: DrawnOutline) => void {
     const queryClient = useQueryClient();
@@ -156,13 +154,17 @@ export function usePropDrawn(): (outline: DrawnOutline) => void {
                     beatId: beat.id,
                 }),
             ],
-            placing.kind === "starter"
-                ? {
-                      onSuccess: (created) => {
-                          if (created[0]) showPropEditor(created[0].id);
-                      },
-                  }
-                : undefined,
+            {
+                onSuccess: (created) => {
+                    // Not once the next thing is being drawn or placed: the field stays clear
+                    if (
+                        placing.kind === "starter" &&
+                        created[0] &&
+                        useItemDrawingStore.getState().drawingMode === null
+                    )
+                        placing.onPlaced?.(created[0].id);
+                },
+            },
         );
     }, []);
 }

@@ -365,6 +365,37 @@ describe("ramps and stairs", () => {
         expect(shapes.find((s) => s.key === "rectangle")?.form).toBeUndefined();
     });
 
+    it("lists every step count stairs can pass through, whatever the changes ease from", () => {
+        const stairs = (changes: GeometryChange[]) =>
+            propShapes(
+                propTracks(new Map([[1, changes]]), { formOf: () => "stairs" }),
+            )
+                .map((s) => s.key)
+                .filter((key) => key.startsWith("form:stairs"));
+        // A low circle that becomes 2 ft stairs: one and two steps on the way up
+        expect(
+            stairs([
+                change({ beat: 0, outlineType: "circle", height: 0.2 }),
+                change({ beat: 8, height: 0.6096, transitionLength: 4 }),
+            ]),
+        ).toEqual(["form:stairs:1", "form:stairs:2", "form:stairs:3"]);
+        // A change that eases from before the one ahead of it: every count among all of them
+        expect(
+            stairs([
+                change({ beat: 0, height: 1.2192 }),
+                change({ beat: 4, height: 0.2 }),
+                change({ beat: 6, height: 0.6096, transitionLength: 6 }),
+            ]),
+        ).toEqual([1, 2, 3, 4, 5, 6].map((n) => `form:stairs:${n}`));
+        // Far taller than stairs go: capped, with nothing skipped
+        expect(
+            stairs([
+                change({ beat: 0, height: 0 }),
+                change({ beat: 8, height: 20, transitionLength: 4 }),
+            ]),
+        ).toHaveLength(40);
+    });
+
     it("places each prop under its form's shape, at the Outline's size", () => {
         const frame = createPropBlockFrame(keys, tracks.length);
         placePropBlocks(tracks, 1, at(), frame, cachedShapeKey());

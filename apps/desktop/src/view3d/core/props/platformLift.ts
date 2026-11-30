@@ -7,7 +7,8 @@
  * half a count at the show's step size. On the edge a performer is halfway up. Stacked platforms
  * make steps: each platform lifts from whatever is under it toward its own top. Platforms side by
  * side share the step between them: across the seam of two the same height nobody dips, and a
- * ramp's high edge meets the platform behind it with no step at all.
+ * ramp's high edge meets the platform behind it with no step at all. Decks stacked edge to edge
+ * step down their shared edge as one edge (`liftAt`).
  *
  * A ramp or stairs (`items.form`) is stood on along its slope: its top under a dot is the slope's
  * height there (`formHeightAt`), not its full height.
@@ -32,8 +33,8 @@ export interface LiftPlatform {
     readonly slope?: {
         readonly form: PropForm;
         readonly steps: number;
-        /** The height of its underside */
-        readonly base: number;
+        /** From its underside up to its high edge, in meters */
+        readonly rise: number;
         /** Its center, and the turn of its Outline as a cosine and sine */
         readonly cx: number;
         readonly cz: number;
@@ -110,20 +111,20 @@ function toPlatform(s: PropSolid): LiftPlatform {
     return {
         ring,
         top: s.base + s.height,
-        ...(s.form && s.geometry.depth > 0
-            ? {
-                  slope: {
+        // Always written, so every platform has one shape for the per-performer loop
+        slope:
+            s.form && s.geometry.depth > 0
+                ? {
                       form: s.form,
                       steps: stairSteps(s.height),
-                      base: s.base,
+                      rise: s.height,
                       cx: s.center.x,
                       cz: s.center.z,
                       cos: Math.cos(radians),
                       sin: Math.sin(radians),
                       depth: s.geometry.depth,
-                  },
-              }
-            : {}),
+                  }
+                : undefined,
         minX,
         maxX,
         minZ,
@@ -131,7 +132,14 @@ function toPlatform(s: PropSolid): LiftPlatform {
     };
 }
 
-/** How far (x, z) is inside the ring: positive inside, negative outside, 0 on an edge. */
+/** The ring's point nearest the last dot {@link signedDistance} measured. */
+let nearX = 0;
+let nearZ = 0;
+
+/**
+ * How far (x, z) is inside the ring: positive inside, negative outside, 0 on an edge. Leaves the
+ * ring's nearest point in {@link nearX} and {@link nearZ}.
+ */
 function signedDistance(ring: Float64Array, x: number, z: number): number {
     let inside = false;
     let nearest = Infinity;
@@ -156,10 +164,14 @@ function signedDistance(ring: Float64Array, x: number, z: number): number {
                       Math.max(0, ((x - ax) * dx + (z - az) * dz) / length2),
                   )
                 : 0;
-        nearest = Math.min(
-            nearest,
-            Math.hypot(x - (ax + t * dx), z - (az + t * dz)),
-        );
+        const px = ax + t * dx,
+            pz = az + t * dz;
+        const distance = Math.hypot(x - px, z - pz);
+        if (distance < nearest) {
+            nearest = distance;
+            nearX = px;
+            nearZ = pz;
+        }
     }
     return inside ? nearest : -nearest;
 }
@@ -172,21 +184,26 @@ function topAt(p: LiftPlatform, x: number, z: number): number {
     const y =
         (-(x - slope.cx) * slope.sin + (z - slope.cz) * slope.cos) /
         slope.depth;
-    return (
-        slope.base +
-        (p.top - slope.base) * formHeightAt(slope.form, slope.steps, y)
-    );
+    return p.top - slope.rise * (1 - formHeightAt(slope.form, slope.steps, y));
 }
 
-/** Per platform in reach of a dot: how far onto it the dot is (0 to 1) and its top there. */
+/**
+ * Per platform in reach of a dot: how far onto it the dot is (0 to 1), its top there, and which
+ * way its inside lies from the dot's nearest edge.
+ */
 let onto = new Float64Array(8);
 let tops = new Float64Array(8);
+let insideX = new Float64Array(8);
+let insideZ = new Float64Array(8);
 
 /**
- * The height a performer whose dot is at (x, z) stands at. Each platform in reach has a share of
- * the dot, from 0 half a ramp outside its edge to 1 half a ramp inside. The highest takes its
- * share first and those under it the rest, down to the ground: so a dot crossing from one platform
- * straight onto another goes from one top to the other with nothing between.
+ * The height a performer whose dot is at (x, z) stands at: the average height under a step's
+ * width (`ramp`) of ground across the nearest edge. Each platform in reach covers a share of that
+ * width, from 0 half a ramp outside its edge to 1 half a ramp inside, measured from the side its
+ * inside is on. The highest takes its share first; one under it takes only what it covers beyond
+ * that, so platforms over each other count their overlap once and platforms side by side add up.
+ * A dot crossing from one platform straight onto another goes from one top to the other with
+ * nothing between, and decks stacked edge to edge step down their shared edge as one edge.
  */
 export function liftAt(
     platforms: readonly LiftPlatform[],
@@ -196,11 +213,16 @@ export function liftAt(
 ): number {
     const half = ramp / 2;
     if (onto.length < platforms.length) {
-        onto = new Float64Array(platforms.length * 2);
-        tops = new Float64Array(platforms.length * 2);
+        const room = platforms.length * 2;
+        onto = new Float64Array(room);
+        tops = new Float64Array(room);
+        insideX = new Float64Array(room);
+        insideZ = new Float64Array(room);
     }
     let reached = 0;
-    for (const p of platforms) {
+    // Highest first (`liftPlatforms` sorts them lowest first)
+    for (let i = platforms.length - 1; i >= 0; i--) {
+        const p = platforms[i];
         if (
             x < p.minX - half ||
             x > p.maxX + half ||
@@ -208,24 +230,56 @@ export function liftAt(
             z > p.maxZ + half
         )
             continue;
-        const share = Math.min(1, 0.5 + signedDistance(p.ring, x, z) / ramp);
+        const distance = signedDistance(p.ring, x, z);
+        const share = Math.min(1, 0.5 + distance / ramp);
         if (share <= 0) continue;
+        // Wholly on a flat platform with nothing higher in reach: its top, the common case
+        if (reached === 0 && share === 1 && !p.slope) return p.top;
         onto[reached] = share;
         tops[reached] = topAt(p, x, z);
+        // Toward its inside: away from the nearest edge for a dot inside, toward it from outside.
+        // On the edge itself, toward its middle, which is on the same side
+        const onEdge = Math.abs(distance) < 1e-9;
+        const sign = distance > 0 ? 1 : -1;
+        insideX[reached] = onEdge
+            ? (p.minX + p.maxX) / 2 - nearX
+            : (x - nearX) * sign;
+        insideZ[reached] = onEdge
+            ? (p.minZ + p.maxZ) / 2 - nearZ
+            : (z - nearZ) * sign;
         reached++;
     }
     let height = 0;
-    let left = 1;
-    while (left > 1e-9) {
+    // What is covered so far of the step's width, from the side the first platform's inside is
+    // on (`near`) and from the other (`far`)
+    let near = 0;
+    let far = 0;
+    let first = -1;
+    while (near + far < 1 - 1e-9) {
         let highest = -1;
         for (let i = 0; i < reached; i++)
             if (onto[i] > 0 && (highest < 0 || tops[i] > tops[highest]))
                 highest = i;
         if (highest < 0) break;
-        const share = Math.min(onto[highest], left);
-        height += share * tops[highest];
-        left -= share;
+        const share = onto[highest];
         onto[highest] = 0;
+        if (share >= 1) {
+            // Under the whole width: whatever nothing higher covers
+            height += (1 - near - far) * tops[highest];
+            break;
+        }
+        if (first < 0) first = highest;
+        const sameSide =
+            insideX[highest] * insideX[first] +
+                insideZ[highest] * insideZ[first] >=
+            0;
+        const covered = Math.min(share, 1 - (sameSide ? far : near));
+        const before = sameSide ? near : far;
+        if (covered > before) {
+            height += (covered - before) * tops[highest];
+            if (sameSide) near = covered;
+            else far = covered;
+        }
     }
     return height;
 }

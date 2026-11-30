@@ -1,4 +1,9 @@
-import { depthForLean, leanDegrees, propFormOf } from "@/items/propForm";
+import {
+    depthForLean,
+    isScreen,
+    leanDegrees,
+    MIN_LEAN_DEGREES,
+} from "@/items/propForm";
 import { useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { LockSimpleIcon } from "@phosphor-icons/react";
@@ -201,9 +206,8 @@ function CommitLength({
     );
 }
 
-/** A screen's lean, from nearly upright to nearly flat: past these its depth stops making sense */
-const MIN_LEAN_DEGREES = 1;
-const MAX_LEAN_DEGREES = 85;
+/** The least a prop's width or depth can be, in meters */
+const MIN_SIDE_M = 0.01;
 
 /**
  * An item's edit view, shared by the Props and Front ensemble panels: its name, its model (for
@@ -251,11 +255,7 @@ export function ItemEditor({ itemId }: { itemId: number }) {
     const shown = itemGeometryAt(changes, beat);
     const writeBeat = outlineWriteBeat(beats, beat);
     // A ramp nobody walks up is a screen: its depth is shown as how far its face leans back too
-    const leans =
-        !!shown &&
-        shown.height > 0 &&
-        item.surface_type === "obstacle" &&
-        propFormOf(item.form, shown.outlineType) === "ramp";
+    const leans = !!shown && isScreen(item, shown);
     const existing = rows?.find(
         (r) => r.item_id === item.id && r.beat_id === writeBeat?.id,
     );
@@ -406,14 +406,14 @@ export function ItemEditor({ itemId }: { itemId: number }) {
                         <CommitLength
                             label={t("props.width")}
                             lengths={lengths}
-                            minMeters={0.01}
+                            minMeters={MIN_SIDE_M}
                             meters={shown.width}
                             onCommit={(width) => writeSide("width", width)}
                         />
                         <CommitLength
                             label={t("props.depth")}
                             lengths={lengths}
-                            minMeters={0.01}
+                            minMeters={MIN_SIDE_M}
                             meters={shown.depth}
                             onCommit={(depth) => writeSide("depth", depth)}
                         />
@@ -459,9 +459,10 @@ export function ItemEditor({ itemId }: { itemId: number }) {
                                 }
                                 onCommit={(degrees) =>
                                     writeOutline({
-                                        depth: depthForLean(
-                                            shown.height,
-                                            Math.min(degrees, MAX_LEAN_DEGREES),
+                                        // Never thinner than the Depth box allows
+                                        depth: Math.max(
+                                            MIN_SIDE_M,
+                                            depthForLean(shown.height, degrees),
                                         ),
                                     })
                                 }

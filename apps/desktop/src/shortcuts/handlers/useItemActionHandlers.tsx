@@ -20,11 +20,10 @@ import { showAssetsQueryOptions } from "@/hooks/queries/useShowAssets";
 import { PropListContents } from "@/components/items/PropsModal";
 import { importModel } from "@/components/items/modelImport/openModelImport";
 import { showAssetsView } from "@/components/assets/openAssets";
-import { showPropsPanel } from "@/components/items/openProps";
+import { placeStarterProp, showPropsPanel } from "@/components/items/openProps";
 import { importedModels } from "@/components/items/modelImport/ImportedModels";
 import { showAssetRefValue } from "@/showAssets/ref";
 import { STARTER_PROPS } from "@/items/starterProps";
-import { placeStarterProp } from "@/components/items/StarterProps";
 import { starterActionOf, type ActionId } from "../definitions";
 
 /** Each starter prop by the action that places it */

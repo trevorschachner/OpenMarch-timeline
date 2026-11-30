@@ -1,5 +1,6 @@
 import type { XY } from "@openmarch/core";
 import type { NewItemArgs, PropForm, SurfaceType } from "@/db-functions/items";
+import { METERS_PER_FOOT } from "@/view3d/core/sizes/units";
 
 /**
  * Starter props (docs/3d/starter-props.md): the handful of pieces most shows use, each a recipe
@@ -33,8 +34,6 @@ export interface StarterProp {
         readonly height: number;
     };
 }
-
-const METERS_PER_FOOT = 0.3048;
 
 /** A starter whose size is written in feet, as the builds it stands for are measured. */
 const starter = (

@@ -107,6 +107,12 @@ export function unitFootprint(
     return outlineShape(outlineType, customOutline, 1, 1).points;
 }
 
+/** Stairs' key by step count, each built once: the per-frame path allocates no strings */
+const STAIR_KEYS: string[] = [];
+const stairsKey = (steps: number): string =>
+    (STAIR_KEYS[steps] ??= `form:stairs:${steps}`);
+const RAMP_KEY = "form:ramp";
+
 /**
  * The key of the solid a prop draws as at one moment: its form's when it has one and its Outline
  * is a rectangle, with the step count for stairs, and its footprint's otherwise.
@@ -116,8 +122,8 @@ export function solidKey(
     geometry: Pick<ItemGeometry, "outlineType" | "customOutline" | "height">,
 ): string {
     const drawn = propFormOf(form, geometry.outlineType);
-    if (drawn === "ramp") return "form:ramp";
-    if (drawn === "stairs") return `form:stairs:${stairSteps(geometry.height)}`;
+    if (drawn === "ramp") return RAMP_KEY;
+    if (drawn === "stairs") return stairsKey(stairSteps(geometry.height));
     return propShapeKey(geometry.outlineType, geometry.customOutline);
 }
 
@@ -133,54 +139,42 @@ export interface PropShape {
 }
 
 /**
- * Every solid the show's props use at any moment, in key order. Stairs whose height changes pass
- * through every step count between two changes while they ease, so each is listed.
+ * Every solid the show's props use at any moment, in key order. Stairs' steps follow their height,
+ * which eases between changes from wherever it was, so stairs list every step count between the
+ * lowest and the highest height among all their changes.
  */
 export function propShapes(tracks: readonly PropTrack[]): PropShape[] {
     const shapes = new Map<string, PropShape>();
-    const add = (form: string | null, geometry: GeometryChange) => {
-        const key = solidKey(form, geometry);
-        if (shapes.has(key)) return;
-        const drawn = propFormOf(form, geometry.outlineType);
-        shapes.set(key, {
-            key,
-            footprint: unitFootprint(
-                geometry.outlineType,
-                geometry.customOutline,
-            ),
-            ...(drawn
-                ? {
-                      form: drawn,
-                      steps:
-                          drawn === "stairs" ? stairSteps(geometry.height) : 1,
-                  }
-                : {}),
-        });
+    const add = (shape: PropShape) => {
+        if (!shapes.has(shape.key)) shapes.set(shape.key, shape);
     };
+    const rectangle = () => unitFootprint("rectangle", null);
     for (const track of tracks) {
-        let before: GeometryChange | null = null;
+        let stairs = false;
         for (const change of track.changes) {
-            add(track.form, change);
-            if (
-                before &&
-                propFormOf(track.form, change.outlineType) === "stairs"
-            ) {
-                const from = stairSteps(before.height);
-                const to = stairSteps(change.height);
-                const rise = (change.height - before.height) / (to - from);
-                for (
-                    let n = Math.min(from, to) + 1;
-                    n < Math.max(from, to);
-                    n++
-                )
-                    add(track.form, {
-                        ...change,
-                        // A height with `n` steps, between the two
-                        height: before.height + rise * (n - from),
-                    });
-            }
-            before = change;
+            const form = propFormOf(track.form, change.outlineType);
+            if (form === "stairs") stairs = true;
+            else if (form === "ramp")
+                add({ key: RAMP_KEY, footprint: rectangle(), form, steps: 1 });
+            else
+                add({
+                    key: propShapeKey(change.outlineType, change.customOutline),
+                    footprint: unitFootprint(
+                        change.outlineType,
+                        change.customOutline,
+                    ),
+                });
         }
+        if (!stairs) continue;
+        const heights = track.changes.map((change) => change.height);
+        const most = stairSteps(Math.max(...heights));
+        for (let n = stairSteps(Math.min(...heights)); n <= most; n++)
+            add({
+                key: stairsKey(n),
+                footprint: rectangle(),
+                form: "stairs",
+                steps: n,
+            });
     }
     return [...shapes.values()].sort((a, b) =>
         a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
@@ -290,15 +284,15 @@ const scratch: WorldPoint = { x: 0, z: 0 };
 
 /**
  * A {@link placePropBlocks} `keyOf` that computes each Outline's key once. A ramp's or stairs' key
- * is cheap and follows the height, so it isn't cached.
+ * follows the height and is a shared string, so it isn't cached.
  */
 export function cachedShapeKey(): (
     geometry: ItemGeometry,
-    form?: string | null,
+    form: string | null,
 ) => string {
     const byType = new Map<string, Map<unknown, string>>();
-    return (geometry, form = null) => {
-        if (propFormOf(form, geometry.outlineType))
+    return (geometry, form) => {
+        if (form && geometry.outlineType === "rectangle")
             return solidKey(form, geometry);
         let byOutline = byType.get(geometry.outlineType);
         if (!byOutline)

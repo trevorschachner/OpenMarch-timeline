@@ -139,6 +139,8 @@ type ItemDrawing = {
     marks: FillPlan[];
 };
 
+const NO_MARKS: StrokePlan[] = [];
+
 /**
  * What marks a ramp or stairs on its Outline, as lines in field units: an arrow up a ramp's slope,
  * toward its back, and a line across stairs between each pair of treads. None for a block.
@@ -180,7 +182,6 @@ function planOutline(
     { fill, stroke, line }: ItemLook,
 ): ItemDrawing {
     const { points, closed } = outline;
-    const mark = faded(line, EQUIPMENT_DETAIL_ALPHA);
     return {
         fills: [{ points, color: fill }],
         strokes: [
@@ -191,13 +192,15 @@ function planOutline(
                 round: true,
             },
         ],
-        details: formMarks(outline).map((marks) => ({
-            points: marks,
-            color: mark,
-            width: EQUIPMENT_DETAIL_WIDTH,
-            dash: null,
-            round: true,
-        })),
+        details: outline.form
+            ? formMarks(outline).map((marks) => ({
+                  points: marks,
+                  color: faded(line, EQUIPMENT_DETAIL_ALPHA),
+                  width: EQUIPMENT_DETAIL_WIDTH,
+                  dash: null,
+                  round: true,
+              }))
+            : NO_MARKS,
         marks: [],
     };
 }

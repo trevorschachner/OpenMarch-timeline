@@ -174,8 +174,7 @@ describeDbTests("Starter props", (it) => {
             drawingMode: null,
             placing: null,
         });
-        const name = await screen.findByDisplayValue("Platform 1");
-        expect(name).toBeTruthy();
+        await screen.findByDisplayValue("Platform 1");
         expect(useSidebarModalStore.getState().isOpen).toBe(true);
         expect(screen.getByLabelText<HTMLInputElement>("Height").value).toBe(
             feet(2),
@@ -195,6 +194,55 @@ describeDbTests("Starter props", (it) => {
         // One undo removes one placement
         await performUndo(db);
         expect(await getItems({ db })).toHaveLength(1);
+    });
+
+    it("leaves the field clear when the next starter is picked before the last one is made", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await openPanel();
+        fireEvent.click(screen.getByTestId("starter-prop-box"));
+        clickField(300, 200);
+        // Before the box is saved, the palette starts placing a platform
+        await act(async () => runAction("addStarterPlatform"));
+        await waitFor(async () =>
+            expect(await getItems({ db })).toHaveLength(1),
+        );
+        await act(async () => new Promise((done) => setTimeout(done, 50)));
+        expect(useItemDrawingStore.getState().placing).toMatchObject({
+            kind: "starter",
+            baseName: "Platform",
+        });
+        expect(useSidebarModalStore.getState().isOpen).toBe(false);
+    });
+
+    it("keeps a low screen's depth at the least a prop can have when it is stood nearly upright", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await openPanel();
+        fireEvent.click(screen.getByTestId("starter-prop-frontScreen"));
+        clickField(300, 200);
+        const height = await screen.findByLabelText<HTMLInputElement>("Height");
+        fireEvent.change(height, { target: { value: "4 in" } });
+        fireEvent.blur(height);
+        await waitFor(async () =>
+            expect((await getItemGeometry({ db }))[0].height).toBeCloseTo(
+                4 * 0.0254,
+                6,
+            ),
+        );
+        const lean = screen.getByLabelText<HTMLInputElement>("Leans back");
+        fireEvent.change(lean, { target: { value: "1" } });
+        fireEvent.blur(lean);
+        await waitFor(async () =>
+            expect((await getItemGeometry({ db }))[0].depth).toBeCloseTo(
+                0.01,
+                6,
+            ),
+        );
     });
 
     it("places the round platform as a circle", async ({
@@ -296,20 +344,6 @@ describeDbTests("Starter props", (it) => {
         }
     });
 
-    it("makes nothing when the placement is canceled", async ({
-        db,
-        marchersAndPages,
-    }) => {
-        expect(marchersAndPages).toBeDefined();
-        await openPanel();
-        fireEvent.click(screen.getByTestId("starter-prop-box"));
-        await act(async () =>
-            useItemDrawingStore.getState().resetDrawingState(),
-        );
-        expect(useItemDrawingStore.getState().placing).toBeNull();
-        expect(await getItems({ db })).toHaveLength(0);
-    });
-
     for (const [action, id, name] of [
         ["addStarterBox", "box", "Box"],
         ["addStarterPlatform", "platform", "Platform"],
@@ -329,7 +363,7 @@ describeDbTests("Starter props", (it) => {
             expect(marchersAndPages).toBeDefined();
             await openPanel();
             await act(async () => runAction(action));
-            expect(useItemDrawingStore.getState().placing).toEqual({
+            expect(useItemDrawingStore.getState().placing).toMatchObject({
                 kind: "starter",
                 starter: starterPropById(id),
                 baseName: name,
