@@ -3915,6 +3915,21 @@
         "category": "edit",
         "bindings": []
     },
+    "addStarterRamp": {
+        "label": "Add a ramp",
+        "category": "edit",
+        "bindings": []
+    },
+    "addStarterStairs": {
+        "label": "Add stairs",
+        "category": "edit",
+        "bindings": []
+    },
+    "addStarterFrontScreen": {
+        "label": "Add a front screen",
+        "category": "edit",
+        "bindings": []
+    },
     "addStarterBackPanel": {
         "label": "Add a back panel",
         "category": "edit",

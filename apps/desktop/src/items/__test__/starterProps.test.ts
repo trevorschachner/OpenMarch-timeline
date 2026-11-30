@@ -11,6 +11,9 @@ it("lists the block starters in panel order", () => {
     expect(STARTER_PROPS.map((s) => s.id)).toEqual([
         "box",
         "platform",
+        "ramp",
+        "stairs",
+        "frontScreen",
         "backPanel",
         "floorTarp",
         "roundPlatform",
@@ -61,7 +64,41 @@ it("makes an ordinary prop", () => {
     });
 });
 
+it.each([
+    ["ramp", "platform", "ramp", 4, 8, 2],
+    ["stairs", "platform", "stairs", 4, 3, 2],
+    // A ramp stood steep: 1 ft deep and 4 ft tall leans back 14°
+    ["frontScreen", "obstacle", "ramp", 8, 1, 4],
+] as const)(
+    "%s is a %s rectangle drawn as a %s, %d × %d ft and %d ft tall",
+    (id, surface, form, width, depth, height) => {
+        const starter = starterPropById(id)!;
+        expect(starter).toMatchObject({
+            outlineType: "rectangle",
+            surfaceType: surface,
+            form,
+        });
+        expect(starter.size.width).toBeCloseTo(width * FT, 6);
+        expect(starter.size.depth).toBeCloseTo(depth * FT, 6);
+        expect(starter.size.height).toBeCloseTo(height * FT, 6);
+        expect(
+            newStarterProp({ starter, name: "A", home: [0, 0], beatId: 1 })
+                .form,
+        ).toBe(form);
+    },
+);
+
+it("makes a block starter with no form", () => {
+    for (const id of ["box", "platform", "backPanel", "column"]) {
+        const starter = starterPropById(id)!;
+        expect(starter.form).toBeUndefined();
+        expect(
+            newStarterProp({ starter, name: "A", home: [0, 0], beatId: 1 }),
+        ).not.toHaveProperty("form");
+    }
+});
+
 it("returns nothing for an unknown id", () => {
-    expect(starterPropById("frontScreen")).toBeUndefined();
+    expect(starterPropById("archway")).toBeUndefined();
     expect(starterPropById(undefined)).toBeUndefined();
 });

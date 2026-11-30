@@ -1,5 +1,5 @@
 import type { XY } from "@openmarch/core";
-import type { NewItemArgs, SurfaceType } from "@/db-functions/items";
+import type { NewItemArgs, PropForm, SurfaceType } from "@/db-functions/items";
 
 /**
  * Starter props (docs/3d/starter-props.md): the handful of pieces most shows use, each a recipe
@@ -10,6 +10,9 @@ import type { NewItemArgs, SurfaceType } from "@/db-functions/items";
 export type StarterPropId =
     | "box"
     | "platform"
+    | "ramp"
+    | "stairs"
+    | "frontScreen"
     | "backPanel"
     | "floorTarp"
     | "roundPlatform"
@@ -21,6 +24,8 @@ export interface StarterProp {
     readonly nameKey: string;
     readonly outlineType: "rectangle" | "circle";
     readonly surfaceType: SurfaceType;
+    /** A ramp or stairs in place of a block (`items.form`); rectangles only */
+    readonly form?: PropForm;
     /** In meters; a height of 0 is a flat Floor prop */
     readonly size: {
         readonly width: number;
@@ -37,11 +42,13 @@ const starter = (
     outlineType: StarterProp["outlineType"],
     surfaceType: SurfaceType,
     [widthFt, depthFt, heightFt]: readonly [number, number, number],
+    form?: PropForm,
 ): StarterProp => ({
     id,
     nameKey: `props.starters.${id}`,
     outlineType,
     surfaceType,
+    ...(form ? { form } : {}),
     size: {
         width: widthFt * METERS_PER_FOOT,
         depth: depthFt * METERS_PER_FOOT,
@@ -53,6 +60,12 @@ const starter = (
 export const STARTER_PROPS: readonly StarterProp[] = [
     starter("box", "rectangle", "obstacle", [4, 4, 4]),
     starter("platform", "rectangle", "platform", [8, 4, 2]),
+    // High at the back, down to the ground toward the audience
+    starter("ramp", "rectangle", "platform", [4, 8, 2], "ramp"),
+    // Three steps, the top one flush with a platform
+    starter("stairs", "rectangle", "platform", [4, 3, 2], "stairs"),
+    // A ramp stood steep: its face leans back 14°, tilted up toward the stands
+    starter("frontScreen", "rectangle", "obstacle", [8, 1, 4], "ramp"),
     // A sheet on edge, 4 in thick
     starter("backPanel", "rectangle", "obstacle", [8, 4 / 12, 10]),
     starter("floorTarp", "rectangle", "floor", [40, 30, 0]),
@@ -67,7 +80,8 @@ export const starterPropById = (
 
 /**
  * A new prop from a starter: centered on `home`, on field from `beatId`, at the starter's size,
- * facing the audience. Unlocked and with no color or model, so it draws as a plain block.
+ * facing the audience. Unlocked and with no color or model, so it draws as a plain block, or as
+ * the starter's ramp or stairs.
  */
 export function newStarterProp({
     starter,
@@ -84,6 +98,7 @@ export function newStarterProp({
         kind: "prop",
         name,
         surfaceType: starter.surfaceType,
+        ...(starter.form ? { form: starter.form } : {}),
         home,
         beatId,
         geometry: {

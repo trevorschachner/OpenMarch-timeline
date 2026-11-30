@@ -218,6 +218,33 @@ describeDbTests("Starter props", (it) => {
         });
     });
 
+    it("places a ramp, stairs and a front screen as props with a form", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await openPanel();
+        for (const [index, id] of ["ramp", "stairs", "frontScreen"].entries()) {
+            await act(async () => showPropsPanel());
+            fireEvent.click(await screen.findByTestId(`starter-prop-${id}`));
+            clickField(300 + index * 100, 200);
+            await waitFor(async () =>
+                expect(await getItems({ db })).toHaveLength(index + 1),
+            );
+        }
+        expect(
+            (await getItems({ db })).map((i) => [
+                i.marcher.name,
+                i.surface_type,
+                i.form,
+            ]),
+        ).toEqual([
+            ["Ramp 1", "platform", "ramp"],
+            ["Stairs 1", "platform", "stairs"],
+            ["Front screen 1", "obstacle", "ramp"],
+        ]);
+    });
+
     it("makes nothing when the placement is canceled", async ({
         db,
         marchersAndPages,
@@ -239,6 +266,9 @@ describeDbTests("Starter props", (it) => {
         ["addStarterFloorTarp", "floorTarp", "Floor tarp"],
         ["addStarterRoundPlatform", "roundPlatform", "Round platform"],
         ["addStarterColumn", "column", "Column"],
+        ["addStarterRamp", "ramp", "Ramp"],
+        ["addStarterStairs", "stairs", "Stairs"],
+        ["addStarterFrontScreen", "frontScreen", "Front screen"],
     ] as const)
         it(`the ${action} action starts placing the ${id} starter`, async ({
             db,

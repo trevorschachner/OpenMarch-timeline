@@ -14,6 +14,19 @@ const DRAWINGS: Record<StarterPropId, React.ReactNode> = {
             <path d="M5 17V22L24 30 43 22V17M24 25V30" />
         </>
     ),
+    ramp: (
+        <>
+            <path d="M14 8 34 16 34 30 14 22Z" />
+            <path d="M14 8 5 26 25 34 34 16M5 26 14 22M25 34 34 30" />
+        </>
+    ),
+    stairs: <path d="M8 30V24H16V18H24V12H32V6H40V30ZM8 30 40 30" />,
+    frontScreen: (
+        <>
+            <path d="M8 12 34 6 38 26 12 32Z" />
+            <path d="M34 6 37 5 41 25 38 26" />
+        </>
+    ),
     backPanel: (
         <>
             <path d="M9 7 35 13V32L9 26Z" />
