@@ -114,6 +114,10 @@ describeDbTests("Starter props", (it) => {
         expect(platform).toHaveTextContent("Platform");
         expect(platform).toHaveTextContent(`${feet(8)} × ${feet(4)}`);
         expect(platform).toHaveTextContent(`${feet(2)} tall`);
+        // A length never breaks inside itself: a narrow tile wraps at the × only
+        expect(platform.textContent).toContain(
+            `${feet(8).replaceAll(" ", "\u00a0")} × ${feet(4).replaceAll(" ", "\u00a0")}`,
+        );
         const tarp = screen.getByTestId("starter-prop-floorTarp");
         expect(tarp).toHaveTextContent(`${feet(40)} × ${feet(30)}`);
         expect(tarp).not.toHaveTextContent("tall");

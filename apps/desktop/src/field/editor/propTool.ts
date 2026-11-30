@@ -1,5 +1,6 @@
 import type { OutlineType } from "@/db-functions/items";
 import {
+    ellipsePoints,
     ITEM_OUTLINES,
     placeOutline,
     type DrawnOutline,
@@ -110,6 +111,7 @@ export class PropTool {
                 outlineType: this.outlineType,
                 preview: {
                     points: stampOutline(
+                        this.outlineType,
                         this.stamp,
                         center,
                         this.stamp.rotationAt?.(center) ?? 0,
@@ -274,14 +276,25 @@ export class PropTool {
 /**
  * A stamp's outline: its footprint with a notch in the middle of the edge its model has toward the
  * audience as built (+y, before turning), turned `degrees` clockwise on screen around `center`.
+ * A circle's footprint is the circle itself, which has no front to mark (a round starter prop).
  */
 function stampOutline(
+    outlineType: OutlineType,
     stamp: PropToolStamp,
     center: FieldPoint,
     degrees: number,
 ): FieldPoint[] {
     const halfWidth = stamp.widthPixels / 2;
     const halfDepth = stamp.depthPixels / 2;
+    if (outlineType === "circle")
+        return placeOutline(
+            {
+                points: ellipsePoints({ x: 0, y: 0 }, halfWidth, halfDepth),
+                closed: true,
+            },
+            center,
+            degrees,
+        );
     const notch = Math.min(stamp.widthPixels, stamp.depthPixels) * 0.2;
     const shape = [
         { x: -halfWidth, y: -halfDepth },

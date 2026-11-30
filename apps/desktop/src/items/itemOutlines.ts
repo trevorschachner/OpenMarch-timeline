@@ -134,7 +134,7 @@ function arcPoints(p1: Pt, p2: Pt, p3: Pt): Pt[] {
 }
 
 /** An ellipse's outline around `center`. */
-function ellipsePoints(center: Pt, rx: number, ry: number): Pt[] {
+export function ellipsePoints(center: Pt, rx: number, ry: number): Pt[] {
     return Array.from({ length: ELLIPSE_SEGMENTS }, (_, i) => {
         const angle = (i / ELLIPSE_SEGMENTS) * Math.PI * 2;
         return {

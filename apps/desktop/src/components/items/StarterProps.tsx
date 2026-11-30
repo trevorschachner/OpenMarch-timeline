@@ -16,6 +16,9 @@ export function placeStarterProp(starter: StarterProp, name: string) {
 }
 
 /** As the Draw tiles under it, so the two rows read as one set of ways to make a prop */
+/** A formatted length that never breaks inside itself: a narrow tile wraps at the × only */
+const unbroken = (length: string) => length.replaceAll(" ", "\u00a0");
+
 const TILE_CLASS =
     "bg-fg-2 hover:bg-fg-3 border-stroke rounded-6 focus-visible:outline-accent flex min-w-0 flex-col items-center gap-4 border px-4 py-12 text-center outline-hidden transition-colors focus-visible:outline-2";
 
@@ -40,9 +43,9 @@ export default function StarterProps() {
                 {STARTER_PROPS.map((starter) => {
                     const { width, depth, height } = starter.size;
                     const size = {
-                        width: lengths.format(width),
-                        depth: lengths.format(depth),
-                        height: lengths.format(height),
+                        width: unbroken(lengths.format(width)),
+                        depth: unbroken(lengths.format(depth)),
+                        height: unbroken(lengths.format(height)),
                     };
                     return (
                         <button

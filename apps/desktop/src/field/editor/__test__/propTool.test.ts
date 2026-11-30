@@ -170,6 +170,34 @@ describe("the prop tool", () => {
     describe("placing a footprint (front ensemble equipment)", () => {
         const stamp = { widthPixels: 40, depthPixels: 20 };
 
+        it("shows a round footprint as a circle, with no corners or notch (a round starter prop)", () => {
+            const { editor, state } = setup("circle", {
+                widthPixels: 40,
+                depthPixels: 40,
+            });
+            editor.pointerMove(at(101, 99));
+            const preview = editor.propToolShape()?.preview;
+            expect(preview?.closed).toBe(true);
+            // Every point is on the circle around the snapped pointer
+            expect(preview!.points.length).toBeGreaterThan(12);
+            for (const point of preview!.points)
+                expect(Math.hypot(point.x - 100, point.y - 100)).toBeCloseTo(
+                    20,
+                    6,
+                );
+            click(editor, 101, 99);
+            expect(state.drawn).toEqual([
+                {
+                    outlineType: "circle",
+                    centerX: 100,
+                    centerY: 100,
+                    widthPixels: 40,
+                    depthPixels: 40,
+                    rotation: 0,
+                },
+            ]);
+        });
+
         /** Points rounded past floating-point noise from a turn */
         const rounded = (points: readonly FieldPoint[] | undefined) =>
             points?.map(({ x, y }) => ({
