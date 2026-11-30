@@ -20,6 +20,7 @@ import { ItemEditor, PropColorControl } from "./ItemEditor";
 import { ItemRow, ShowNamesSwitch, type ItemWithMarcher } from "./ItemRows";
 import ImportedModels from "./modelImport/ImportedModels";
 import ShowFlags from "./ShowFlags";
+import StarterProps from "./StarterProps";
 
 const OUTLINE_TOOLS: { id: OutlineType; icon: React.ReactNode }[] = [
     { id: "rectangle", icon: <SquareIcon size={24} /> },
@@ -35,7 +36,7 @@ export const propsOnly = (
 ): ItemWithMarcher[] => (items ?? []).filter((item) => item.kind === "prop");
 
 /**
- * Props in the show (C2.1, rebuilt from PR 1013): draw a new prop at the playhead, hide props or
+ * Props in the show (C2.1, rebuilt from PR 1013): place a starter or draw a new prop at the playhead, hide props or
  * show their names on the field, and edit one's name, surface, color, lock and Outline at the
  * playhead. Front ensemble equipment and podiums are in the Front ensemble panel instead: they
  * don't move and aren't staging.
@@ -67,7 +68,10 @@ export function PropListContents({
         <div className="animate-scale-in text-text flex h-full w-fit flex-col gap-16">
             <ItemPanelHeader title={<T keyName="props.title" />} />
             <div className="flex w-[28rem] grow flex-col gap-16 overflow-y-auto">
-                <PropToolSelector />
+                <StarterProps />
+                <div className="border-stroke border-t pt-12">
+                    <PropToolSelector />
+                </div>
                 <div className="border-stroke border-t pt-12">
                     <ShowFlags adding={addingFlag} />
                 </div>

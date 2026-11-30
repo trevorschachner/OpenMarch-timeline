@@ -1,0 +1,230 @@
+import {
+    act,
+    cleanup,
+    fireEvent,
+    screen,
+    waitFor,
+    within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, expect, vi } from "vitest";
+import { useEffect } from "react";
+import { describeDbTests } from "@/test/base";
+import { harnessQueryClient, setUpFeature } from "@/test/featureHarness";
+import tolgee from "@/global/singletons/Tolgee";
+import { stopTimelineResolver } from "@/timeline/timelineStore";
+import { getItemGeometry, getItems } from "@/db-functions/items";
+import { performUndo } from "@/db-functions/history";
+import { useItemDrawingStore } from "@/stores/ItemDrawingStore";
+import { useSidebarModalStore } from "@/stores/SidebarModalStore";
+import { usePropDrawn } from "@/field/fieldPropTool";
+import type { DrawnOutline } from "@/items/itemOutlines";
+import { STARTER_PROPS, starterPropById } from "@/items/starterProps";
+import { formatLength } from "@/view3d/core/sizes/units";
+import SidebarModal from "@/components/sidebar/SidebarModal";
+import { useItemActionHandlers } from "@/shortcuts/handlers/useItemActionHandlers";
+import { showPropsPanel } from "../openProps";
+
+/**
+ * Starter props in the Props panel (docs/3d/starter-props.md): the Starters group, and placing
+ * one as an ordinary prop whose settings open.
+ */
+
+const app = vi.hoisted(() => ({ client: (): unknown => null }));
+vi.mock("@/App", () => ({
+    get queryClient() {
+        return app.client();
+    },
+}));
+app.client = harnessQueryClient;
+
+const PAGE = 1;
+const FT = 0.3048;
+const feet = (ft: number) => formatLength(ft * FT, "imperial", "en-US");
+
+const port: { drawn: ((outline: DrawnOutline) => void) | null } = {
+    drawn: null,
+};
+/** The field's `propDrawn` port and the item actions, as the editor has them */
+function Editor() {
+    const drawn = usePropDrawn();
+    useItemActionHandlers();
+    useEffect(() => {
+        port.drawn = drawn;
+    }, [drawn]);
+    return null;
+}
+
+/** A click on the field while a placement is on: the prop tool's finished stamp */
+const clickField = (centerX: number, centerY: number) =>
+    act(() =>
+        port.drawn!({
+            outlineType:
+                useItemDrawingStore.getState().drawingMode ?? "rectangle",
+            centerX,
+            centerY,
+            widthPixels: 1,
+            depthPixels: 1,
+            rotation: 0,
+        }),
+    );
+
+async function openPanel() {
+    await setUpFeature(
+        <>
+            <SidebarModal />
+            <Editor />
+        </>,
+        PAGE,
+        [],
+    );
+    await act(async () => showPropsPanel());
+    return screen.findByTestId("starter-props");
+}
+
+beforeAll(async () => {
+    await tolgee.run();
+    Element.prototype.scrollIntoView ??= () => {};
+});
+
+afterEach(() => {
+    cleanup();
+    stopTimelineResolver();
+    useItemDrawingStore.getState().resetDrawingState();
+    vi.restoreAllMocks();
+});
+
+describeDbTests("Starter props", (it) => {
+    it("shows a tile per starter, first in the panel, with its size in the show's units", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        // The db fixture is what connects the harness to the show
+        expect(db).toBeDefined();
+        expect(marchersAndPages).toBeDefined();
+        const section = await openPanel();
+        expect(section).toHaveAccessibleName("Starters");
+        expect(
+            within(section)
+                .getAllByRole("button")
+                .map((button) => button.dataset.testid),
+        ).toEqual(STARTER_PROPS.map((s) => `starter-prop-${s.id}`));
+
+        const platform = screen.getByTestId("starter-prop-platform");
+        expect(platform).toHaveTextContent("Platform");
+        expect(platform).toHaveTextContent(
+            `${feet(8)} × ${feet(4)}, ${feet(2)} tall`,
+        );
+        const tarp = screen.getByTestId("starter-prop-floorTarp");
+        expect(tarp).toHaveTextContent(`${feet(40)} × ${feet(30)}`);
+        expect(tarp).not.toHaveTextContent("tall");
+
+        // Above the drawing outlines
+        const draw = screen.getByText("Rectangle");
+        expect(
+            section.compareDocumentPosition(draw) &
+                Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    });
+
+    it("places a starter as an ordinary prop, opens its settings, and numbers the next", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await openPanel();
+        fireEvent.click(screen.getByTestId("starter-prop-platform"));
+        const platform = starterPropById("platform")!;
+        expect(useItemDrawingStore.getState()).toMatchObject({
+            drawingMode: "rectangle",
+            placing: {
+                kind: "starter",
+                starter: platform,
+                baseName: "Platform",
+            },
+        });
+        expect(useSidebarModalStore.getState().isOpen).toBe(false);
+
+        clickField(300, 200);
+        await waitFor(async () =>
+            expect(await getItems({ db })).toHaveLength(1),
+        );
+        const [item] = await getItems({ db });
+        expect(item).toMatchObject({
+            kind: "prop",
+            surface_type: "platform",
+            locked: false,
+            model: null,
+            color: null,
+            marcher: { name: "Platform 1" },
+        });
+        const [geometry] = await getItemGeometry({ db });
+        expect(geometry).toMatchObject({
+            outline_type: "rectangle",
+            width: platform.size.width,
+            depth: platform.size.depth,
+            height: platform.size.height,
+            rotation: 0,
+        });
+        // The tool is off, and the prop's settings are open
+        expect(useItemDrawingStore.getState()).toMatchObject({
+            drawingMode: null,
+            placing: null,
+        });
+        const name = await screen.findByDisplayValue("Platform 1");
+        expect(name).toBeTruthy();
+        expect(useSidebarModalStore.getState().isOpen).toBe(true);
+        expect(screen.getByLabelText<HTMLInputElement>("Height").value).toBe(
+            feet(2),
+        );
+
+        // A second one is numbered after the first
+        await act(async () => showPropsPanel());
+        fireEvent.click(await screen.findByTestId("starter-prop-platform"));
+        clickField(500, 200);
+        await waitFor(async () =>
+            expect(await getItems({ db })).toHaveLength(2),
+        );
+        expect(
+            (await getItems({ db })).map((i) => i.marcher.name).sort(),
+        ).toEqual(["Platform 1", "Platform 2"]);
+
+        // One undo removes one placement
+        await performUndo(db);
+        expect(await getItems({ db })).toHaveLength(1);
+    });
+
+    it("places the round platform as a circle", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await openPanel();
+        fireEvent.click(screen.getByTestId("starter-prop-roundPlatform"));
+        expect(useItemDrawingStore.getState().drawingMode).toBe("circle");
+        clickField(300, 200);
+        await waitFor(async () =>
+            expect(await getItemGeometry({ db })).toHaveLength(1),
+        );
+        const round = starterPropById("roundPlatform")!;
+        expect((await getItemGeometry({ db }))[0]).toMatchObject({
+            outline_type: "circle",
+            width: round.size.width,
+            depth: round.size.depth,
+            height: round.size.height,
+        });
+    });
+
+    it("makes nothing when the placement is canceled", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        expect(marchersAndPages).toBeDefined();
+        await openPanel();
+        fireEvent.click(screen.getByTestId("starter-prop-box"));
+        await act(async () =>
+            useItemDrawingStore.getState().resetDrawingState(),
+        );
+        expect(useItemDrawingStore.getState().placing).toBeNull();
+        expect(await getItems({ db })).toHaveLength(0);
+    });
+});

@@ -1742,6 +1742,16 @@
         "locked": "Locked",
         "lockLabel": "Locked",
         "lockHint": "Clicks and drags on the field pass over it",
+        "starters": {
+            "title": "Starters",
+            "box": "Box",
+            "platform": "Platform",
+            "backPanel": "Back panel",
+            "floorTarp": "Floor tarp",
+            "roundPlatform": "Round platform",
+            "size": "{width} × {depth}, {height} tall",
+            "sizeFlat": "{width} × {depth}"
+        },
         "imported": {
             "title": "Imported",
             "import": "Import…",
