@@ -1,0 +1,210 @@
+# Starter props: design
+
+Status: draft for the owner's approval, 2026-11-29. Builds on
+[props-spec.md](props-spec.md) and ADR 0010.
+
+## Intent
+
+A director adding a prop today starts from nothing: draw an outline, then set
+a height, or go find a 3D model. Most school shows use the same handful of
+pieces. Starter props put those pieces one click away, at a sensible real
+size, so the director has a starting point and adjusts from there.
+
+The owner's words: simple shapes the app builds, common to most schools, each
+one size-customizable on the field or in the prop's settings. "We are only
+doing this so that we make it easier for the user to have a starting point."
+
+## Goals
+
+- A **Starters** section in the Props panel with a tile per starter.
+- Pick a tile, click the field, and the prop is there at its default size.
+- Every starter resizes freely (width, depth and height on their own) with
+  the field handles and in the Edit Prop panel, exactly as a drawn prop does.
+- Every starter takes a color. Panels, screens and tarps take a picture.
+- A ramp and stairs, which a drawn outline can't make today.
+
+## Non-goals
+
+- A built look: frames, legs, casters, back bracing. Clean solids only.
+- Doorways, arches, towers, scaffolds and other compound pieces.
+- User-saved starters ("save this prop as a starter").
+- A picture that changes during the show. One picture per face for the whole
+  show; the beat-keyed slot table in props-spec section 4 stays for later.
+- Print-ready artwork templates for prop faces (the flag flow has them;
+  props get them later).
+- Exact foot placement on stair treads.
+
+## Anti-goals
+
+- A starter that is a different kind of thing from a drawn prop. After it's
+  placed, a starter is an ordinary prop: same row, same tools, same settings,
+  same undo. Nothing in the show records "this came from a starter" beyond
+  its name.
+- Bundled model files for the basics. An imported model only scales evenly
+  and takes neither a color nor a picture.
+
+## Constraints
+
+- Props live on the timeline fork (`AlexDumo/OpenMarch-timeline`, base
+  `main`). Each slice is its own PR with a GIF demo.
+- Sizes are stored in meters (`item_geometry`); defaults are authored in feet
+  and shown in the show's units.
+- Persistent data changes (slices 2 and 3) need an ADR 0010 amendment and a
+  migration, numbered after whatever is latest on `main` when the slice lands.
+- A build that doesn't know a new value must still open the show and draw the
+  prop as a plain block, as `items.model` already promises.
+
+## Approaches
+
+1. **Presets over drawn props, plus new solid forms (chosen).** A starter is a
+   recipe: outline type, default size, surface type, form, and which face
+   takes a picture. Placing one writes the same rows drawing does. Resizing,
+   color, moves, standing on it and undo come for free. Ramp and stairs need
+   a new "form"; pictures need a new reference on the item.
+2. **Bundled model files**, as the pit instruments and podiums are. More
+   detail is possible, but they scale evenly only, and color or pictures
+   would need new work per model. Fails the size requirement.
+3. **Generated built models** (a framed panel on casters, a deck on legs,
+   sized by parameters). The best look, and the most work. It can be layered
+   on approach 1 later as a "look" option without changing what is stored.
+
+The owner picked approach 1 on 2026-11-29: "instead of a model, starter
+shapes the app builds that are simple."
+
+## The starter set
+
+Default sizes are my call, from common school builds (4 × 8 ft sheet goods);
+the owner should correct any that are off.
+
+| Starter        | Outline   | Width × depth    | Height     | Surface  | Form   | Picture face |
+| -------------- | --------- | ---------------- | ---------- | -------- | ------ | ------------ |
+| Box            | rectangle | 4 × 4 ft         | 4 ft       | obstacle | block  | none         |
+| Platform       | rectangle | 8 × 4 ft         | 2 ft       | platform | block  | none         |
+| Ramp           | rectangle | 4 × 8 ft         | 2 ft       | platform | ramp   | none         |
+| Stairs         | rectangle | 4 × 3 ft         | 2 ft       | platform | stairs | none         |
+| Front screen   | rectangle | 8 ft × 4 in      | 4 ft       | obstacle | block  | front        |
+| Back panel     | rectangle | 8 ft × 4 in      | 10 ft      | obstacle | block  | front        |
+| Floor tarp     | rectangle | 40 × 30 ft       | 0          | floor    | block  | top          |
+| Round platform | circle    | 6 ft across      | 2 ft       | platform | block  | none         |
+
+"Picture face" is only the face the Edit Prop panel offers first. Any block
+prop, starter or drawn, can take a picture (slice 3).
+
+## How it behaves
+
+### Placing
+
+- The Props panel gains **Starters** above the drawing outlines: a grid of
+  tiles, each a small drawing of the shape with its name.
+- Selecting a tile closes the panel and shows the placing note the imported
+  models use; a click (or tap) on the field places the prop centered there,
+  from the playhead's count on, snapped like a drawn corner.
+- The prop is named after the starter and numbered: Platform 1, Platform 2.
+- It lands with no color (the neutral look), unlocked, facing the audience.
+- Placing opens the Edit Prop panel, so size, color and picture are the next
+  thing the director sees. My call; drop it if it gets in the way of placing
+  several in a row.
+- Each starter is also a command palette entry ("Add a platform").
+
+### Sizing
+
+Nothing new for blocks: handles and the Width, Depth, Height boxes already
+work per count, with transitions.
+
+- **Ramp:** width is across the slope, depth is the run, height is the high
+  edge. The high edge is the back (away from the audience) at rotation 0;
+  turning the prop turns the slope.
+- **Stairs:** same axes as the ramp. The step count follows from the height:
+  the fewest steps whose rise is 8 in or less, each tread an equal share of
+  the depth. The top tread is at the full height, so default stairs (three
+  steps to 2 ft) meet a default platform flush. Resizing re-divides the
+  steps; the count isn't stored.
+
+### Standing on them
+
+- Block platforms lift performers as today (`platformLift.ts`).
+- On a ramp or stairs a performer's height is the slope's height under their
+  dot, with today's edge easing at the sides and the low end. Stairs use the
+  same smooth slope as the ramp in this version.
+- The high edge is the point of a ramp: a performer walking off it onto a
+  platform of the same height must not dip or pop. The high edge doesn't
+  ease, and the lift must stop dipping at a seam between two tops of equal
+  height (today two abutting platforms dip to about 75% there). Fixing that
+  seam for existing shows is wanted, not a side effect to avoid. My call.
+- An older build draws a ramp or stairs as a block and lifts performers to
+  its full height. Accepted, as with an unknown `items.model`.
+
+### Color and pictures
+
+- Color is the existing prop color. With a picture, the color fills the
+  faces the picture isn't on, and shows through a picture's transparent
+  parts.
+- The Edit Prop panel gains **Picture**: Choose image… (PNG or JPEG), a
+  thumbnail, Remove, and **Show on**: Front, Front and back, or Top. A prop
+  with no height offers Top only.
+- The picture fills the face: scaled to cover, cropped at the center, never
+  stretched (props-spec "Fit", fill mode). The panel states the face's size
+  and proportions, such as "8 × 10 ft", so the director knows what to make.
+  Resizing the prop re-crops; it never distorts. A floor prop's roll-out
+  (`rolls_out`, stored but not drawn today) doesn't reveal the picture in
+  this version: the picture always covers the prop's current size.
+- A back face shows the picture mirrored, as a one-sided print would, the
+  same rule flags use.
+- The picture is stored in the show file as a show asset, listed in the
+  Assets view with models and flags, and removable there when unused.
+- The 2D field draws a Top picture inside the prop's outline. Front pictures
+  don't show in 2D.
+- Pictures apply to block props with a rectangle outline only in this
+  version. Ramps, stairs, circles and custom outlines take color only.
+
+## Storage
+
+My calls, for the builder to confirm against ADR 0010 before migrating.
+
+- **Starters are not stored.** The catalog is a constant in
+  `apps/desktop/src/items/` (id, name key, outline type, default size in
+  meters, surface type, form, picture face). Placing writes an `items` row
+  and its first `item_geometry` row through the same path as
+  `newPropFromDrawing`.
+- **Form:** a new nullable `items.form` text column, with `ramp` and
+  `stairs`; null is a block. No CHECK on the values, so an older build keeps
+  the row and draws a block. Form is on the item, not on `item_geometry`: a
+  prop doesn't change form during the show.
+- **Picture:** a show asset of a new kind `picture` (part `artwork`, the
+  image as imported, capped at the flag artwork's pixel limit; sidecar with
+  its pixel size). The item names it in a new nullable `items.picture`
+  column as `library:<id>@<version hash>`, with `items.picture_faces`, a
+  comma list of ADR 0010 D-10's slot names (`front`, `front,back` or `top`).
+  Asset use counting (`assetUse.ts`) must count these references.
+- These two columns are the first, whole-show version of D-10's
+  `item_artwork_slots`, which isn't built. The ADR amendment says so: when
+  the beat-keyed table arrives, each listed face becomes one slot row in
+  fill mode from the prop's first count, and the columns go.
+- JPEG needs its own read path (the flag import is PNG only) and is stored
+  as JPEG.
+- A picture that an undo step still names is kept from "Remove unused…", as
+  flags are.
+- Both columns join the undo history as `items.color` does.
+
+## Slices
+
+1. **Starters that need nothing new.** The Starters section, the catalog,
+   click-to-place, naming, the palette entries, and the six block starters
+   (box, platform, front screen, back panel, floor tarp, round platform).
+   No migration. User guide section and What's New entry.
+2. **Ramp and stairs.** `items.form`, the two solids in the 3D View, their
+   2D look (the outline plus a slope arrow or tread lines), the lift, the
+   two starter tiles, hit testing on the solid's silhouette.
+3. **Pictures.** The `picture` asset kind, the two columns, the Edit Prop
+   controls, face rendering in the 3D View, Top pictures in 2D, the Assets
+   view.
+
+Slices 2 and 3 don't depend on each other.
+
+## Left to the builder
+
+- The tile drawings, and the section's layout in the panel.
+- How the ramp and stairs solids are built and instanced in `PropBlocks`.
+- The far-away look of pictured props, and texture size limits per tier.
+- Test layout, following `docs/conventions/testing.md`.
+- Whether placing reuses the imported-model placing tool or a sibling of it.
