@@ -351,6 +351,73 @@ test("places a starter platform with one click, opens its settings, and numbers 
     ]);
 });
 
+/** A 2 × 2 px PNG, for a prop's picture */
+const TINY_PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVR4nGM4YaNxwkaDAUIBACNeBLHVZQG1AAAAAElFTkSuQmCC",
+    "base64",
+);
+
+test("puts a picture on a starter back panel, moves it to the top and takes it off", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expect.poll(() => drawnItems(page)).toHaveLength(1);
+    await page.locator("#sidebar-launcher-props").click();
+    await pickStarter(page, "backPanel");
+    const box = (await page.getByTestId("fieldCanvas").first().boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.6, box.y + box.height * 0.7);
+    await waitForIdle(page);
+    await expect.poll(() => drawnItems(page)).toHaveLength(2);
+
+    // Its settings open with no picture, and say the size of the face one would fill
+    const picture = page.getByTestId("prop-picture");
+    await expect(picture.getByTestId("prop-picture-hint")).toContainText(
+        "8' 0\" wide and 10' 0\" tall",
+    );
+    await expect(picture.getByTestId("prop-picture-remove")).toHaveCount(0);
+    const stored = () =>
+        show.query(
+            "SELECT picture, picture_faces FROM items WHERE id != 1",
+        ) as Promise<
+            { picture: string | null; picture_faces: string | null }[]
+        >;
+
+    await picture.getByTestId("prop-picture-file").setInputFiles({
+        name: "Panel art.png",
+        mimeType: "image/png",
+        buffer: TINY_PNG,
+    });
+    await expect(picture.getByTestId("prop-picture-thumbnail")).toBeVisible();
+    await expect(picture).toContainText("Panel art");
+    const [{ picture: value }] = await stored();
+    expect(value).toMatch(/^library:[^@]+@[0-9a-f]{64}$/);
+    expect(await show.query("SELECT kind, name FROM show_assets")).toEqual([
+        { kind: "picture", name: "Panel art" },
+    ]);
+
+    // On the front unless it's moved: the top is as wide and as deep as the panel
+    await picture.getByRole("combobox").click();
+    await page.getByRole("option", { name: "Top", exact: true }).click();
+    await expect
+        .poll(stored)
+        .toEqual([{ picture: value, picture_faces: "top" }]);
+    await expect(picture.getByTestId("prop-picture-hint")).toContainText(
+        '8\' 0" wide and 4" tall',
+    );
+
+    await picture.getByTestId("prop-picture-remove").click();
+    await expect
+        .poll(stored)
+        .toEqual([{ picture: null, picture_faces: "top" }]);
+    await expect(picture.getByTestId("prop-picture-thumbnail")).toHaveCount(0);
+
+    // Undo puts it back on
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect
+        .poll(stored)
+        .toEqual([{ picture: value, picture_faces: "top" }]);
+});
+
 test("Escape while placing a starter makes nothing", async ({ show }) => {
     const { page } = show;
     await expect.poll(() => drawnItems(page)).toHaveLength(1);

@@ -1,7 +1,8 @@
 # Starter props: design
 
 Status: approved by the owner on 2026-11-29. Slices 1 and 2 are built (branch
-`props/starters`); slice 3, pictures, is not. Builds on
+`props/starters`), and slice 3, pictures, on `props/pictures`, simpler than
+first drawn up (see "Pictures as built"). Builds on
 [props-spec.md](props-spec.md) and ADR 0010.
 
 ## Intent
@@ -183,6 +184,28 @@ work per count, with transitions.
   carries its picture, and there is no Front and back. Stairs, circles and
   custom outlines take color only.
 
+### Pictures as built
+
+The owner asked on 2026-12-03 for the simplest version: "clear UX, nothing
+fancy." What was built, where it differs from the section above:
+
+- **Picture** sits under Color in the Edit Prop panel: a small picture, the
+  file's name, Choose image… (Replace… once there is one) and Remove. No
+  separate dialog, and no name to type: the picture is named after its file.
+- **Show on** appears only when the prop has a choice: a block with height.
+  A flat prop always shows the picture on top and a ramp on its slope.
+- The note under the buttons gives the face's size in the show's units.
+- Not built: the picture on the 2D field. The field keeps the prop's outline
+  and color, so dots stay readable over a tarp.
+- An image is stored at up to 2,048 px on its longest edge, half the flag
+  artwork's limit, since a show may have many pictured props. A larger one
+  is scaled down in its own format; a smaller one is stored byte for byte.
+- The Assets view lists pictures with a kind of their own and needed nothing
+  else: Remove unused… already works per kind.
+- In the 3D View each face is a flat rectangle laid on the block's face
+  (`propPictureMeshes.ts`), moved by the block's own matrix. No far-away
+  look and no per-tier texture sizes yet.
+
 ## Storage
 
 My calls, for the builder to confirm against ADR 0010 before migrating.
@@ -226,8 +249,8 @@ My calls, for the builder to confirm against ADR 0010 before migrating.
    amendment. A ramp or stairs is hit on its Outline, which is its
    silhouette from above, so hit testing needed nothing.
 3. **Pictures.** The `picture` asset kind, the two columns, the Edit Prop
-   controls, face rendering in the 3D View, Top pictures in 2D, the Assets
-   view.
+   controls, face rendering in the 3D View, the Assets view. Built, as
+   migration 0032 and an ADR 0010 amendment, without Top pictures in 2D.
 
 Slices 2 and 3 don't depend on each other.
 
@@ -236,8 +259,10 @@ Slices 2 and 3 don't depend on each other.
 The drill import branches (`drill-interop/3dz-shapes`, local at the time of
 writing) generate fixed-size models for ramps, stairs, columns and picture
 boxes and store them as imported models. Starters keep a form on the prop
-instead, so they stay resizable on every side after placing. Slice 3 should
-look at that branch's picture-on-a-box code before building its own.
+instead, so they stay resizable on every side after placing. That branch
+bakes each picture into a model file's texture, which fixes the picture to
+the model's size; slice 3 keeps the picture as its own asset and crops it to
+the face as the prop is resized, so the two share no code.
 
 ## Left to the builder
 

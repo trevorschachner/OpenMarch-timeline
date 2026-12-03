@@ -11,6 +11,7 @@ import { MODEL_ASSET_KIND } from "./modelImport/rules";
 import { UNIFORM_ASSET_KIND } from "@/view3d/core/uniformPack/format";
 import { showAssetRefValue } from "./ref";
 import { FLAG_ASSET_KIND } from "./flags";
+import { PICTURE_ASSET_KIND } from "@/items/propPicture";
 
 /**
  * The kinds whose every use this build can find (props' models, cue values, the venue's uniform). Another kind, such
@@ -22,6 +23,8 @@ export const REMOVABLE_ASSET_KINDS: ReadonlySet<string> = new Set([
     UNIFORM_ASSET_KIND,
     // the show's flags (fork #985): Equipment cues are their use
     FLAG_ASSET_KIND,
+    // pictures on props' faces: `items.picture` is their use
+    PICTURE_ASSET_KIND,
 ]);
 
 /**
@@ -31,6 +34,7 @@ export const REMOVABLE_ASSET_KINDS: ReadonlySet<string> = new Set([
 export const HISTORY_CHECKED_ASSET_KINDS: ReadonlySet<string> = new Set([
     UNIFORM_ASSET_KIND,
     FLAG_ASSET_KIND,
+    PICTURE_ASSET_KIND,
 ]);
 
 /** Past this many bytes of assets, the show says it's large (ADR 0010 D-19) */

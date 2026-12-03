@@ -361,8 +361,8 @@ export async function getShowAssetBlobSizes({
 }
 
 /**
- * Every value in the show that may name an asset (`library:<id>@<hash>`): props' models, cue
- * values and the band's imported uniform, as they are now. Undo history isn't read, so "unused" means nothing names it now
+ * Every value in the show that may name an asset (`library:<id>@<hash>`): props' models and
+ * pictures, cue values and the band's imported uniform, as they are now. Undo history isn't read, so "unused" means nothing names it now
  * (ADR 0010 amendment 2026-11-15).
  */
 export async function getShowAssetReferences({
@@ -375,6 +375,12 @@ export async function getShowAssetReferences({
         .from(items)
         .where(sql`${items.model} LIKE 'library:%'`)
         .all();
+    // the pictures on props' faces (docs/3d/starter-props.md)
+    const pictures = await db
+        .select({ value: items.picture })
+        .from(items)
+        .where(sql`${items.picture} LIKE 'library:%'`)
+        .all();
     const values = await db
         .select({ value: cues.value })
         .from(cues)
@@ -385,7 +391,7 @@ export async function getShowAssetReferences({
     const uniform =
         typeof venue?.uniformArtwork === "string" ? [venue.uniformArtwork] : [];
     return [
-        ...[...models, ...values].flatMap((row) =>
+        ...[...models, ...pictures, ...values].flatMap((row) =>
             row.value ? [row.value] : [],
         ),
         ...uniform,
@@ -423,16 +429,17 @@ export async function valuesNamedInHistory({
         sql`, `,
     );
     // the triggers write `UPDATE "view3d_venue" …` and `INSERT INTO "view3d_venue" …` with the
-    // row's data; `DELETE FROM` steps carry none
-    const venueSteps = (table: "history_undo" | "history_redo") => sql`
+    // row's data, and the same for `items` (a prop's picture); `DELETE FROM` steps carry none
+    const namingSteps = (table: "history_undo" | "history_redo") => sql`
         SELECT 1 FROM ${sql.identifier(table)} AS h
-        WHERE (h.sql LIKE 'UPDATE "view3d_venue" %' OR h.sql LIKE 'INSERT INTO "view3d_venue" %')
+        WHERE (h.sql LIKE 'UPDATE "view3d_venue" %' OR h.sql LIKE 'INSERT INTO "view3d_venue" %'
+                OR h.sql LIKE 'UPDATE "items" %' OR h.sql LIKE 'INSERT INTO "items" %')
             AND instr(h.sql, w.encoded) > 0`;
     const rows = await db.all<{ value: string } | [string]>(sql`
         WITH w(value, encoded) AS (VALUES ${wanted})
         SELECT w.value AS value FROM w
-        WHERE EXISTS (${venueSteps("history_undo")})
-            OR EXISTS (${venueSteps("history_redo")})`);
+        WHERE EXISTS (${namingSteps("history_undo")})
+            OR EXISTS (${namingSteps("history_redo")})`);
     // the renderer's proxy may hand rows back as arrays
     for (const row of rows) named.add(Array.isArray(row) ? row[0] : row.value);
     return named;

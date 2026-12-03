@@ -13,6 +13,7 @@ import {
     updateItems,
     type NewItemArgs,
 } from "../items";
+import { getShowAssetReferences, valuesNamedInHistory } from "../showAssets";
 
 const firstBeatIds = async (db: DbConnection) =>
     (
@@ -380,6 +381,59 @@ describeDbTests("items", (it) => {
             expect(await models()).toEqual([null, "pit/marimba-5.0"]);
             await performRedo(db);
             expect(await models()).toEqual(["pit/vibraphone", null]);
+        });
+
+        it("puts a picture on a prop, moves it to another face and takes it off, each one undo step", async ({
+            db,
+            beats,
+        }) => {
+            expect(beats).toBeDefined();
+            const [beat] = await firstBeatIds(db);
+            const [panel] = await createItems({ db, newItems: [riser(beat)] });
+            expect(panel).toMatchObject({ picture: null, picture_faces: null });
+            const value = `library:panel-art@${"a".repeat(64)}`;
+            const stored = async () => {
+                const [item] = await getItems({ db });
+                return [item.picture, item.picture_faces];
+            };
+
+            await updateItems({
+                db,
+                modifiedItems: [{ itemId: panel.id, picture: value }],
+            });
+            expect(await stored()).toEqual([value, null]);
+            // The show counts it as used, and keeps it for an undo once it's taken off
+            expect(await getShowAssetReferences({ db })).toEqual([value]);
+
+            await updateItems({
+                db,
+                modifiedItems: [{ itemId: panel.id, pictureFaces: "top" }],
+            });
+            expect(await stored()).toEqual([value, "top"]);
+            // Changing something else leaves the picture alone
+            await updateItems({
+                db,
+                modifiedItems: [{ itemId: panel.id, color: "red" }],
+            });
+            expect(await stored()).toEqual([value, "top"]);
+
+            await updateItems({
+                db,
+                modifiedItems: [{ itemId: panel.id, picture: null }],
+            });
+            expect(await stored()).toEqual([null, "top"]);
+            expect(await getShowAssetReferences({ db })).toEqual([]);
+            expect(await valuesNamedInHistory({ db, values: [value] })).toEqual(
+                new Set([value]),
+            );
+
+            await performUndo(db);
+            expect(await stored()).toEqual([value, "top"]);
+            await performUndo(db);
+            await performUndo(db);
+            expect(await stored()).toEqual([value, null]);
+            await performRedo(db);
+            expect(await stored()).toEqual([value, "top"]);
         });
 
         it("resizes every Outline change to a new model's footprint, with the model, in one undo step", async ({

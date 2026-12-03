@@ -2,7 +2,8 @@
  * Props in the 3D View as plain blocks (convergence P4, inventory row 6a):
  * each prop's Outline footprint extruded to its height, matte, in its color
  * (`items.color`) or a neutral grey, at its timeline position and turn. No
- * textures or artwork. A prop hidden on the field in the editor (the Props
+ * textures, but for the picture a prop shows on its faces
+ * (`propPictureMeshes.ts`). A prop hidden on the field in the editor (the Props
  * panel's "Hide on the field", relayed on `view3d:hidden-props`) isn't drawn,
  * nor is an item drawn as its built-in model (`PitModels.tsx`).
  *
@@ -25,7 +26,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { useQuery } from "@tanstack/react-query";
-import type { FieldProperties } from "@openmarch/core";
+import type { FieldProperties, WorldPoint } from "@openmarch/core";
 import {
     Color,
     DynamicDrawUsage,
@@ -69,6 +70,9 @@ import { modelsByMarcher } from "@/view3d/core/pit/pitModels";
 import { usePitModelFailures } from "./pitModelAssets";
 import { useDrawnLibraryModels } from "./libraryModelAssets";
 import { formGeometry } from "./formGeometry";
+import { showAssetsQueryOptions } from "@/hooks/queries/useShowAssets";
+import { showPictures, takesPicture } from "@/items/propPicture";
+import { usePropPictures, type PicturedProp } from "./propPictureMeshes";
 
 /**
  * A unit footprint extruded 1 m up, base on y = 0, or a ramp's or stairs'
@@ -156,6 +160,24 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
         );
     }, [items, geometry, beats, hiddenItemIds, failures, drawnImported]);
     const shapes = useMemo(() => propShapes(tracks), [tracks]);
+
+    // The props that show a picture the show has (docs/3d/starter-props.md)
+    const { data: assets } = useQuery(showAssetsQueryOptions());
+    const pictured = useMemo(() => {
+        const pictures = showPictures(assets);
+        const byMarcher = new Map((items ?? []).map((i) => [i.marcher_id, i]));
+        const out: PicturedProp[] = [];
+        for (const track of tracks) {
+            const item = byMarcher.get(track.marcherId);
+            const picture = item?.picture
+                ? pictures.get(item.picture)
+                : undefined;
+            if (item && picture && takesPicture(item, "rectangle"))
+                out.push({ track, picture, faces: item.picture_faces });
+        }
+        return out;
+    }, [assets, items, tracks]);
+    const pictures = usePropPictures(pictured, quality === "high");
     // Keyed by the parsed outline objects, which every refetch replaces, so a
     // fresh cache per tracks keeps the old ones from piling up.
     const keyOf = useMemo(() => {
@@ -233,7 +255,7 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
     useEffect(() => {
         dirtyRef.current = true;
         requestDraw(1000);
-    }, [meshes, tracks, positions, fieldProperties, showProps]);
+    }, [meshes, tracks, positions, fieldProperties, showProps, pictures]);
 
     const lastMsRef = useRef(Number.NaN);
     useFrame(() => {
@@ -254,17 +276,23 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
                     bases.set(solid.id, solid.base);
                 liftOf = (marcherId) => bases.get(marcherId) ?? 0;
             }
+            const beat = positions.beatAt(ms);
+            const positionInto = (marcherId: number, out: WorldPoint) =>
+                positions.positionInto(marcherId, ms, fieldProperties, out);
             placePropBlocks(
                 tracks,
-                positions.beatAt(ms),
-                (marcherId, out) =>
-                    positions.positionInto(marcherId, ms, fieldProperties, out),
+                beat,
+                positionInto,
                 frame,
                 keyOf,
                 FIELD_SURFACE_Y,
                 liftOf,
             );
-        } else frame.counts.fill(0);
+            pictures.place(beat, positionInto, FIELD_SURFACE_Y, liftOf);
+        } else {
+            frame.counts.fill(0);
+            pictures.place(Number.NaN, () => false, FIELD_SURFACE_Y);
+        }
         list.forEach((mesh, k) => {
             const count = frame.counts[k];
             if (count > 0 || mesh.count > 0) {
@@ -283,6 +311,7 @@ export default function PropBlocks({ fieldProperties }: PropBlocksProps) {
             {meshes.list.map((mesh) => (
                 <primitive key={mesh.uuid} object={mesh} />
             ))}
+            <primitive object={pictures.group} />
         </>
     );
 }

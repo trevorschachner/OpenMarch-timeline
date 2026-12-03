@@ -300,6 +300,10 @@ export interface ModifiedItemArgs {
      * changes: it keeps its moves (`lockedItems.ts`)
      */
     locked?: boolean;
+    /** The picture on the prop's faces, `library:<id>@<version hash>`; null takes it off */
+    picture?: string | null;
+    /** The faces the picture is on (`PICTURE_FACES`); null is where it goes by default */
+    pictureFaces?: string | null;
     /**
      * Sizes every Outline change of the item to this, in meters, keeping their turns: a new
      * model's footprint, set with `model`
@@ -308,8 +312,8 @@ export interface ModifiedItemArgs {
 }
 
 /**
- * Renames items, changes props' surface types and colors, sets items' models and locks, and
- * resizes them to a model's footprint.
+ * Renames items, changes props' surface types, colors and pictures, sets items' models and
+ * locks, and resizes them to a model's footprint.
  */
 export async function updateItemsInTransaction({
     tx,
@@ -325,6 +329,8 @@ export async function updateItemsInTransaction({
         color,
         model,
         locked,
+        picture,
+        pictureFaces,
         footprint,
     } of modifiedItems) {
         const item = await tx
@@ -339,10 +345,22 @@ export async function updateItemsInTransaction({
                 .set({ name })
                 .where(eq(schema.marchers.id, item.marcher_id))
                 .run();
-        if (color !== undefined || model !== undefined || locked !== undefined)
+        if (
+            color !== undefined ||
+            model !== undefined ||
+            locked !== undefined ||
+            picture !== undefined ||
+            pictureFaces !== undefined
+        )
             await tx
                 .update(schema.items)
-                .set({ color, model, locked })
+                .set({
+                    color,
+                    model,
+                    locked,
+                    picture,
+                    picture_faces: pictureFaces,
+                })
                 .where(eq(schema.items.id, itemId))
                 .run();
         if (footprint !== undefined)

@@ -996,6 +996,19 @@ export const items = sqliteTable(
          */
         form: text(),
         /**
+         * A picture on the prop's faces in the 3D View (docs/3d/starter-props.md; ADR 0010,
+         * amendment 2026-12-03): `library:<id>@<version hash>`, naming a `picture` row of
+         * `show_assets`. Null is none. For a prop with a rectangle Outline that is a block or a
+         * ramp; an app that can't draw it draws the prop in its color.
+         */
+        picture: text(),
+        /**
+         * The faces `picture` is on: `front`, `front,back` or `top` (ADR 0010 D-10's slot
+         * names). Null, or a value an app doesn't know, is the front of a prop with height and
+         * the top of a flat one. No CHECK, as with `form`.
+         */
+        picture_faces: text(),
+        /**
          * Kept from being selected or moved on the field until it's unlocked (props epic step 2,
          * fork #1239). It keeps its moves either way. Equipment is created locked.
          */

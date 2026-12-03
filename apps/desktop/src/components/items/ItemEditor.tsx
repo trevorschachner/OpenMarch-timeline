@@ -50,6 +50,8 @@ import {
 } from "@/showAssets/libraryModels";
 import { useShowLengths, type ShowLengths } from "@/hooks/useMeasurementSystem";
 import { drillNumber, type ItemWithMarcher } from "./ItemRows";
+import { takesPicture } from "@/items/propPicture";
+import { PropPictureControl } from "./PropPictureControl";
 
 /**
  * The color of `items` (one prop, or the props selected on the field), on the field and in the 3D
@@ -350,6 +352,13 @@ export function ItemEditor({ itemId }: { itemId: number }) {
                     </span>
                     <PropColorControl items={[item]} />
                 </div>
+            )}
+            {shown && takesPicture(item, shown.outlineType) && (
+                <PropPictureControl
+                    item={item}
+                    size={shown}
+                    lengths={lengths}
+                />
             )}
             {item.kind === "prop" && (
                 <label className="text-body flex flex-col gap-4">

@@ -7,6 +7,11 @@ covers:
   - apps/desktop/src/items
   - apps/desktop/src/items/starterProps.ts
   - apps/desktop/src/items/propForm.ts
+  - apps/desktop/src/items/propPicture.ts
+  - apps/desktop/src/items/propPictureFile.ts
+  - apps/desktop/src/components/items/PropPictureControl.tsx
+  - apps/desktop/src/hooks/queries/usePropPictures.ts
+  - apps/desktop/src/view3d/window/props/propPictureMeshes.ts
   - apps/desktop/src/view3d/window/props/formGeometry.ts
   - apps/desktop/src/components/items/StarterProps.tsx
   - action:addStarterBox
@@ -274,6 +279,40 @@ The flags are listed with the show's other assets ([The show's imported models](
 - <Ui k="props.width" />, <Ui k="props.depth" /> and <Ui k="props.height" />, in feet and inches (or meters when the field is metric), and <Ui k="props.rotation" /> in degrees clockwise. Type a length in any unit: `4'6"`, `4.5 ft`, `54 in` or `1.4 m`; a plain number is in the unit the box shows (inches when the box shows less than a foot). Text that isn't a length leaves the size as it was and says so under the box.
 - <Ui k="props.rollOut.label" /> (floor props only): which edge a tarp rolls out from. It's saved with the prop, but in this version it doesn't change how the prop is drawn.
 
+### Put a picture on a prop
+
+A back panel's print, a front screen's art or a floor tarp's design goes on the prop as an image file, a PNG or a JPEG. It shows in the 3D View.
+
+<Steps>
+
+1. Open the prop's settings (above). A starter's settings open as soon as it's placed.
+
+2. Under <Ui k="props.picture.label" plain />, select <Ui k="props.picture.choose" /> and pick the image.
+
+3. For a box or a panel, choose where it goes under <Ui k="props.picture.showOn" plain />: <Ui k="props.picture.faces.front" plain /> (the side toward the audience), <Ui k="props.picture.faces.frontBack" plain />, or <Ui k="props.picture.faces.top" plain />.
+
+</Steps>
+
+<Media
+  id="3d-props-picture"
+  alt="The Edit Prop panel for Back panel 1. Under Picture: a small picture of a mountain print, its name Mountain print, the buttons Replace… and Remove, Show on set to Front, and the note that it fills a face 8 feet wide and 10 feet tall."
+  maxWidth={480}
+/>
+
+<Media
+  id="3d-props-picture-3d"
+  alt="The 3D View from the audience's side: a floor tarp on the field with a night-sky design, a tall back panel behind it with a mountain print, and a front screen with the same print leaning back at the tarp's front left corner."
+/>
+
+- The picture fills the face. An image of another shape is cropped at its middle, never stretched, so make the image the shape of the face: the note under the buttons gives the face's size. Resize the prop and the picture is cropped again to fit.
+- A flat prop, such as a floor tarp, shows the picture on its top. A ramp or a front screen shows it on its sloped face. Neither has a <Ui k="props.picture.showOn" plain /> choice.
+- The back of a prop shows the picture mirrored, as a print seen from behind.
+- The prop's color fills the faces without the picture, and shows through an image's clear parts.
+- <Ui k="props.picture.replace" /> swaps the image, and <Ui k="props.picture.remove" /> takes it off. Both can be undone.
+- Stairs, round props, props with a custom outline and imported models don't take a picture.
+- The picture is the same for the whole show, and the field doesn't draw it: there the prop keeps its outline and color.
+- The image is stored in the show file, so the show opens with it on any computer. An image longer than 2,048 pixels on a side is scaled down to that. Pictures are listed with the show's other assets (<Ui k="props.imported.manage" />), where one no prop uses can be removed.
+
 ### Grow, shrink or turn a prop during the show
 
 The size and turn are set at a count. The heading <Ui k="props.outlineFrom" values={{ count: "N" }} plain /> names the count the playhead is on, and a change you make goes on that count. The prop keeps its earlier size until then; if it already has a change on that count, yours replaces it.
@@ -342,7 +381,7 @@ The Props panel lists every prop:
 
 ## Props in the 3D View
 
-In the 3D View each drawn prop is a solid block: its outline raised to its height, in its color or plain gray. A prop with no height is a thin slab on the field. Blocks move, turn and resize with the timeline, and have no pictures or textures. An imported prop is drawn as its model, with its own colors and textures, and moves, turns and resizes the same way. Props aren't in exports: not on coordinate sheets, drill charts or videos, and not sent to On the Move.
+In the 3D View each drawn prop is a solid block: its outline raised to its height, in its color or plain gray. A prop with no height is a thin slab on the field. Blocks move, turn and resize with the timeline, and show the picture you put on them ([Put a picture on a prop](#put-a-picture-on-a-prop)). An imported prop is drawn as its model, with its own colors and textures, and moves, turns and resizes the same way. Props aren't in exports: not on coordinate sheets, drill charts or videos, and not sent to On the Move.
 
 <Media
   id="3d-props-block"

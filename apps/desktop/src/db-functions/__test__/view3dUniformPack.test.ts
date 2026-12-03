@@ -779,12 +779,14 @@ describeDbTests("view3dUniformPack", (it) => {
             );
         });
 
-        it("reads only steps that write the venue row", async ({ db }) => {
+        it("reads only steps that write the venue row or an item's row", async ({
+            db,
+        }) => {
             const value = `library:chair@${HASH}`;
             // a step that names the value in another table's row doesn't count
             await db.run(sql`
                 INSERT INTO history_undo ("sequence", "history_group", "sql")
-                VALUES (NULL, 1, ${`UPDATE "items" SET "model"='${value}' WHERE rowid=1`})`);
+                VALUES (NULL, 1, ${`UPDATE "cues" SET "value"='${value}' WHERE rowid=1`})`);
             expect(await valuesNamedInHistory({ db, values: [value] })).toEqual(
                 new Set(),
             );

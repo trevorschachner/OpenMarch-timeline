@@ -1744,7 +1744,8 @@
             "delete": "Couldn't delete the prop",
             "outline": "Couldn't change the prop's outline",
             "update": "Couldn't change the prop",
-            "preset": "Couldn't apply the preset"
+            "preset": "Couldn't apply the preset",
+            "picture": "Couldn't add the picture"
         },
         "height": "Height",
         "lengthUnreadable": "Couldn't read “{text}” as a length. Type it like 4 ft 6 in, 4.5 ft or 1.4 m.",
@@ -1967,6 +1968,22 @@
             "give": "Hand {name} to the selected performers",
             "empty": "Add a flag for each silk design the show uses.",
             "hint": "Select performers, then pick a flag to hand it to them from the playhead. It's also in the field's right-click menu: Equipment › Guard equipment."
+        },
+        "picture": {
+            "label": "Picture",
+            "choose": "Choose image…",
+            "replace": "Replace…",
+            "remove": "Remove",
+            "showOn": "Show on",
+            "faces": {
+                "front": "Front",
+                "frontBack": "Front and back",
+                "top": "Top"
+            },
+            "fills": "Fills a face {width} wide and {height} tall. An image of another shape is cropped, not stretched.",
+            "notImage": "That file isn't a PNG or JPEG image.",
+            "tooLarge": "That image file is too large. Export it smaller and choose it again.",
+            "missing": "This prop's picture isn't in the show any more, so it shows its color."
         }
     },
     "frontEnsemble": {
@@ -5902,7 +5919,8 @@
         "kind": {
             "model": "3D model",
             "uniform": "Uniform",
-            "flag": "Flag"
+            "flag": "Flag",
+            "picture": "Picture"
         },
         "uses": "{count, plural, one {Used once} other {Used # times}}",
         "unused": "Not used",

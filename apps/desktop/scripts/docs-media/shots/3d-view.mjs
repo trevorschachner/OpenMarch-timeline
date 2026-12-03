@@ -179,6 +179,89 @@ async function riserSpot(page, { back = 73, side = -20 } = {}) {
     };
 }
 
+/** A photo of a painted floor, for a floor tarp's picture */
+const FLOOR_ART = path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "assets",
+    "floor-art.jpg",
+);
+
+/** A panel's print, painted in the page: a dusk sky, a sun and two mountain ranges. */
+async function paintPanelArt(page) {
+    const base64 = await page.evaluate(async () => {
+        const W = 960;
+        const H = 1200;
+        const c = new OffscreenCanvas(W, H);
+        const g = c.getContext("2d");
+        const sky = g.createLinearGradient(0, 0, 0, H);
+        sky.addColorStop(0, "#1d3557");
+        sky.addColorStop(0.55, "#e76f51");
+        sky.addColorStop(1, "#f4a261");
+        g.fillStyle = sky;
+        g.fillRect(0, 0, W, H);
+        g.fillStyle = "#fefae0";
+        g.beginPath();
+        g.arc(W * 0.62, H * 0.42, W * 0.13, 0, Math.PI * 2);
+        g.fill();
+        const range = (color, base, peaks) => {
+            g.fillStyle = color;
+            g.beginPath();
+            g.moveTo(0, H);
+            g.lineTo(0, base);
+            for (const [x, y] of peaks) g.lineTo(W * x, H * y);
+            g.lineTo(W, base);
+            g.lineTo(W, H);
+            g.closePath();
+            g.fill();
+        };
+        range("#6d597a", H * 0.7, [
+            [0.18, 0.5],
+            [0.34, 0.66],
+            [0.55, 0.46],
+            [0.8, 0.68],
+        ]);
+        range("#264653", H * 0.86, [
+            [0.12, 0.74],
+            [0.3, 0.84],
+            [0.46, 0.68],
+            [0.7, 0.86],
+            [0.88, 0.72],
+        ]);
+        const blob = await c.convertToBlob({ type: "image/png" });
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        let s = "";
+        for (const b of bytes) s += String.fromCharCode(b);
+        return btoa(s);
+    });
+    return {
+        name: "Mountain print.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(base64, "base64"),
+    };
+}
+
+/**
+ * Places a starter with a click at `at` and puts `file` on it as its picture, the way a user
+ * does: its settings open, Choose image…, and the small picture shows.
+ */
+async function placePictured(page, { id, at, file, keepOpen = false }) {
+    await propsPanel(page);
+    await page.getByTestId(`starter-prop-${id}`).click();
+    await page.waitForTimeout(400);
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.click(at.x, at.y);
+    await page.getByTestId("prop-picture-file").waitFor({ state: "attached" });
+    await page.getByTestId("prop-picture-file").setInputFiles(file);
+    await page
+        .getByTestId("prop-picture-thumbnail")
+        .waitFor({ timeout: 15_000 });
+    await page.waitForTimeout(600);
+    if (keepOpen) return;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+}
+
 /** Opens the Props panel if it isn't open. */
 async function propsPanel(page) {
     if (
@@ -1347,6 +1430,68 @@ const shots = [
             await ctx.wait(3000);
             return {
                 box: { x: 400, y: 505, width: 540, height: 240 },
+                target: view,
+            };
+        },
+    },
+    {
+        id: "3d-props-picture",
+        kind: "still",
+        // A back panel's settings with a picture on it: its small picture and name, Replace… and
+        // Remove, Show on, and the size of the face it fills
+        async setup(ctx) {
+            const { page } = ctx;
+            await seekInPage(page, 2, 0.02);
+            const toScreen = await fieldToScreen(page);
+            const { pps, center } = await riserSpot(page);
+            await placePictured(page, {
+                id: "backPanel",
+                at: toScreen({ x: center.x, y: center.y - 6 * pps }),
+                file: await paintPanelArt(page),
+                keepOpen: true,
+            });
+            await page.mouse.move(1596, 996);
+            await ctx.wait(800);
+            return { box: await sidebarPanelBox(page) };
+        },
+    },
+    {
+        id: "3d-props-picture-3d",
+        kind: "still",
+        // Pictures on props in the 3D View: a floor tarp with its design, a back panel with a
+        // mountain print behind it and a front screen with the same print leaning back in front
+        async setup(ctx) {
+            const { page } = ctx;
+            await seekInPage(page, 2, 0.02);
+            const toScreen = await fieldToScreen(page);
+            const { pps, center } = await riserSpot(page);
+            const art = await paintPanelArt(page);
+            const spots = [
+                ["floorTarp", 0, 2, FLOOR_ART],
+                ["backPanel", 0, -5, art],
+                ["frontScreen", -6, 11, art],
+            ];
+            for (const [id, dx, dy, file] of spots)
+                await placePictured(page, {
+                    id,
+                    at: toScreen({
+                        x: center.x + dx * pps,
+                        y: center.y + dy * pps,
+                    }),
+                    file,
+                });
+            await seekInPage(page, 2, 0.5);
+            const { view } = await open3d(ctx);
+            const block = { x: 633, y: 649 };
+            await view.mouse.move(block.x, block.y);
+            for (let i = 0; i < 6; i++) {
+                await view.mouse.wheel(0, -120);
+                await ctx.wait(150);
+            }
+            await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
+            await ctx.wait(4000);
+            return {
+                box: { x: 290, y: 490, width: 440, height: 220 },
                 target: view,
             };
         },

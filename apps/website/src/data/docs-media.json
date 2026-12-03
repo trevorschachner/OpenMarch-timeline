@@ -155,6 +155,18 @@
         "width": 996,
         "height": 1784
     },
+    "3d-props-picture": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 996,
+        "height": 1312
+    },
+    "3d-props-picture-3d": {
+        "chapter": "3d-view",
+        "kind": "still",
+        "width": 880,
+        "height": 440
+    },
     "3d-props-polygon": {
         "chapter": "3d-view",
         "kind": "clip",

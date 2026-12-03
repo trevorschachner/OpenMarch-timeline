@@ -4689,5 +4689,19 @@
     "pathways.order.bannerStart": "Note on a floating bar at the top of the field when Set order opens, before any marcher is picked. The field shows the order the line already has, or a guessed one; Done (a button on the same bar) keeps it as it is. A line here is a row of marchers (performers) the designer selected; its order says who comes first (the leader) and who comes last (the tail), which the Follow tool uses to know which end leads along a trail.",
     "pathways.order.bannerFollowing": "Note on a floating bar at the top of the field while Set order follows the mouse: after clicking the first marcher (the leader), moving the mouse over the others adds them in that order, with no button held, and another click ends it. {picked} is how many marchers were picked so far, {count} how many are selected. A line here is a row of marchers (performers) the designer selected; its order says who comes first (the leader) and who comes last (the tail), which the Follow tool uses to know which end leads along a trail.",
     "pathways.order.removeLast": "Name of the Backspace key's action and tooltip of a button while Set order is on: takes back the last marcher picked, so the order picked so far loses its last one. A line here is a row of marchers (performers) the designer selected; its order says who comes first (the leader) and who comes last (the tail).",
-    "pathways.order.removeLastNone": "Tooltip (and a short notice when tapped) of the same button while Set order is on but no marcher has been picked yet, so there is nothing to take back."
+    "pathways.order.removeLastNone": "Tooltip (and a short notice when tapped) of the same button while Set order is on but no marcher has been picked yet, so there is nothing to take back.",
+    "props.picture.label": "Label in a prop's settings over the controls for putting an image (a printed design) on the prop's face in the 3D View. Short.",
+    "props.picture.choose": "Button in a prop's settings that opens a file picker to choose a PNG or JPEG image to show on the prop. Shown when the prop has no picture. Short.",
+    "props.picture.replace": "Button in a prop's settings that opens a file picker to choose a different image for the prop, in place of the one it has. Short.",
+    "props.picture.remove": "Button in a prop's settings that takes the picture off the prop. The prop then shows its color. Short.",
+    "props.picture.showOn": "Label of a list in a prop's settings: which face of the prop shows its picture (front, front and back, or top). Short.",
+    "props.picture.faces.front": "Choice in the Show on list: the picture is on the prop's front face, the side toward the audience. Very short.",
+    "props.picture.faces.frontBack": "Choice in the Show on list: the picture is on both the front and the back face of the prop. Very short.",
+    "props.picture.faces.top": "Choice in the Show on list: the picture is on the prop's top face, seen from above. Very short.",
+    "props.picture.fills": "Hint under a prop's picture controls, for whoever makes the image. {width} and {height} are the size of the face the picture covers, already written with their units (such as 8' 0\" or 2.44 m).",
+    "props.picture.notImage": "Under a prop's picture controls, in red, after the user chose a file that isn't a PNG or JPEG image or can't be read as one.",
+    "props.picture.tooLarge": "Under a prop's picture controls, in red, after the user chose an image file too large to import.",
+    "props.picture.missing": "Note in a prop's settings when the prop names a picture that was removed from the show's assets, so the 3D View draws the prop in its plain color.",
+    "props.errors.picture": "Error toast shown when storing a chosen image in the show or putting it on a prop fails.",
+    "assets.kind.picture": "What kind of file an asset is, in the Assets panel's list: an image the designer put on a prop's face. Short."
 }

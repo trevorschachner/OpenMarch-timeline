@@ -280,6 +280,13 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
             db.exec(`DROP TRIGGER IF EXISTS \`items_${suffix}\``);
         db.exec("ALTER TABLE items DROP COLUMN form");
     },
+    // A prop's picture and its faces (docs/3d/starter-props.md). The history triggers name them
+    32: (db) => {
+        for (const suffix of ["it", "ut", "dt"])
+            db.exec(`DROP TRIGGER IF EXISTS \`items_${suffix}\``);
+        db.exec("ALTER TABLE items DROP COLUMN picture");
+        db.exec("ALTER TABLE items DROP COLUMN picture_faces");
+    },
 };
 
 /**
