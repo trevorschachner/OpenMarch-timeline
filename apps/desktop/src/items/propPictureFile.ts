@@ -65,7 +65,7 @@ export async function readPropPicture(
             type,
             // The file's own bytes unless it has to be scaled down
             data:
-                size.width === bitmap.width
+                size.width === bitmap.width && size.height === bitmap.height
                     ? original
                     : await drawn(bitmap, size.width, size.height, type),
             ...size,

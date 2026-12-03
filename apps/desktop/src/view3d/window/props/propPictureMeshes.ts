@@ -8,7 +8,7 @@
  * from the show's assets by hash and shared by every prop that shows the same one.
  */
 // cspell:ignore metalness
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
     BufferAttribute,
     BufferGeometry,
@@ -101,7 +101,8 @@ async function loadTexture(picture: ShowPicture): Promise<Texture> {
     if (!bytes) throw new Error(`the show has no picture ${picture.artwork}`);
     const bitmap = await createImageBitmap(
         new Blob([bytes as Uint8Array<ArrayBuffer>], { type: picture.type }),
-        { imageOrientation: "flipY" },
+        // Straight alpha, as the material blends it: soft edges keep their color
+        { imageOrientation: "flipY", premultiplyAlpha: "none" },
     );
     const texture = new Texture(bitmap);
     // The bitmap is already flipped
@@ -130,6 +131,64 @@ export interface PropPictures {
     ): void;
 }
 
+/** One prop's faces onto it at `beat`, or hidden when it isn't on the field as a rectangle. */
+function placePicture(
+    { track, picture, faces: where }: PicturedProp,
+    faces: FaceMesh[],
+    ...[beat, positionInto, baseY, liftOf]: Parameters<PropPictures["place"]>
+): void {
+    const geometry = itemGeometryAt(track.changes, beat);
+    const shows =
+        !!geometry &&
+        geometry.outlineType === "rectangle" &&
+        positionInto(track.marcherId, point);
+    if (!shows) {
+        for (const entry of faces) entry.mesh.visible = entry.on = false;
+        return;
+    }
+    const form = propFormOf(track.form, "rectangle");
+    const on = pictureFacesOf(where, form, geometry.height).split(",");
+    writePropMatrix(
+        matrix,
+        0,
+        geometry,
+        point,
+        baseY + (liftOf?.(track.marcherId) ?? 0),
+    );
+    for (const entry of faces) {
+        const { face, mesh } = entry;
+        entry.on = on.includes(face);
+        // Until its image has loaded the prop shows its color
+        mesh.visible = entry.on && !!mesh.material.map;
+        if (!entry.on) continue;
+        mesh.matrix.fromArray(matrix);
+        mesh.matrixWorldNeedsUpdate = true;
+        const size = pictureFaceSize(face, form, geometry);
+        const aspect = size.across / size.up;
+        if (aspect === entry.aspect) continue;
+        entry.aspect = aspect;
+        writePictureUvs(
+            entry.uvs,
+            coverCrop(picture.width / picture.height, aspect),
+            face,
+        );
+        mesh.geometry.attributes.uv.needsUpdate = true;
+    }
+}
+
+/**
+ * Every picture onto its prop. Each prop is read as it is now (`newest`, by marcher id): a
+ * resize, a turn or another face keeps the meshes.
+ */
+function placePictures(
+    list: readonly PropMeshes[],
+    newest: ReadonlyMap<number, PicturedProp>,
+    ...at: Parameters<PropPictures["place"]>
+): void {
+    for (const { prop, faces } of list)
+        placePicture(newest.get(prop.track.marcherId) ?? prop, faces, ...at);
+}
+
 /** The meshes for these props' pictures, rebuilt when the props or their pictures change. */
 export function usePropPictures(
     props: readonly PicturedProp[],
@@ -151,21 +210,37 @@ export function usePropPictures(
         // eslint-disable-next-line react-hooks/exhaustive-deps -- `props` is read through `key`
     }, [key]);
 
-    // The newest props, for the faces each says it is on (a change there keeps the meshes)
+    // The newest props: a resize, a turn or another face keeps the meshes and is read from here
     const stored = useMemo(
         () => new Map(props.map((p) => [p.track.marcherId, p])),
         [props],
     );
 
+    // Each image once, by its hash, kept while any prop shows it: a change to one prop's picture
+    // doesn't load the others' again
+    const textures = useRef(new Map<string, Promise<Texture>>());
+    const letGo = (hash: string) => {
+        const texture = textures.current.get(hash);
+        textures.current.delete(hash);
+        void texture?.then(
+            (map) => {
+                (map.image as ImageBitmap | undefined)?.close();
+                map.dispose();
+            },
+            () => {},
+        );
+    };
     useEffect(() => {
         let live = true;
-        const textures = new Map<string, Promise<Texture>>();
+        const held = textures.current;
+        const wanted = new Set(built.list.map((p) => p.prop.picture.artwork));
+        for (const hash of [...held.keys()]) if (!wanted.has(hash)) letGo(hash);
         for (const { prop, faces } of built.list) {
             const { picture } = prop;
-            let texture = textures.get(picture.artwork);
+            let texture = held.get(picture.artwork);
             if (!texture) {
                 texture = loadTexture(picture);
-                textures.set(picture.artwork, texture);
+                held.set(picture.artwork, texture);
             }
             texture
                 .then((map) => {
@@ -186,21 +261,24 @@ export function usePropPictures(
         }
         return () => {
             live = false;
-            for (const texture of textures.values())
-                void texture.then(
-                    (map) => {
-                        (map.image as ImageBitmap | undefined)?.close();
-                        map.dispose();
-                    },
-                    () => {},
-                );
             for (const { faces } of built.list)
                 for (const { mesh } of faces) {
+                    mesh.visible = false;
+                    mesh.material.map = null;
                     mesh.geometry.dispose();
                     mesh.material.dispose();
                 }
         };
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `letGo` only reads the ref
     }, [built]);
+    // The images go with the view
+    useEffect(
+        () => () => {
+            for (const hash of [...textures.current.keys()]) letGo(hash);
+        },
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the way out
+        [],
+    );
 
     useEffect(() => {
         for (const { faces } of built.list)
@@ -210,53 +288,7 @@ export function usePropPictures(
     return useMemo(
         () => ({
             group: built.group,
-            place(beat, positionInto, baseY, liftOf) {
-                for (const { prop, faces } of built.list) {
-                    const { track, picture } = prop;
-                    const geometry = itemGeometryAt(track.changes, beat);
-                    const shows =
-                        !!geometry &&
-                        geometry.outlineType === "rectangle" &&
-                        positionInto(track.marcherId, point);
-                    if (!shows) {
-                        for (const entry of faces)
-                            entry.mesh.visible = entry.on = false;
-                        continue;
-                    }
-                    const form = propFormOf(track.form, "rectangle");
-                    const on = pictureFacesOf(
-                        (stored.get(track.marcherId) ?? prop).faces,
-                        form,
-                        geometry.height,
-                    ).split(",");
-                    writePropMatrix(
-                        matrix,
-                        0,
-                        geometry,
-                        point,
-                        baseY + (liftOf?.(track.marcherId) ?? 0),
-                    );
-                    for (const entry of faces) {
-                        const { face, mesh } = entry;
-                        entry.on = on.includes(face);
-                        // Until its image has loaded the prop shows its color
-                        mesh.visible = entry.on && !!mesh.material.map;
-                        if (!entry.on) continue;
-                        mesh.matrix.fromArray(matrix);
-                        mesh.matrixWorldNeedsUpdate = true;
-                        const size = pictureFaceSize(face, form, geometry);
-                        const aspect = size.across / size.up;
-                        if (aspect === entry.aspect) continue;
-                        entry.aspect = aspect;
-                        writePictureUvs(
-                            entry.uvs,
-                            coverCrop(picture.width / picture.height, aspect),
-                            face,
-                        );
-                        mesh.geometry.attributes.uv.needsUpdate = true;
-                    }
-                }
-            },
+            place: (...at) => placePictures(built.list, stored, ...at),
         }),
         [built, stored],
     );

@@ -355,6 +355,7 @@ export function ItemEditor({ itemId }: { itemId: number }) {
             )}
             {shown && takesPicture(item, shown.outlineType) && (
                 <PropPictureControl
+                    key={item.id}
                     item={item}
                     size={shown}
                     lengths={lengths}
