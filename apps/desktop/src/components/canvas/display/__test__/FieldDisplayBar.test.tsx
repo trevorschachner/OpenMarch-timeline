@@ -95,7 +95,6 @@ beforeEach(() => {
         equipmentIconPlace: "beside",
         facingArrows: false,
         fieldVenue: "off",
-        followTheLeader: false,
         view3dCameraOnField: false,
     });
 });
@@ -172,7 +171,9 @@ describe("FieldDisplayBar", () => {
             "Drill numbers",
             "Equipment icons",
             "Facing",
+            "Figures",
             "Shape outlines",
+            "Line order",
             "Venue",
         ]);
         // The choices beside the switches that are on: no Off, no Auto
@@ -185,9 +186,6 @@ describe("FieldDisplayBar", () => {
         expect(within(p).queryByText("Off")).toBeNull();
         expect(within(p).queryByText("Auto")).toBeNull();
         // Mode rows only in their mode
-        expect(
-            within(p).queryByText("While Follow-the-leader is on"),
-        ).toBeNull();
         expect(within(p).queryByText("While the 3D View is open")).toBeNull();
         // Set-once looks are a link away
         expect(within(p).getByText("Settings › Field")).toBeTruthy();
@@ -295,17 +293,9 @@ describe("FieldDisplayBar", () => {
         expect(settings().facingArrows).toBe(false);
     });
 
-    it("shows Line order with its key under a While line, only with Follow-the-leader on", () => {
-        useUiSettingsStore.getState().setUiSettings({
-            ...settings(),
-            followTheLeader: true,
-            lineOrder: "off",
-        });
+    it("Line order: a switch, off by default, with Selected or All while on", () => {
         open();
         const p = panel();
-        expect(
-            within(p).getByText("While Follow-the-leader is on"),
-        ).toBeTruthy();
         const sw = within(p).getByRole("switch", { name: "Line order" });
         fireEvent.click(sw);
         expect(settings().lineOrder).toBe("selected");
@@ -349,41 +339,6 @@ describe("FieldDisplayBar", () => {
         expect(sw.disabled).toBe(true);
         expect(screen.getByText(/venue is Field only/)).toBeTruthy();
         venue.kit = "hs";
-    });
-
-    it("dots the button while anything differs from how it ships, and Reset puts it all back", () => {
-        open();
-        const button = screen.getByTestId("field-display-overlays");
-        expect(screen.queryByTestId("field-display-overlays-dot")).toBeNull();
-        panel();
-        expect(screen.queryByTestId("field-display-overlays-reset")).toBeNull();
-        fireEvent.click(screen.getByRole("switch", { name: "Drill numbers" }));
-        fireEvent.click(screen.getByRole("switch", { name: "Facing" }));
-        fireEvent.click(screen.getByTestId("field-display-shapes-always"));
-        expect(screen.getByTestId("field-display-overlays-dot")).toBeTruthy();
-        expect(button.getAttribute("aria-label")).toBe(
-            "Show on field, some changed",
-        );
-        fireEvent.click(screen.getByTestId("field-display-overlays-reset"));
-        expect(settings()).toMatchObject({
-            marcherLabels: "names",
-            facingArrows: false,
-            shapes: "selected",
-            equipmentIcons: "changed",
-            equipmentIconSections: [],
-            fieldVenue: "off",
-        });
-        expect(screen.queryByTestId("field-display-overlays-dot")).toBeNull();
-    });
-
-    it("leaves Settings › Field's looks alone: a label size or icon place isn't a change here", () => {
-        useUiSettingsStore.getState().setUiSettings({
-            ...settings(),
-            marcherLabelSize: "large",
-            equipmentIconPlace: "dot",
-        });
-        open();
-        expect(screen.queryByTestId("field-display-overlays-dot")).toBeNull();
     });
 
     it("opens Settings at Field from the footer", () => {

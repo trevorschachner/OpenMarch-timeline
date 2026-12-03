@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Migration 0030 gives items an optional form, a ramp or stairs (docs/3d/starter-props.md). A file
+ * Migration 0031 gives items an optional form, a ramp or stairs (docs/3d/starter-props.md). A file
  * saved before it opens with every item kept as a block (no form) and ends with a new file's
  * schema.
  */
@@ -27,10 +27,10 @@ const itemColumns = (file: string) =>
         ).map((c) => c.name),
     );
 
-describe("0030_item_form", () => {
+describe("0031_item_form", () => {
     let dir: string;
     beforeEach(() => {
-        dir = fs.mkdtempSync(path.join(os.tmpdir(), "om-0030-"));
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), "om-0031-"));
         vi.spyOn(console, "log").mockImplementation(() => {});
         vi.spyOn(console, "debug").mockImplementation(() => {});
     });
@@ -44,7 +44,7 @@ describe("0030_item_form", () => {
         await createNewTimelineShow(file);
         const fresh = withDb(file, normalizedSchema);
 
-        rollBackMigrationsFrom(file, 30);
+        rollBackMigrationsFrom(file, 31);
         expect(itemColumns(file)).not.toContain("form");
         withDb(file, (db) =>
             db.exec(`

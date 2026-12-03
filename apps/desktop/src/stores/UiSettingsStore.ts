@@ -82,6 +82,16 @@ export interface UiSettings {
         nearestYSteps?: number;
         /** In steps, the offset from the center-front point to round to on the Y-axis */
         referencePointY?: number;
+        /**
+         * Round X onto the field's lines instead of a step size: the yard lines and the half lines
+         * between them (`fieldRoundingLinesOf`). Wins over `nearestXSteps`.
+         */
+        toLinesX?: boolean;
+        /**
+         * Round Y onto the field's lines instead of a step size: the sidelines, hashes and the half
+         * lines front to back. Wins over `nearestYSteps`.
+         */
+        toLinesY?: boolean;
     };
     /**
      * Marcher labels on the field (Show on field's Drill numbers): full drill numbers ("T12"),
@@ -123,6 +133,11 @@ export interface UiSettings {
     /** Where those icons go: after the drill number, in place of the dot, or of the number */
     equipmentIconPlace?: EquipmentIconPlace;
     /**
+     * How the field draws performers (fork #1319): dots, figures seen from above, or figures
+     * with their dots on top: Show on field's Figures. Dots by default.
+     */
+    performerFigures?: PerformerFigures;
+    /**
      * Whether the field draws a caret in front of every performer's dot the way they face (fork #1316):
      * Show on field's Facing. Off by default. Was `facingMarks` (Not front, Everyone
      * or Off) in early builds; `parseSettings` carries it over
@@ -133,12 +148,6 @@ export interface UiSettings {
      * Pathways toggle. Off by default.
      */
     shapeWalks?: boolean;
-    /**
-     * Follow-the-leader (preview, pathways M2, #1095): Follow, Set order, the order lane, Ripple in
-     * and corner counts. Off by default: with it off nobody makes or edits a trail, and a file
-     * that has one still plays it as before (`pathways/followTheLeader.ts`)
-     */
-    followTheLeader?: boolean;
     /**
      * The show's 3D venue under the 2D grid (fork #1207): off (the plain field), or a look. Off by
      * default; `fieldVenueLast` is the look turning it back on picks
@@ -176,8 +185,18 @@ export interface FieldShowLast {
     equipmentIcons?: Exclude<EquipmentIcons, "off">;
     shapes?: Exclude<ShapeOutlines, "off">;
     lineOrder?: Exclude<ShapeOutlines, "off">;
+    performerFigures?: Exclude<PerformerFigures, "off">;
 }
 export type { EquipmentIconPlace, EquipmentIcons };
+
+/** How the field draws performers (fork #1319): dots, figures, or figures with their dots on top. */
+export type PerformerFigures = "off" | "figures" | "withDots";
+
+const PERFORMER_FIGURES: readonly PerformerFigures[] = [
+    "off",
+    "figures",
+    "withDots",
+];
 
 export const FIELD_VENUE_LOOKS = [
     "off",
@@ -248,9 +267,9 @@ export const defaultSettings: UiSettings = {
     equipmentIcons: "changed",
     equipmentIconSections: [],
     equipmentIconPlace: "beside",
+    performerFigures: "off",
     facingArrows: false,
     shapeWalks: false,
-    followTheLeader: false,
     fieldVenue: "off",
     fieldVenueLast: "faint",
     fieldVenueAround: "edge",
@@ -282,10 +301,18 @@ const stringList = (value: unknown): string[] =>
         ? value.filter((v): v is string => typeof v === "string")
         : [];
 
+/** Settings older builds saved that `parseSettings` drops, or carries over to a new one */
+type DroppedSetting =
+    | "previousPaths"
+    | "focussedComponent"
+    | "followTheLeader"
+    | "marcherOrder"
+    | "facingMarks";
+
 // Throws on bad JSON or invalid structure. Exported for tests
 export const parseSettings = (raw: string): UiSettings => {
-    // Dropped: `previousPaths` (Previous paths) gave way to start flag positions (#331),
-    // `focussedComponent` went with the old timeline focus (beat editor), and `marcherOrder`
+    // Dropped: `previousPaths` gave way to start flag positions (#331), `focussedComponent` went
+    // with the old timeline focus, and `followTheLeader` with its switch (#1095). `marcherOrder`
     // became `lineOrder` with Off for its default (an Always picked before carries over).
     // `facingMarks` (fork #1316's first Not front / Everyone / Off) became the `facingArrows`
     // toggle: only Everyone turns it on. Not front was that build's default, so it says nothing
@@ -293,15 +320,12 @@ export const parseSettings = (raw: string): UiSettings => {
     const {
         previousPaths: _previousPaths,
         focussedComponent: _focussedComponent,
+        followTheLeader: _followTheLeader,
         marcherOrder,
         facingMarks,
         ...parsed
-    } = JSON.parse(raw) as UiSettings & {
-        previousPaths?: unknown;
-        focussedComponent?: unknown;
-        marcherOrder?: unknown;
-        facingMarks?: unknown;
-    };
+    } = JSON.parse(raw) as UiSettings &
+        Partial<Record<DroppedSetting, unknown>>;
     if (marcherOrder === "always" && parsed.lineOrder === undefined)
         parsed.lineOrder = "always";
     if (parsed.facingArrows === undefined && facingMarks !== undefined)
@@ -347,6 +371,11 @@ export const parseSettings = (raw: string): UiSettings => {
         equipmentIcons: parseEquipmentIcons(parsed.equipmentIcons),
         equipmentIconSections: stringList(parsed.equipmentIconSections),
         equipmentIconPlace: parseEquipmentIconPlace(parsed.equipmentIconPlace),
+        performerFigures: oneOf(
+            PERFORMER_FIGURES,
+            parsed.performerFigures,
+            "off",
+        ),
         facingArrows: parsed.facingArrows === true,
         startFlagPositions: parseStartFlagPositions(parsed.startFlagPositions),
         fieldVenue: oneOf(FIELD_VENUE_LOOKS, parsed.fieldVenue, "off"),
@@ -400,6 +429,8 @@ const parseFieldShowLast = (value: unknown): FieldShowLast => {
         last.shapes = v.shapes;
     if (v.lineOrder === "selected" || v.lineOrder === "always")
         last.lineOrder = v.lineOrder;
+    if (v.performerFigures === "figures" || v.performerFigures === "withDots")
+        last.performerFigures = v.performerFigures;
     return last;
 };
 

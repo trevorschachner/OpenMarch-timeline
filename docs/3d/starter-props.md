@@ -222,7 +222,7 @@ My calls, for the builder to confirm against ADR 0010 before migrating.
    3D View, their 2D look (the outline plus a slope arrow or tread lines),
    the lift, the Leans back box, the three starter tiles, hit testing on the
    solid's silhouette. The front screen waits for this slice so it never
-   ships standing upright. Built, as migration 0030 and an ADR 0010
+   ships standing upright. Built, as migration 0031 and an ADR 0010
    amendment. A ramp or stairs is hit on its Outline, which is its
    silhouette from above, so hit testing needed nothing.
 3. **Pictures.** The `picture` asset kind, the two columns, the Edit Prop

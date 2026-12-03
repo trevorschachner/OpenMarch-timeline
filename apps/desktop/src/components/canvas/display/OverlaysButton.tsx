@@ -31,52 +31,36 @@ import {
 } from "@/global/classes/Sections";
 import { venueShows } from "@/field/three/venueUnderlay/fieldVenue";
 import {
-    changedFieldShow,
     equipmentSectionChoices,
     equipmentWho,
     equipmentWhoInShow,
     fieldShowValue,
-    resetFieldShow,
     setEquipmentIcons,
     setFieldChoice,
     toggleEquipmentSection,
     type EquipmentWho,
     type FieldShowChoiceKey,
 } from "@/field/fieldShow";
-import { useFollowTheLeader } from "@/pathways/followTheLeader";
 import { useShowShortcutHints } from "@/stores/KeyboardSeenStore";
 import { runAction } from "@/shortcuts/registry";
 import type { ActionId } from "@/shortcuts/definitions";
 import { openSettingsAt } from "@/settings/openSettingsAt";
 import { DISPLAY_BUTTON_CLASS } from "./displayButton";
 
-/** Where Show on field is: which mode rows apply */
-function useFieldShowContext() {
-    const followTheLeader = useFollowTheLeader();
-    const view3dOpen = useView3dWindowStore((s) => s.open);
-    return { followTheLeader, view3dOpen };
-}
-
 /**
  * Show on field (fork #1332, redesigned with the owner on 2026-11-25 after "an unorganized
  * parameter dump"): one button on the field's display bar, an eye, that opens one panel of what
  * the field draws. One row per thing you can see, with one column of switches on the right; a
- * row's choice shows beside its switch only while it's on. Rows that only matter in a mode (Line
- * order with Follow the leader, the 3D View's camera while it's open) appear under a plain "While
- * …" line. Set-once looks (sizes, where icons go, the venue's look) are in Settings › Field,
+ * row's choice shows beside its switch only while it's on. A row that only matters in a mode (the
+ * 3D View's camera while it's open) appears under a plain "While …" line. Set-once looks (sizes, where icons go, the venue's look) are in Settings › Field,
  * linked from the footer. Precedents: Blender's viewport Overlays popover, Figma's View menu.
  *
  * Every switch runs its action, which the View menu and the palette run too
- * (`field/fieldShow.ts` holds the rules). A dot on the button says something differs from how
- * it shipped, and Reset puts it all back.
+ * (`field/fieldShow.ts` holds the rules). What you set is how you want the field, so the panel
+ * has no Reset and the button no "changed" dot (owner, 2026-11-27).
  */
 export default function OverlaysButton() {
     const { t } = useTranslate();
-    const context = useFieldShowContext();
-    const changed = useUiSettingsStore(
-        useShallow((s) => changedFieldShow(s.uiSettings, context)),
-    );
-    const anyChanged = changed.length > 0;
     const label = t("fieldDisplay.overlays");
     return (
         <Popover.Root>
@@ -88,28 +72,11 @@ export default function OverlaysButton() {
                 <Popover.Trigger asChild>
                     <button
                         type="button"
-                        aria-label={
-                            anyChanged
-                                ? t("fieldDisplay.overlaysChangedLabel", {
-                                      label,
-                                  })
-                                : label
-                        }
+                        aria-label={label}
                         data-testid="field-display-overlays"
-                        data-changed={anyChanged}
-                        className={clsx(
-                            DISPLAY_BUTTON_CLASS,
-                            "text-text relative",
-                        )}
+                        className={clsx(DISPLAY_BUTTON_CLASS, "text-text")}
                     >
                         <EyeIcon size={16} />
-                        {anyChanged && (
-                            <span
-                                aria-hidden
-                                data-testid="field-display-overlays-dot"
-                                className="bg-accent touch:top-8 touch:right-8 absolute top-2 right-2 size-6 rounded-full"
-                            />
-                        )}
                     </button>
                 </Popover.Trigger>
             </ShortcutTooltip>
@@ -128,21 +95,11 @@ export default function OverlaysButton() {
                         "max-h-[var(--radix-popover-content-available-height)] overflow-y-auto overscroll-contain",
                     )}
                 >
-                    <div className="touch:min-h-44 flex min-h-26 items-center justify-between gap-8">
+                    <div className="touch:min-h-44 flex min-h-26 items-center">
                         <h2 className="text-body font-medium">{label}</h2>
-                        {anyChanged && (
-                            <button
-                                type="button"
-                                data-testid="field-display-overlays-reset"
-                                onClick={resetFieldShow}
-                                className="text-sub text-text-subtitle border-stroke hover:text-accent focus-visible:ring-accent touch:min-h-44 rounded-full border px-8 py-2 outline-hidden transition-colors duration-150 focus-visible:ring-2"
-                            >
-                                {t("fieldDisplay.reset")}
-                            </button>
-                        )}
                     </div>
                     <MainRows />
-                    <ModeRows context={context} />
+                    <ModeRows />
                     <div className="border-stroke mt-4 border-t pt-8">
                         <p className="text-sub text-text-subtitle flex flex-wrap items-center gap-x-4">
                             <GearSixIcon size={16} aria-hidden />
@@ -228,6 +185,11 @@ const LABEL_CHOICES: readonly Choice<"names" | "numbers">[] = [
         spokenKey: "fieldDisplay.labelsNumbers",
     },
 ];
+/** Figures alone, or with each performer's dot on top (fork #1319) */
+const FIGURE_CHOICES: readonly Choice<"figures" | "withDots">[] = [
+    { value: "figures", key: "fieldDisplay.figuresAlone" },
+    { value: "withDots", key: "fieldDisplay.figuresWithDots" },
+];
 const SELECTED_OR_ALL: readonly Choice<"selected" | "always">[] = [
     { value: "selected", key: "fieldDisplay.selected" },
     { value: "always", key: "fieldDisplay.all" },
@@ -304,7 +266,10 @@ const onValue = (s: UiSettings, key: FieldShowChoiceKey) => {
     return value === "off" ? null : value;
 };
 
-/** The five rows always there: drill numbers, equipment icons, facing, shape outlines, venue */
+/**
+ * The rows always there: drill numbers, equipment icons, facing, figures, shape outlines, line
+ * order, venue
+ */
 function MainRows() {
     const { t } = useTranslate();
     const s = useUiSettingsStore(
@@ -312,7 +277,9 @@ function MainRows() {
             labels: onValue(state.uiSettings, "marcherLabels"),
             equipment: onValue(state.uiSettings, "equipmentIcons"),
             facing: state.uiSettings.facingArrows === true,
+            figures: onValue(state.uiSettings, "performerFigures"),
             shapes: onValue(state.uiSettings, "shapes"),
+            order: onValue(state.uiSettings, "lineOrder"),
             venue: (state.uiSettings.fieldVenue ?? "off") !== "off",
         })),
     );
@@ -362,6 +329,30 @@ function MainRows() {
                     testId="field-display-facing"
                 />
             </Row>
+            {/* Each performer as their instrument seen from above, to scale (fork #1319) */}
+            <Row
+                name={t("fieldDisplay.figures")}
+                choice={
+                    s.figures && (
+                        <Choices
+                            name={t("fieldDisplay.figures")}
+                            choices={FIGURE_CHOICES}
+                            value={s.figures as "figures" | "withDots"}
+                            onChange={(value) =>
+                                setFieldChoice("performerFigures", value)
+                            }
+                            testId="field-display-figures"
+                        />
+                    )
+                }
+            >
+                <OnOff
+                    name={t("fieldDisplay.figures")}
+                    checked={s.figures !== null}
+                    action="togglePerformerFigures"
+                    testId="field-display-figures-on"
+                />
+            </Row>
             {/* Placed boxes' outlines (docs/timeline/research/shapes/07-placed-boxes.md) */}
             <Row
                 name={t("fieldDisplay.shapes")}
@@ -386,6 +377,31 @@ function MainRows() {
                     testId="field-display-shapes-on"
                 />
             </Row>
+            {/* A line's order (pathways step 4g) */}
+            <Row
+                name={t("fieldDisplay.lineOrder")}
+                shortcut="toggleMarcherOrder"
+                choice={
+                    s.order && (
+                        <Choices
+                            name={t("fieldDisplay.lineOrder")}
+                            choices={SELECTED_OR_ALL}
+                            value={s.order as "selected" | "always"}
+                            onChange={(value) =>
+                                setFieldChoice("lineOrder", value)
+                            }
+                            testId="field-display-order"
+                        />
+                    )
+                }
+            >
+                <OnOff
+                    name={t("fieldDisplay.lineOrder")}
+                    checked={s.order !== null}
+                    action="toggleMarcherOrder"
+                    testId="field-display-order-on"
+                />
+            </Row>
             {/* The show's 3D venue under the grid (#1207), in the look Settings › Field picks */}
             <Row
                 name={t("toolbar.view.venue")}
@@ -404,65 +420,25 @@ function MainRows() {
 }
 
 /** The rows that only show in a mode, each under a plain "While …" line */
-function ModeRows({
-    context,
-}: {
-    context: { followTheLeader: boolean; view3dOpen: boolean };
-}) {
+function ModeRows() {
     const { t } = useTranslate();
-    const s = useUiSettingsStore(
-        useShallow((state) => ({
-            order: onValue(state.uiSettings, "lineOrder"),
-            camera: state.uiSettings.view3dCameraOnField === true,
-        })),
+    const view3dOpen = useView3dWindowStore((s) => s.open);
+    const camera = useUiSettingsStore(
+        (state) => state.uiSettings.view3dCameraOnField === true,
     );
-    if (!context.followTheLeader && !context.view3dOpen) return null;
+    if (!view3dOpen) return null;
     return (
         <div className="border-stroke mt-4 flex flex-col gap-4 border-t pt-4">
-            {/* A line's order (pathways step 4g): only with Follow-the-leader on (#1095) */}
-            {context.followTheLeader && (
-                <>
-                    <ModeHeading>{t("fieldDisplay.whileFollow")}</ModeHeading>
-                    <Row
-                        name={t("fieldDisplay.lineOrder")}
-                        shortcut="toggleMarcherOrder"
-                        choice={
-                            s.order && (
-                                <Choices
-                                    name={t("fieldDisplay.lineOrder")}
-                                    choices={SELECTED_OR_ALL}
-                                    value={s.order as "selected" | "always"}
-                                    onChange={(value) =>
-                                        setFieldChoice("lineOrder", value)
-                                    }
-                                    testId="field-display-order"
-                                />
-                            )
-                        }
-                    >
-                        <OnOff
-                            name={t("fieldDisplay.lineOrder")}
-                            checked={s.order !== null}
-                            action="toggleMarcherOrder"
-                            testId="field-display-order-on"
-                        />
-                    </Row>
-                </>
-            )}
             {/* Where the 3D View looks (#1207), with the venue on or off */}
-            {context.view3dOpen && (
-                <>
-                    <ModeHeading>{t("fieldDisplay.while3d")}</ModeHeading>
-                    <Row name={t("toolbar.view.venueCamera")}>
-                        <OnOff
-                            name={t("toolbar.view.venueCamera")}
-                            checked={s.camera}
-                            action="toggleView3dCameraOnField"
-                            testId="field-display-venue-camera"
-                        />
-                    </Row>
-                </>
-            )}
+            <ModeHeading>{t("fieldDisplay.while3d")}</ModeHeading>
+            <Row name={t("toolbar.view.venueCamera")}>
+                <OnOff
+                    name={t("toolbar.view.venueCamera")}
+                    checked={camera}
+                    action="toggleView3dCameraOnField"
+                    testId="field-display-venue-camera"
+                />
+            </Row>
         </div>
     );
 }

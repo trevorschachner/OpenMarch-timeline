@@ -1,7 +1,7 @@
 {
     "version": "6",
     "dialect": "sqlite",
-    "id": "b067c5f3-cec2-4549-bdb7-1f0a80c3a50a",
+    "id": "43902056-4fc8-41a4-bd61-050a8269e57f",
     "prevId": "63854116-8c2a-4f68-9a01-7e4f13a0e1e1",
     "tables": {
         "audio_files": {
@@ -693,13 +693,6 @@
                     "notNull": false,
                     "autoincrement": false
                 },
-                "form": {
-                    "name": "form",
-                    "type": "text",
-                    "primaryKey": false,
-                    "notNull": false,
-                    "autoincrement": false
-                },
                 "locked": {
                     "name": "locked",
                     "type": "integer",
@@ -1120,6 +1113,54 @@
                 "pages_is_subset_check": {
                     "name": "pages_is_subset_check",
                     "value": "is_subset IN (0, 1)"
+                }
+            }
+        },
+        "performer_figures": {
+            "name": "performer_figures",
+            "columns": {
+                "fingerprint": {
+                    "name": "fingerprint",
+                    "type": "text",
+                    "primaryKey": true,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "image": {
+                    "name": "image",
+                    "type": "blob",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "layout": {
+                    "name": "layout",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false
+                },
+                "created_at": {
+                    "name": "created_at",
+                    "type": "text",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false,
+                    "default": "(CURRENT_TIMESTAMP)"
+                }
+            },
+            "indexes": {},
+            "foreignKeys": {},
+            "compositePrimaryKeys": {},
+            "uniqueConstraints": {},
+            "checkConstraints": {
+                "performer_figures_fingerprint_check": {
+                    "name": "performer_figures_fingerprint_check",
+                    "value": "length(fingerprint) = 64 AND fingerprint NOT GLOB '*[^0-9a-f]*'"
+                },
+                "performer_figures_layout_check": {
+                    "name": "performer_figures_layout_check",
+                    "value": "json_valid(layout) AND json_type(layout) = 'object'"
                 }
             }
         },

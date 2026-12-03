@@ -272,8 +272,10 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
             DROP TRIGGER IF EXISTS timeline_routes_dt;
             ALTER TABLE timeline_routes DROP COLUMN exact_path;
         `),
+    // Performer figures (ADR 0019): a new table only.
+    30: (db) => dropTables(db, ["performer_figures"]),
     // A prop's form, a ramp or stairs (docs/3d/starter-props.md). Its history triggers name it
-    30: (db) => {
+    31: (db) => {
         for (const suffix of ["it", "ut", "dt"])
             db.exec(`DROP TRIGGER IF EXISTS \`items_${suffix}\``);
         db.exec("ALTER TABLE items DROP COLUMN form");
