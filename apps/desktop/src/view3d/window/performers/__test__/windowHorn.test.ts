@@ -93,12 +93,12 @@ describe("the window's horn channel", () => {
     });
 });
 
-describe("a guard move before it has rows of its own", () => {
+describe("a guard move", () => {
     const toss = {
         from: 4.5,
         to: 8,
         state: "rifle.present" as const,
-        fromState: "up" as const,
+        fromState: "rifle.present" as const,
         work: {
             move: "rifle.toss1",
             release: 5,
@@ -106,19 +106,27 @@ describe("a guard move before it has rows of its own", () => {
             airSeconds: 0.5,
         },
     };
+    const work = "work:rifle:rifle.toss1:rifle.present>rifle.present:L2:a0.5";
     const rows = {
-        "hold:rifle:rifle.present": { row: 3, frames: 1, counts: 1 },
-        "trans:rifle:up>rifle.present": { row: 4, frames: 30, counts: 1 },
+        "hold:rifle:rifle.present": { row: 3, frames: 1, counts: 1 / 30 },
+        [work]: { row: 5, frames: 105, counts: 3.5 },
     };
 
-    it("names only the hold row of the position underneath", () => {
-        expect(hornRowsOf([toss], "rifle")).toEqual([
+    it("names its own row and the hold row of the position underneath", () => {
+        expect(hornRowsOf([toss], "rifle").sort()).toEqual([
             "hold:rifle:rifle.present",
+            work,
         ]);
     });
 
-    it("plays that hold row, not a transition", () => {
+    it("plays its row once, and the hold until that row is baked", () => {
         expect(hornPlay(toss, "rifle", rows)).toMatchObject({
+            row: 5,
+            once: true,
+            rate: 1,
+        });
+        const { [work]: _, ...holds } = rows;
+        expect(hornPlay(toss, "rifle", holds)).toMatchObject({
             row: 3,
             once: false,
         });

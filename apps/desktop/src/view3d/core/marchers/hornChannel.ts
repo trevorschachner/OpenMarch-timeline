@@ -26,8 +26,16 @@
  *
  * The planner doesn't know the performer's piece: it plays every move and
  * position the cues name, and `equipmentSpans.ts` keeps those that fit the
- * piece in hand. Values without an animation yet (battery positions, tosses
- * with no move) keep the hold underneath. Pure: no three.js.
+ * piece in hand. There, too, a move cut by a position that is only another
+ * name for the hold under it on that piece gets its full length back.
+ * Values without an animation yet (battery positions, tosses with no move)
+ * keep the hold underneath.
+ *
+ * What draws each event is a bake row the window names from it
+ * (`hornRows.ts`): a hold row looping; for a transition, a row of the two
+ * holds blended, played once over the event; for a move, a row sampled
+ * from the move at its `work.length` and `work.airSeconds`, played once, a
+ * count a count, phased from `work.release`. Pure: no three.js.
  */
 import type { CueSegment, PerformerCarry } from "@openmarch/core";
 import type { HoldFamily } from "../instruments/holds";

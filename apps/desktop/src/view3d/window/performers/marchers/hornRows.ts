@@ -1,20 +1,46 @@
+// cspell:words gpos
 /**
  * The Horn/Equipment channel's bake rows for the window
- * (performer-behavior.md section 8.3): one hold row per hold a marcher can
- * play, and a transition row between two holds of one family. A hold is a
- * horn state or a guard position (`HoldRef`). The hold's arm pose is the
- * channel's default row, so the Feet clips bake once whatever the marchers
- * carry.
+ * (performer-behavior.md section 8.3), by name. A hold is a horn state or a
+ * guard position (`HoldRef`); the hold's arm pose is the channel's default
+ * row, so the Feet clips bake once whatever the marchers carry.
  *
- * A guard move (an event with `work`) has no row of its own yet: it plays
- * the hold row of the position underneath it (its `state`), as a value
- * without an animation does.
+ * | Row                                   | Bakes                                   | Plays                        |
+ * | ------------------------------------- | --------------------------------------- | ---------------------------- |
+ * | `hold:rifle:rifle.present`            | one hold, one sample                    | looping                      |
+ * | `trans:trumpet:up>carry`              | two horn states' arm bones slerped      | once, stretched to the event |
+ * | `gpos:rifle:up>rifle.present`         | `sampleChange` per sample: a change to  | once, stretched to the event |
+ * |                                       | or from a guard position, hands carried |                              |
+ * | `work:rifle:rifle.toss1:up>up:L2:a0.5` | `sampleMove` per sample: a guard move   | once, a count a count, from  |
+ * |                                       | of 2 counts, 0.5 s in the air, from its | its lead before the release  |
+ * |                                       | lead to the end of its settle count     |                              |
+ *
+ * A sampled row (`gpos:`, `work:`) poses both arms and places the piece
+ * from one `Hold` per sample (`armHoldOf`): the grip puts the prop bone at
+ * the hold's instrument frame wherever the right hand is, so the same row
+ * carries the piece in the hands and in the air, and the compose pass moves
+ * all of it with the chest.
+ *
+ * A work row's name is everything it depends on: the family, the move, the
+ * positions under it before and after, the length it plays at and its
+ * bucketed air time. Performers who toss alike share a row.
  */
 import type * as THREE from "three";
 import type { ArmHold, HornRowSpec } from "@/view3d/render/channelBake";
+import { SAMPLES_PER_COUNT } from "@/view3d/render/bakeLayout";
 import type { ChannelPlay } from "@/view3d/render/channelState";
-import { holdId, type HoldFamily } from "@/view3d/core/instruments/holds";
-import { holdOf, type HoldRef } from "@/view3d/core/guard";
+import {
+    holdId,
+    type Hold,
+    type HoldFamily,
+} from "@/view3d/core/instruments/holds";
+import {
+    guardMoveById,
+    holdOf,
+    isHoldState,
+    type HoldRef,
+} from "@/view3d/core/guard";
+import { moveSpan, sampleChange, sampleMove } from "@/view3d/core/guard/sample";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
 import { poseArms } from "./armPose";
 import { gripMatrix } from "./instrumentGeometry";
@@ -29,15 +55,66 @@ export const transitionRowName = (
     to: HoldRef,
 ) => `trans:${family}:${from}>${to}`;
 
+/** A number in a row name: to a thousandth, so close lengths share a row. */
+const num = (x: number) => String(Math.round(x * 1000) / 1000);
+
+/**
+ * The bake row of guard move `move` (its id) played at `length` counts with
+ * `airSeconds` in the air, over position `from` before and `to` after.
+ */
+export const workRowName = (
+    family: HoldFamily,
+    move: string,
+    from: HoldRef,
+    to: HoldRef,
+    length: number,
+    airSeconds: number,
+) => `work:${family}:${move}:${from}>${to}:L${num(length)}:a${num(airSeconds)}`;
+
+/** The bake row of a change from one hold to another where either is a guard position. */
+export const changeRowName = (family: HoldFamily, from: HoldRef, to: HoldRef) =>
+    `gpos:${family}:${from}>${to}`;
+
+/** Whether a row is sampled pose by pose when it bakes: a work or a change row. */
+export const isSampledRow = (name: string) =>
+    name.startsWith("work:") || name.startsWith("gpos:");
+
+/**
+ * The row that takes `from` to `to`: a transition between two horn states,
+ * a change (`changeRowName`) when either is a guard position.
+ */
+const betweenRowName = (family: HoldFamily, from: HoldRef, to: HoldRef) =>
+    isHoldState(from) && isHoldState(to)
+        ? transitionRowName(family, from, to)
+        : changeRowName(family, from, to);
+
+/** The row of the move `event` plays; `event.work` must be set. */
+const workRowOf = (family: HoldFamily, event: HornEvent) =>
+    workRowName(
+        family,
+        event.work!.move,
+        event.fromState ?? event.state,
+        event.state,
+        event.work!.length,
+        event.work!.airSeconds,
+    );
+
+/**
+ * The arm pose of `hold` and the grip that puts the prop bone at its
+ * instrument frame, wherever its right hand is: on the piece or off it.
+ */
+export function armHoldOf(skeleton: THREE.Skeleton, hold: Hold): ArmHold {
+    const pose = poseArms(skeleton, hold);
+    return { local: pose.local, grip: gripMatrix(skeleton, pose, hold) };
+}
+
 /** The arm pose and right-hand grip of a hold, for the bake. */
 export function armHold(
     skeleton: THREE.Skeleton,
     family: HoldFamily,
     state: HoldRef,
 ): ArmHold {
-    const h = holdOf(family, state);
-    const pose = poseArms(skeleton, h);
-    return { local: pose.local, grip: gripMatrix(skeleton, pose, h) };
+    return armHoldOf(skeleton, holdOf(family, state));
 }
 
 interface Rows {
@@ -47,29 +124,44 @@ interface Rows {
 }
 
 /**
- * What the channel plays for `event`: its hold row looping, or its
- * transition row once, stretched from the event's start to its click. A
- * move plays the hold row of the position underneath it. Null when the row
- * isn't baked (yet): the bones then follow the Feet.
+ * What the channel plays for `event`:
+ *
+ * - a move: its work row once, a count of row per count. The row starts
+ *   the move's lead before its release, so count clock `c` shows the row
+ *   `c - (release - lead)` counts in, whether or not the event starts there
+ *   (a move the event before it clipped starts partway in) or runs to the
+ *   row's end;
+ * - a transition or change of position: its row once, stretched from the
+ *   event's start to its click;
+ * - else its hold row, looping. A move or change whose row isn't baked
+ *   (yet), or that has no length, plays the hold too.
+ *
+ * Null when the hold row isn't baked either: the bones then follow the
+ * Feet.
  */
 export function hornPlay(
     event: HornEvent,
     family: HoldFamily,
     rows: Readonly<Record<string, Rows>>,
 ): ChannelPlay | null {
-    if (!event.work && event.fromState !== null && event.to > event.from) {
-        const r = rows[transitionRowName(family, event.fromState, event.state)];
-        if (r) {
-            const rate = r.counts / (event.to - event.from);
-            return {
-                row: r.row,
-                frames: r.frames,
-                counts: r.counts,
-                phase: -event.from * rate,
-                rate,
-                once: true,
-            };
-        }
+    const once = (r: Rows, rate: number, start: number): ChannelPlay => ({
+        row: r.row,
+        frames: r.frames,
+        counts: r.counts,
+        // clip time is count × rate + phase: zero at `start`
+        phase: -start * rate,
+        rate,
+        once: true,
+    });
+    if (event.work) {
+        const r = rows[workRowOf(family, event)];
+        const move = guardMoveById(event.work.move);
+        // a move cut down to nothing plays the hold
+        if (r && move && event.to > event.from)
+            return once(r, 1, event.work.release - move.lead);
+    } else if (event.fromState !== null && event.to > event.from) {
+        const r = rows[betweenRowName(family, event.fromState, event.state)];
+        if (r) return once(r, r.counts / (event.to - event.from), event.from);
     }
     const r = rows[holdRowName(holdId(family, event.state))];
     if (!r) return null;
@@ -84,8 +176,8 @@ export function hornPlay(
 }
 
 /**
- * The rows `events` play: hold and transition row names, in `family`, or
- * in the family an event names (an Equipment cue's piece, `HeldHornEvent`).
+ * The rows `events` play: hold, transition, change and work row names, in
+ * `family`, or in the family an event names (an Equipment cue's piece, `HeldHornEvent`).
  * An event in no family (empty hands) plays no row.
  */
 export function hornRowsOf(
@@ -97,18 +189,73 @@ export function hornRowsOf(
         const f = e.family !== undefined ? e.family : family;
         if (!f) continue;
         out.add(holdRowName(holdId(f, e.state)));
-        if (!e.work && e.fromState !== null)
-            out.add(transitionRowName(f, e.fromState, e.state));
+        if (e.work) out.add(workRowOf(f, e));
+        else if (e.fromState !== null)
+            out.add(betweenRowName(f, e.fromState, e.state));
     }
     return [...out];
 }
 
 /** A hold's name in a row name: a horn state ("up") or a guard position ("rifle.present"). */
 const REF = "([a-z]+(?:\\.[A-Za-z0-9]+)?)";
+const NUM = "([0-9]+(?:\\.[0-9]+)?)";
 const HOLD_ROW = new RegExp(`^hold:([A-Za-z]+):${REF}$`);
 const TRANSITION_ROW = new RegExp(`^trans:([A-Za-z]+):${REF}>${REF}$`);
+const CHANGE_ROW = new RegExp(`^gpos:([A-Za-z]+):${REF}>${REF}$`);
+const WORK_ROW = new RegExp(
+    `^work:([A-Za-z]+):([a-z]+\\.[A-Za-z0-9]+):${REF}>${REF}:L${NUM}:a${NUM}$`,
+);
 
-/** The bake spec of a hold or transition row named as above, or null for another name. */
+/** A row sampled from `hold`, a pose per point `u` (0 to 1) of the row. */
+function sampledRow(
+    name: string,
+    skeleton: THREE.Skeleton,
+    hold: (u: number) => Hold,
+    frames?: number,
+): HornRowSpec {
+    // the bake asks for the first sample first: pose it once
+    const first = armHoldOf(skeleton, hold(0));
+    return {
+        name,
+        from: first,
+        frames,
+        at: (u) => (u === 0 ? first : armHoldOf(skeleton, hold(u))),
+    };
+}
+
+/**
+ * The spec of a work row: `sampleMove` at each sample, a sample every
+ * 1 / `SAMPLES_PER_COUNT` of a count from the move's lead before its
+ * release to the end of its settle count. Null for a move that isn't the
+ * family's, or a length that isn't one.
+ */
+function workRowSpec(
+    name: string,
+    skeleton: THREE.Skeleton,
+    [, family, id, from, to, length, air]: RegExpExecArray,
+): HornRowSpec | null {
+    const move = guardMoveById(id);
+    if (!move || move.family !== family || !(Number(length) > 0)) return null;
+    // what is fixed for the row is looked up once, not per sample
+    const ctx = {
+        length: Number(length),
+        airSeconds: Number(air),
+        from: holdOf(move.family, from as HoldRef),
+        to: holdOf(move.family, to as HoldRef),
+    };
+    const { lead, total } = moveSpan(move, ctx.length);
+    // whole samples: a length that isn't a whole count holds its last pose a moment longer
+    const frames = Math.ceil(total * SAMPLES_PER_COUNT - 1e-6);
+    return sampledRow(
+        name,
+        skeleton,
+        (u) =>
+            sampleMove(move, ctx, (u * frames) / SAMPLES_PER_COUNT - lead).hold,
+        frames,
+    );
+}
+
+/** The bake spec of a row named as above, or null for another name. */
 export function hornRowSpec(
     name: string,
     skeleton: THREE.Skeleton,
@@ -126,5 +273,14 @@ export function hornRowSpec(
             from: armHold(skeleton, tr[1] as HoldFamily, tr[2] as HoldRef),
             to: armHold(skeleton, tr[1] as HoldFamily, tr[3] as HoldRef),
         };
-    return null;
+    const change = CHANGE_ROW.exec(name);
+    if (change) {
+        const family = change[1] as HoldFamily;
+        const from = holdOf(family, change[2] as HoldRef);
+        const to = holdOf(family, change[3] as HoldRef);
+        // `sampleChange` eases, so the row is sampled at an even pace
+        return sampledRow(name, skeleton, (u) => sampleChange(from, to, u));
+    }
+    const work = WORK_ROW.exec(name);
+    return work ? workRowSpec(name, skeleton, work) : null;
 }
