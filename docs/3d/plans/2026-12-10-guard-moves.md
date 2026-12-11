@@ -1,0 +1,287 @@
+# Guard moves: flag, rifle and sabre animations and their cues
+
+- Status: approved in outline by the owner, 2026-12-10 ("written moves", first move set);
+  revised the same day after a builder's read (rulings marked "my call" are the planner's)
+- Decision record: a draft that extends ADR 0015 (moves are built in, keyed in counts, no
+  move data in the show file). It is not in the repo until Alex agrees to it and it gets a number.
+- Issues: #1411 (draw the guard Position cues in 3D), #1297 (Position lane and editor)
+- References: move vocabulary, counts, hand positions, equipment sizes and videos are in
+  `~/Projects/guard-animation-refs/references.md` on the owner's machine. It is not in the
+  repo because it names source media. The rules that matter are copied into
+  [technique.md](../technique.md) as each move is built.
+
+## Why
+
+A designer can already say "rifle single toss on count 5": the cue library has the value
+and the show file stores it. The 3D View ignores it. Every guard performer stands in one
+fixed pose for the whole show, so a guard feature, a toss on a hit, or a flag phrase can't
+be seen or timed. This work makes the guard's equipment move, and gives the designer a
+place on the timeline to put those moves.
+
+## Goals
+
+1. Guard Position cues draw in the 3D View: the positions (set, port, present and the new
+   ones below) and the momentary moves (spins and tosses).
+2. A move is on time the way staff count it: a toss releases on its first count and is
+   caught on its last, and the hold resumes on the next count (technique.md, "Counting
+   and facing").
+3. A move works at any cue length and any tempo without a separate asset per length.
+4. A designer can place, stretch, move and delete Position cues on the timeline.
+5. Each move can be checked by eye against a reference video, count by count.
+
+## Non-goals (this round)
+
+- Exchanges (a piece passed or thrown to another performer).
+- Double swing flag work and left-hand-only tosses. The renderer has one prop bone, on
+  the right hand.
+- Importing work from `.3dz` or `.drl`. Those files carry no toss or spin data.
+- Cloth simulation. The silk stays a shader effect (ADR 0010 D-17).
+- A user-facing format for writing new moves. Moves are built in.
+- Body choreography under the equipment (lunges, turns, dance). The feet keep following
+  the drill.
+
+## Anti-goals
+
+- A move that floats: a catch that lands off the count, or a piece that slides in the
+  hand while the performer marches.
+- A piece that passes through the body or the head on a normal-size performer.
+- A cost per guard performer that drops the frame rate of a full band.
+
+## What exists (timeline/main at c3c701124)
+
+- Models: `view3d/core/instruments/guard.ts` builds `flag6`, `swingFlag`,
+  `doubleSwingFlag`, `rifle`, `sabre` in an instrument frame: origin at the right-hand
+  grip, +Z along the pole or blade.
+- Holds: `view3d/core/instruments/holds.ts`. `HoldState` is `up | carry | trail`; each
+  family has one arm pose per state. `poseArms` (`window/performers/marchers/armPose.ts`)
+  turns a `Hold` into arm bone rotations.
+- Channel: `core/marchers/hornChannel.ts` turns compiled Position segments into
+  `HornEvent`s. `hornHoldOf` knows only the three horn values, so every guard value
+  "keeps the hold underneath".
+- Bake: `render/channelBake.ts`. A Horn row is a hold (one sample) or a slerp between two
+  holds. `HornRowSpec.propPath` lets the prop bone leave the hand, played with
+  `propInBody`. Only tests use it. Rows are baked lazily by name (`hold:…`, `trans:…`,
+  `window/performers/marchers/hornRows.ts`).
+- Silk: a stateless vertex-shader wave driven by the show clock, ground speed and turn
+  rate (`core/instruments/silkWave.ts`). It follows the prop bone.
+- Cues: `packages/core/src/cues/library.ts` has `flag.set`, `flag.port`,
+  `flag.dropSpin`, `flag.toss1`, `rifle.portArms`, `rifle.present`, `rifle.dropSpin`,
+  `rifle.toss1`, `rifle.toss2`, `sabre.set`, `sabre.toss1`. Values are checked in code,
+  so a new value needs no migration.
+- Timeline lanes: `moves | equipment | facing | visible`. No Position lane.
+- Known wrong today: a flag performer draws the present pose although the cue default is
+  `flag.set`. The window's default hold is `up` (`DEFAULT_HOLD` in `windowHorn.ts`, also
+  read in `performerChannel.ts`, `Performers.tsx` and `figureLooks.ts`), and
+  `planHornChannel` ignores a default segment's value.
+- Skeleton: 23 bones, no fingers or wrists.
+
+## Approaches
+
+1. **Written moves (chosen).** A move is data keyed in counts: where the piece is, which
+   hand holds it where, and for a toss the release, the turns and the catch. The player
+   computes the arc from the time in the air and solves the arms onto the grip points.
+   It stretches to any length and tempo, uses the bake hook that is already there, and
+   can be unit-tested and reviewed as code.
+2. **Capture from video through om-pose.** Rejected: om-pose tracks bodies only, a
+   spinning rifle blurs at 30 frames a second, the skeleton has no hands to track, and
+   tutorial footage is not ours to ship. Videos are used as timing references instead.
+3. **Hand-keyed clips in Blender.** Rejected: it needs a new prop rig and exporter, one
+   clip per move per length, and it can't be reviewed or tested as code.
+
+The owner picked 1 on 2026-12-10.
+
+## Design
+
+### A move
+
+A guard move is a plain-data description in `view3d/core/guard/` (no three.js, no React;
+the `core/` boundary of ADR 0010 D-1). One file per family holds that family's moves, and
+a registry maps a cue value id to its move. A move says:
+
+- the cue value it plays (`builtin:rifle.toss1`) and the family it fits;
+- the position it starts from and the position it ends in;
+- its natural length in counts and how it meets another length (below);
+- keys at count offsets: the piece's pose in body space, and for each hand either a grip
+  point along the piece or a free target (a follow-through, a ready-to-catch hand);
+- for a toss, one air phase: release key, catch key, turns, and plane (toaster,
+  parallel or 45).
+
+A pure sampler answers, for a move, a cue length, a tempo and a point in the move: the
+piece's pose, the two hand targets, and a head tilt. Everything else is built on that
+function, including the tests and the scrub page.
+
+The exact types are the builder's to settle. The requirement is that the three move
+agents can each add a move by editing only their family's file.
+
+### Lengths and counts
+
+- **Toss:** a cue of length L on count c releases on the click of c and is caught on the
+  click of c + L - 1. The prep (the dip and push) leads into c, the way a transition
+  leads into its count, and takes half a count. The catch settles into the end position
+  by the next click. The turns are fixed by the value (a single is one turn); a longer
+  cue means a higher, slower toss, not more turns.
+- **Spin:** loops. A cue of length L spins for L counts and stops in its end position.
+  A drop spin is half a turn per count on flag and one turn per count on rifle and sabre
+  (technique.md).
+- **Position:** lasting, as today. Moving between two positions takes the cue's
+  transition length and uses the existing transition rows.
+- **Catches on an "and".** Cue lengths stay whole counts, so there is no migration. A
+  move's data may put its catch half a count before the cue's last click, and the settle
+  fills the rest. Defaults (my call, to be checked at the first review): single length 2
+  (1 count in the air), double length 3 caught on "2-and" (1.5), triple length 3 (2),
+  quad length 4 caught on "3-and" (2.5), pop length 1 (half a count), spins 2.
+- A toss is never shorter than its default minus one count. A flag drop spin of odd
+  length spins for L - 1 counts and stands upright on the last one.
+- **The hold underneath.** A move blends in from whatever position the performer is
+  holding during its prep, and back to the underlying position during the settle. The
+  cue compile is not changed: the underlying lasting value returns on the count after
+  the move, as today. So a `work:` row is also keyed by the position it starts from.
+- **Between two guard positions** the piece's pose is interpolated and both hands stay
+  on their grip points, through the same sampler as a move. The plain arm slerp of the
+  horn transition rows lets a hand leave a 6 ft pole, so guard positions don't use it.
+
+### The arc
+
+The piece's balance point follows a parabola from release to catch while the piece turns
+about it at a constant rate. The rise follows from the time in the air:
+rise = g x t² / 8, about 1 ft for half a second, 4 ft for one second, 9 ft for a second
+and a half. So the same counted toss is higher at a slower tempo, as it is on a field.
+
+Bake rows are keyed in counts, so the arc's height is baked for the tempo at the release,
+rounded to a bucket, and the row name carries the length and the bucket. The rise is
+clamped (builder picks the limits; start with 1 ft to 20 ft). Balance points: rifle near
+the bolt, sabre toward the hilt, flag near the middle of the pole.
+
+### In the renderer
+
+- `HornEvent` gains a kind for a move: which move, its length, where it starts. The
+  planner emits one for a momentary Position segment whose value has a move, and a hold
+  for a guard position value. Values with no move still keep the hold underneath.
+- Guard positions stop being squeezed into `up | carry | trail`. A guard Position value
+  maps to its own hold pose. Fix the default while there: a flag performer with no cue
+  draws `flag.set`.
+- A new kind of Horn row samples a move: at each sample the arms are solved onto the
+  sampler's hand targets and the prop bone takes the sampler's pose. `poseArms` aims
+  bones at a wrist and an elbow it is given; the elbow solve is private to `holds.ts`
+  (`elbowFor`, `armTo`), so it is exported and each hand target carries a fingers
+  direction and an elbow hint. Rows are named `work:…`, like `hold:` and `trans:`.
+- **Requirement:** today the whole bake texture is rebuilt whenever the set of row names
+  changes (`useMarcherBodies.ts`). Dragging a toss's end, or a tempo ramp, must not
+  rebuild it at every step. The builder chooses how: coarse tempo buckets, a height
+  scale applied when the row is played, a debounce, or an incremental bake.
+- The piece is positioned by the move for the whole row, in the hand or in the air, so
+  hand-to-hand passes need no second prop bone.
+- **Requirement:** the piece must not slip against the hands while the performer marches,
+  and a toss thrown on the move travels with the performer. `propInBody` as it stands
+  takes the prop out of the chest's motion, so the builder decides whether the move's
+  pose is chest-relative, body-relative, or switches at release and catch.
+- The head tilts up to follow a toss; the neck and head already belong to this channel.
+
+### Silk
+
+The silk shader gets the pole's turn rate and plane from the move that is playing, which
+is known from the move without any stored state. The free edge trails the pole's motion,
+opens fully at a steady spin, and collapses toward the pole at the top of a toss and at
+a change of direction.
+
+### Cues and the timeline
+
+- New library values for the first move set (below). No migration. An older build shows
+  an unknown value as a flag, as ADR 0015 already accepts.
+- A Position lane next to the Equipment lane, built the same way
+  (`components/timeline/cues/EquipmentLane.tsx`, `cues/equipmentLane.ts`,
+  `useCueCommands.ts`): place a cue for the selected performers, drag a momentary cue's
+  end to change its length, move it, delete it, with ⌘K actions and the right-click menu.
+  It covers every Position value, winds and battery included.
+- The lane follows the Facing lane's keyframe model, as #1297 says, including an
+  editable transition length on a lasting cue. Where the issue and the compile disagree
+  about which side of the count a transition sits on, the compile wins.
+- The 2D figures show the guard position through `LookState`
+  (`window/performers/performerChannel.ts`, ADR 0019 rule 4). During a move they show
+  the position underneath. A mark for a move in progress is left for later.
+
+### First move set
+
+| Piece | Positions | Spins and work | Tosses |
+|---|---|---|---|
+| Flag | set, port, right shoulder, left shoulder, angle, flat right, flat left, front present, slam right, slam left | drop spin, speed spin, cone, flourish | pop, single, 45, parallel |
+| Rifle | port arms, present, right flat, left flat | drop spin, right spin, left spin | single, double, triple, quad, parallel |
+| Sabre | set, present | drop spin, right spin, flourish | hilt single, hilt double, blade single |
+
+Existing ids keep their names. Each agent may drop a move it can't make read correctly
+and must say so; a wrong move is worse than a missing one.
+
+### The scrub page
+
+A new entry point in the 3D web preview (`pnpm --dir apps/desktop view3d-web:dev`, the
+real renderer; today it only opens a demo show from `?demo=`) that shows one performer and lets the reviewer pick the piece, the move, the
+length and the tempo, scrub by half counts, and look from the front and the side. It can
+write a contact sheet: one frame per half count, front and side. The contact sheet is the
+evidence each move PR attaches, and what the owner compares with the videos.
+
+## Work packages
+
+Each box gets its own worktree and branch off `timeline/main` (or off the branch it
+depends on) and its own PR to `AlexDumo/OpenMarch-timeline`, with a GIF. Follow
+[WORKER.md](../WORKER.md) for checks, except that these boxes are not phase packages and
+don't use `coord.sh`.
+
+| Box | What | Depends on | Owns |
+|---|---|---|---|
+| A | Move format, sampler, arc, move events, `work:` rows, guard positions as their own holds and on the 2D figures, the scrub page. Proven with rifle port arms, rifle present, rifle single toss and flag drop spin | – | `view3d/core/guard/`, `hornChannel.ts`, `equipmentSpans.ts`, `hornRows.ts`, `channelBake.ts`, `marcherMotion.ts`, `performerChannel.ts`, `Performers.tsx`, `figureLooks.ts`, `bakeFigures.ts`, the splits below, the scrub page |
+| B | The rest of the flag positions and moves, and the flag default | A | the flag move, hold and library files; `docs/3d/guard/flag.md` |
+| C | The rest of the rifle positions and moves | A | the rifle move, hold and library files; `docs/3d/guard/rifle.md` |
+| D | Sabre positions and moves | A | the sabre move, hold and library files; `docs/3d/guard/sabre.md` |
+| E | Silk follows the pole | A | `silkWave.ts`, `silkMotion.ts`, `silkSet.ts`, the silk's inputs in `Performers.tsx` |
+| F | Position lane and commands (#1297) | – | `apps/desktop/src/cues/`, `components/timeline/cues/`, `timeline/timelineLanes.ts`, `shortcuts/definitions.ts`, `menuActions.ts`, `TimelineModePanel.tsx`, locale files, `docs:reference` output |
+| H | Review pass against the videos, fixes, frame budget with a full guard | B to F | – |
+| I | Fold `docs/3d/guard/*.md` into technique.md; performer-behavior.md, user guide, the decision record once agreed | H | docs |
+
+So that B, C and D never edit the same file, A does three things before it finishes:
+
+- splits the guard values out of `library.ts` into one file per family, joined into
+  `CUE_LIBRARY` by one index that B, C and D don't touch;
+- moves the guard holds out of `holds.ts` into one file per family, keyed by Position
+  value, not by `HoldState`;
+- pre-wires the move registry so adding a move is one entry in the family's own file.
+
+A's sampler also exposes the pole's turn rate and plane, which is all E needs from it.
+Swing flags and double swing flags keep down 45 and ignore flag moves.
+
+The positions A builds: rifle port arms is today's pose, level at the waist (the owner's
+ruling in technique.md); rifle present is a first take, vertical in front of the body
+center with both hands. B decides what flag set looks like and shows it at review,
+because it changes how every flag performer in every existing show stands.
+
+The move agents work from the written tables in the reference pack. Matching each move to
+video, with the video and time recorded, is H's job with the owner, in a browser.
+
+After A, the owner checks the rifle single and the flag drop spin before B to F start.
+
+## Checks
+
+- Sampler unit tests: the piece is in the hand at both ends and matches the start and end
+  positions; release and catch land on their clicks; the apex matches the tempo; the
+  turns are whole; hand targets stay within arm's reach; no sample puts the piece inside
+  the torso or head volume.
+- `pnpm --dir apps/desktop exec tsc --noEmit`, `vitest run src/view3d`, the core cue
+  tests, `format:check`, `lint:check`, `spellcheck`. A new action needs
+  `docs:reference` regenerated.
+- A contact sheet per move in the PR, and a GIF from the running app.
+- H: `view3d-bench` with 40 guard performers tossing together, against the bench's
+  numbers on `timeline/main`.
+
+## Left to the builder
+
+- The move and key types, and the sampler's signature.
+- How a `work:` row is named, bucketed by tempo, and evicted.
+- Whether the piece rides the chest, the body, or switches at release and catch.
+- Easing in the hands, the size of the prep dip, and the catch give.
+- The scrub page's layout.
+
+## Open
+
+- Sabre has no count-by-count written source. D works from the listed videos and marks
+  each move "first take" in technique.md until the owner or a guard instructor checks it.
+- None of the reference videos has been watched yet. Each move agent records the video
+  and time it matched in technique.md.
