@@ -1,8 +1,9 @@
 /**
  * The color guard's families: each one's positions (as holds) and moves,
- * in a file of its own (`flag.ts`, `rifle.ts`, `sabre.ts`). This is the
- * only file that names all three. Positions are addressed by their Position
- * cue value's id, without the "builtin:" prefix. Pure: no three.js.
+ * in a file of its own (`flag.ts`, `rifle.ts`, `sabre.ts`). This file joins
+ * them into one registry; `holds.ts` also imports the three for its hold
+ * tables. Positions are addressed by their Position cue value's id, without
+ * the "builtin:" prefix. Pure: no three.js.
  */
 import {
     hold,
@@ -35,8 +36,9 @@ export const GUARD_FAMILIES: Readonly<Record<GuardFamilyId, GuardFamily>> = {
 /** A hold by state, as today, or by guard position id. */
 export type HoldRef = HoldState | `${GuardFamilyId}.${string}`;
 
-const isGuardFamily = (family: HoldFamily): family is GuardFamilyId =>
-    family in GUARD_FAMILIES;
+/** Own keys only: "constructor" and the like are not families. */
+const isGuardFamily = (family: string): family is GuardFamilyId =>
+    Object.hasOwn(GUARD_FAMILIES, family);
 
 const isHoldState = (ref: HoldRef): ref is HoldState =>
     ref === "up" || ref === "carry" || ref === "trail";
@@ -44,10 +46,10 @@ const isHoldState = (ref: HoldRef): ref is HoldState =>
 /** The hold `ref` names in `family`; a position of another family gives the family's "up". */
 export function holdOf(family: HoldFamily, ref: HoldRef): Hold {
     if (isHoldState(ref)) return hold(family, ref);
-    const own = isGuardFamily(family)
-        ? GUARD_FAMILIES[family].positions[ref]
-        : undefined;
-    return own ?? hold(family, "up");
+    const positions = isGuardFamily(family)
+        ? GUARD_FAMILIES[family].positions
+        : {};
+    return Object.hasOwn(positions, ref) ? positions[ref] : hold(family, "up");
 }
 
 const BUILTIN = "builtin:";
@@ -57,8 +59,8 @@ export function guardPositionOf(value: string | null): HoldRef | null {
     if (!value?.startsWith(BUILTIN)) return null;
     const id = value.slice(BUILTIN.length);
     const family = id.slice(0, id.indexOf("."));
-    if (!(family in GUARD_FAMILIES)) return null;
-    return id in GUARD_FAMILIES[family as GuardFamilyId].positions
+    if (!isGuardFamily(family)) return null;
+    return Object.hasOwn(GUARD_FAMILIES[family].positions, id)
         ? (id as HoldRef)
         : null;
 }

@@ -46,6 +46,15 @@ describe("guard positions", () => {
         expect(guardPositionOf(null)).toBeNull();
     });
 
+    it("a value naming a key every object inherits is not a position", () => {
+        expect(guardPositionOf("builtin:constructor.x")).toBeNull();
+        expect(guardPositionOf("builtin:rifle.constructor")).toBeNull();
+        expect(guardPositionOf("builtin:toString")).toBeNull();
+        expect(holdOf("rifle", "rifle.constructor")).toEqual(
+            hold("rifle", "up"),
+        );
+    });
+
     it("every hand of every guard position is within reach", () => {
         for (const id of Object.keys(GUARD_FAMILIES) as GuardFamilyId[]) {
             for (const [name, h] of Object.entries(
