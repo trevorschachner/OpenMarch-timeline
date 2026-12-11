@@ -12,13 +12,22 @@ import {
     writeChannelState,
     writeFeetState,
 } from "@/view3d/render/channelState";
-import { guardMoveById, holdOf } from "@/view3d/core/guard";
+import {
+    GUARD_FAMILIES,
+    guardMoveById,
+    holdOf,
+    type GuardFamily,
+    type GuardFamilyId,
+    type HoldRef,
+} from "@/view3d/core/guard";
+import { holdId } from "@/view3d/core/instruments/holds";
 import { frameOf, toFrame } from "@/view3d/core/guard/frame";
 import { PALM } from "@/view3d/core/guard/pose";
-import { moveSpan, sampleMove } from "@/view3d/core/guard/sample";
+import { moveSpan, playedLength, sampleMove } from "@/view3d/core/guard/sample";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
 import {
     changeRowName,
+    holdRowName,
     hornPlay,
     hornRowSpec,
     hornRowsOf,
@@ -110,6 +119,60 @@ describe("row names", () => {
             "nope:rifle:up",
         ])
             expect(hornRowSpec(bad, skeleton), bad).toBeNull();
+    });
+
+    it("has a bake row for every registered position and move", async () => {
+        const { skeleton } = (await fixture()).mesh;
+        let rows = 0;
+        const baked = (name: string) => {
+            rows++;
+            expect(hornRowSpec(name, skeleton), name).not.toBeNull();
+        };
+        for (const [family, { positions, moves }] of Object.entries(
+            GUARD_FAMILIES,
+        ) as [GuardFamilyId, GuardFamily][]) {
+            const refs: HoldRef[] = [
+                "up",
+                ...(Object.keys(positions) as HoldRef[]),
+            ];
+            for (const ref of refs) {
+                baked(holdRowName(holdId(family, ref)));
+                baked(changeRowName(family, "up", ref));
+                baked(changeRowName(family, ref, "up"));
+            }
+            for (const [id, move] of Object.entries(moves)) {
+                expect(move.id, id).toBe(id);
+                const length = playedLength(move, 4);
+                for (const ref of refs) {
+                    const name = workRowName(family, id, ref, ref, length, 0.5);
+                    baked(name);
+                    // and it is the move's row, at the length asked for
+                    expect(hornRowSpec(name, skeleton)?.frames, name).toBe(
+                        moveSpan(move, length).total * SAMPLES_PER_COUNT,
+                    );
+                }
+            }
+        }
+        expect(rows).toBeGreaterThan(10);
+    });
+
+    it("parses ids with more dots, hyphens and underscores", async () => {
+        const { skeleton } = (await fixture()).mesh;
+        // an unknown position poses as the family's "up", so a name that
+        // parses gives a spec and one that doesn't gives null
+        for (const ref of [
+            "rifle.right.shoulder",
+            "rifle.flat-left_2",
+        ] as HoldRef[])
+            for (const name of [
+                holdRowName(holdId("rifle", ref)),
+                changeRowName("rifle", "up", ref),
+                workRowName("rifle", "rifle.toss1", ref, "up", 2, 1),
+            ])
+                expect(hornRowSpec(name, skeleton), name).not.toBeNull();
+        // ":" and ">" split the names, so an id can't hold them
+        expect(hornRowSpec("hold:rifle:rifle.pre:sent", skeleton)).toBeNull();
+        expect(hornRowSpec("hold:rifle:rifle.pre>sent", skeleton)).toBeNull();
     });
 
     it("names a move's row and the hold under it, a gpos row for a change of position, a trans row between horn states", () => {
@@ -360,7 +423,8 @@ describe("a work row composed onto a marching clip", () => {
 });
 
 describe("the bake time of a sampled row", () => {
-    it("logs the time to bake a toss and a spin", async () => {
+    // BAKE_TIMES=1 prints the times
+    it("bakes a toss and a spin, and logs the time when asked", async () => {
         const f = await fixture();
         const { skeleton } = f.mesh;
         const feet = { attention: f.clips.get("attention")! };
@@ -385,13 +449,14 @@ describe("the bake time of a sampled row", () => {
                 times.push(performance.now() - t0 - empty);
                 frames = bake.rows[name].frames;
             }
+            expect(frames).toBeGreaterThan(0);
+            if (!process.env.BAKE_TIMES) continue;
             // eslint-disable-next-line no-console -- the measurement this test exists to report
             console.info(
                 `bake ${name}: ${frames} frames, ` +
                     `${Math.min(...times).toFixed(1)} ms ` +
                     `(best of 3, over a ${empty.toFixed(1)} ms bake without it)`,
             );
-            expect(frames).toBeGreaterThan(0);
         }
     });
 });

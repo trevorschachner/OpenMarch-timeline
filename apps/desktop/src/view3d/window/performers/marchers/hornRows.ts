@@ -196,14 +196,20 @@ export function hornRowsOf(
     return [...out];
 }
 
+/**
+ * An id's part after its family: letters, digits, hyphens and underscores,
+ * with more dots between ("toss.quad", "drop-spin_45"). Never ":" or ">",
+ * which the row names split on.
+ */
+const ID_PART = "(?:\\.[A-Za-z0-9_-]+)";
 /** A hold's name in a row name: a horn state ("up") or a guard position ("rifle.present"). */
-const REF = "([a-z]+(?:\\.[A-Za-z0-9]+)?)";
+const REF = `([A-Za-z]+${ID_PART}*)`;
 const NUM = "([0-9]+(?:\\.[0-9]+)?)";
 const HOLD_ROW = new RegExp(`^hold:([A-Za-z]+):${REF}$`);
 const TRANSITION_ROW = new RegExp(`^trans:([A-Za-z]+):${REF}>${REF}$`);
 const CHANGE_ROW = new RegExp(`^gpos:([A-Za-z]+):${REF}>${REF}$`);
 const WORK_ROW = new RegExp(
-    `^work:([A-Za-z]+):([a-z]+\\.[A-Za-z0-9]+):${REF}>${REF}:L${NUM}:a${NUM}$`,
+    `^work:([A-Za-z]+):([A-Za-z]+${ID_PART}+):${REF}>${REF}:L${NUM}:a${NUM}$`,
 );
 
 /** A row sampled from `hold`, a pose per point `u` (0 to 1) of the row. */
