@@ -6,7 +6,7 @@ import {
 } from "@/view3d/core/marchers/hornChannel";
 import { compileWindowCues } from "../marchers/marcherMotion";
 import { windowHornEvents } from "../windowHorn";
-import { hornRowsOf } from "../marchers/hornRows";
+import { hornPlay, hornRowsOf } from "../marchers/hornRows";
 
 // 16 counts; beat 58 is count 8
 const beats = Array.from({ length: 16 }, (_, k) => ({
@@ -90,5 +90,32 @@ describe("the window's horn channel", () => {
         expect(sectionCueCarry("Flag")).toBe("flag");
         expect(sectionCueCarry("Rifle")).toBe("rifle");
         expect(sectionCueCarry("Mystery")).toBe("none");
+    });
+});
+
+describe("a guard move before it has rows of its own", () => {
+    const toss = {
+        from: 4.5,
+        to: 8,
+        state: "rifle.present" as const,
+        fromState: "up" as const,
+        work: { move: "rifle.toss1", length: 2, airSeconds: 0.5 },
+    };
+    const rows = {
+        "hold:rifle:rifle.present": { row: 3, frames: 1, counts: 1 },
+        "trans:rifle:up>rifle.present": { row: 4, frames: 30, counts: 1 },
+    };
+
+    it("names only the hold row of the position underneath", () => {
+        expect(hornRowsOf([toss], "rifle")).toEqual([
+            "hold:rifle:rifle.present",
+        ]);
+    });
+
+    it("plays that hold row, not a transition", () => {
+        expect(hornPlay(toss, "rifle", rows)).toMatchObject({
+            row: 3,
+            once: false,
+        });
     });
 });

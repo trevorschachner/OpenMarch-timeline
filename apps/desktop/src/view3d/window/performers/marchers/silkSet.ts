@@ -29,7 +29,7 @@ import { writeMatrix } from "@/view3d/render/instanced-marchers.js";
 import { STAND_Y } from "../performerData";
 import { COMPOSED_BONE_SHADER, type Composer } from "@/view3d/render/composer";
 import { instrumentModel, type Detail } from "@/view3d/core/instruments";
-import { hold as holdFor } from "@/view3d/core/instruments/holds";
+import { holdOf } from "@/view3d/core/guard";
 import type { SilkSpec } from "@/view3d/core/instruments/model";
 import {
     SILK_GRID,
@@ -480,7 +480,7 @@ function addSilks(
     if (!specs) {
         // silk specs don't depend on the detail; the pieces aren't used
         const model = instrumentModel(carry.model, "low", carry.options ?? {});
-        const h = holdFor(carry.family, u.options.hold);
+        const h = holdOf(carry.family, u.options.hold);
         const frameOf = instrumentFrames(skeleton, poseArms(skeleton, h), h);
         specs = (model.silks ?? []).map((spec) => {
             const f = frameOf(spec.bone ?? model.bone ?? "handR");

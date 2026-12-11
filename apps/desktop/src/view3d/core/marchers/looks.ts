@@ -35,7 +35,7 @@ import {
 } from "../instruments/catalog";
 import { bassSizesFor } from "../instruments/battery";
 import type { GuardModelId, ModelOptions } from "../instruments/model";
-import type { HoldState } from "../instruments/holds";
+import type { HoldRef } from "../guard";
 import {
     DEFAULT_GUARD_UNIFORM_PRESET,
     DEFAULT_UNIFORM_PRESET,
@@ -266,7 +266,8 @@ export interface UniformLook {
         silk: UniformPresetId | null;
         /** Gold lacquer ("brass") or silver lacquer. */
         finish: Finish;
-        hold: HoldState;
+        /** A horn state or a guard position */
+        hold: HoldRef;
         /**
          * The flats artwork painted over the palette (`uniformArtwork.ts`): a
          * built-in's id or a show's pack; absent or null for palette only.
@@ -303,7 +304,7 @@ export function fillToNumber(c: RgbaColor): number {
  */
 export function sectionUniform(
     section: string,
-    hold: HoldState = "up",
+    hold: HoldRef = "up",
     options?: ModelOptions,
     fill?: number,
     guard?: GuardModelId,

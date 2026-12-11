@@ -10,13 +10,25 @@
  *   hold until its next event (D-3).
  * - A performer whose Equipment never leaves their section's usual piece
  *   gets nothing here, so a show without Equipment cues draws as before.
+ * - The channel's guard moves and positions play only on a piece of their
+ *   family: a move plays in the piece in hand at its release, and ends
+ *   where an Equipment cue takes that piece away; a move of another family
+ *   (a flag spin for a swing flag) plays nothing. A position that is one
+ *   of the piece's horn states (the rifle's port arms is its "up") is
+ *   named by that state, so changing to it changes nothing.
  *
  * Pure: no three.js.
  */
 import type { CueSegment, PerformerCarry } from "@openmarch/core";
 import { carryForModel, type Carry } from "../instruments/catalog";
 import { modelOfValue } from "@/cues/equipmentItems";
-import type { HoldFamily, HoldState } from "../instruments/holds";
+import {
+    hold,
+    HOLD_STATES,
+    type HoldFamily,
+    type HoldState,
+} from "../instruments/holds";
+import { guardMoveOf, holdOf, type HoldRef } from "../guard";
 import { DEFAULT_SILK_SHAPE, type SilkShapeId } from "../sizes/silkShapes";
 import { performerCarryOf, type HornEvent } from "./hornChannel";
 
@@ -137,17 +149,69 @@ export interface HeldHornEvent extends HornEvent {
     held: number;
 }
 
+const isHoldState = (ref: HoldRef): ref is HoldState =>
+    (HOLD_STATES as readonly HoldRef[]).includes(ref);
+
+/**
+ * `ref` by the horn state that is the same hold in `family`, if one is
+ * (the rifle's port arms is its "up"; another family's position is the
+ * family's "up", as `holdOf` plays it), else `ref`.
+ */
+function familyRef(family: HoldFamily, ref: HoldRef): HoldRef {
+    if (isHoldState(ref)) return ref;
+    const h = holdOf(family, ref);
+    return HOLD_STATES.find((s) => hold(family, s) === h) ?? ref;
+}
+
+/** The guard move a work event plays (`HornEvent.work`). */
+const moveOf = (e: HornEvent) =>
+    e.work ? guardMoveOf(`builtin:${e.work.move}`) : null;
+
+/**
+ * `e` as it plays in `family`: null for a move of another family (or for
+ * empty hands), its holds named as `familyRef` names them, and a
+ * transition between two names of one hold a hold.
+ */
+function inFamily<E extends HornEvent>(
+    e: E,
+    family: HoldFamily | null,
+): E | null {
+    if (e.work && moveOf(e)?.family !== family) return null;
+    if (family === null) return e;
+    const state = familyRef(family, e.state);
+    const fromState =
+        e.fromState === null ? null : familyRef(family, e.fromState);
+    if (!e.work && fromState !== null && fromState === state)
+        return { ...e, to: e.from, state, fromState: null };
+    if (state === e.state && fromState === e.fromState) return e;
+    return { ...e, state, fromState };
+}
+
+/**
+ * The channel's `events` (from `planHornChannel`) for a performer who holds
+ * one piece, of `family`, all show: what fits it, as `heldHornEvents` plays
+ * each piece's events.
+ */
+export function familyHornEvents(
+    events: readonly HornEvent[],
+    family: HoldFamily | null,
+): HornEvent[] {
+    return events.flatMap((e) => inFamily(e, family) ?? []);
+}
+
 /**
  * The channel's `events` (from `planHornChannel`) over the performer's
- * pieces: each event plays in the family of the piece held when it lands,
- * and each change of piece starts on `defaultState`, the new piece's
- * default hold, until the next event. A transition that would start before
- * its piece is in hand starts on the swap.
+ * pieces: each event plays in the family of the piece held when it lands
+ * (a move, when it releases), and each change of piece starts on
+ * `defaultState`, the new piece's default hold, until the next event. A
+ * transition or move that would start before its piece is in hand starts
+ * on the swap, and a move ends at the next one. A move of another family
+ * than the piece's plays nothing.
  */
 export function heldHornEvents(
     events: readonly HornEvent[],
     equipment: SlotEquipment,
-    defaultState: HoldState,
+    defaultState: HoldRef,
 ): HeldHornEvent[] {
     const { carries, spans } = equipment;
     const spanAt = (c: number) => {
@@ -155,16 +219,18 @@ export function heldHornEvents(
         while (k + 1 < spans.length && spans[k + 1].from <= c) k++;
         return k;
     };
-    const tag = (e: HornEvent, k: number): HeldHornEvent => {
+    const tag = (e: HornEvent, k: number): HeldHornEvent | null => {
+        const { held } = spans[k];
+        const family = carries[held]?.family ?? null;
         const from = Math.max(e.from, spans[k].from);
-        return {
-            ...e,
-            from,
-            to: Math.max(e.to, from),
-            family: carries[spans[k].held]?.family ?? null,
-            held: spans[k].held,
-        };
+        // a move ends where its piece is taken away
+        const end = e.work ? (spans[k + 1]?.from ?? Infinity) : Infinity;
+        const to = Math.max(Math.min(e.to, end), from);
+        return inFamily({ ...e, from, to, family, held }, family);
     };
+    /** Where `e` lands: a move's release, a transition's click. */
+    const landsAt = (e: HornEvent) =>
+        e.work ? e.from + (moveOf(e)?.lead ?? 0) : e.to;
     // each swap first, so an event of its own on the same count wins
     const all = [
         ...spans.slice(1).map((s, n) => ({
@@ -179,8 +245,10 @@ export function heldHornEvents(
             ),
             order: 0,
         })),
-        ...events.map((e) => ({ e: tag(e, spanAt(e.to)), order: 1 })),
-    ].sort((a, b) => a.e.from - b.e.from || a.order - b.order);
+        ...events.map((e) => ({ e: tag(e, spanAt(landsAt(e))), order: 1 })),
+    ]
+        .filter((x): x is { e: HeldHornEvent; order: number } => x.e !== null)
+        .sort((a, b) => a.e.from - b.e.from || a.order - b.order);
     const out: HeldHornEvent[] = [];
     for (const { e } of all) {
         if (out.length > 0 && out[out.length - 1].from === e.from) out.pop();

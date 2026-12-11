@@ -9,6 +9,10 @@
  * 2. `performerLook` works out when it changes, from the compiled cues.
  * 3. `dressOptions` says what a dress changes of the uniform `sectionUniform` builds.
  *
+ * A pose is a hold: a horn state or a guard position (`HoldRef`). A guard move (a toss or spin)
+ * is in the poses, for the 3D View to play, but it is not a look: while it plays, the look is
+ * the position underneath, so the 2D figures show the position and nothing new for the move.
+ *
  * Only what changes the performer's own look belongs here. Where they stand, which way they face
  * and how they're lit move or tint the whole figure, and each view draws those live.
  *
@@ -16,9 +20,10 @@
  */
 import { heldAt, type CompiledCues } from "@openmarch/core";
 import type { Carry } from "@/view3d/core/instruments/catalog";
-import type { HoldState } from "@/view3d/core/instruments/holds";
+import type { HoldRef } from "@/view3d/core/guard";
 import type { HornEvent } from "@/view3d/core/marchers/hornChannel";
 import {
+    familyHornEvents,
     heldHornEvents,
     slotEquipment,
     type FlagOf,
@@ -34,8 +39,8 @@ export interface Dress {
 
 /** A performer's whole look at one moment: their dress, posed. */
 export interface LookState extends Dress {
-    /** How the piece is held; the default hold for empty hands */
-    readonly hold: HoldState;
+    /** How the piece is held: a horn state or guard position; the default hold for empty hands */
+    readonly hold: HoldRef;
 }
 
 /**
@@ -55,7 +60,8 @@ export interface PerformerLook {
     readonly dresses: readonly Dress[];
     /**
      * Their pose over the show, each event on a dress (`held`, an index into `dresses`) when
-     * they wear more than one: what the 3D View animates.
+     * they wear more than one: what the 3D View animates. Only the moves of their piece's family
+     * are in it.
      */
     readonly poses: readonly (HornEvent | HeldHornEvent)[];
     /** Each whole look once; the first is their own dress on the default hold */
@@ -79,7 +85,7 @@ export function dressOptions(dress: Dress): { carry: Carry | null } {
 /**
  * Performer `id`'s look over the show, given `base`, the piece their own uniform carries.
  * Equipment cues change their dress (D-6), Position cues their hold (D-3); a new piece starts on
- * the default hold, and empty hands hold nothing.
+ * the default hold, and empty hands hold nothing. A move plays over the hold underneath it.
  */
 export function performerLook(
     compiled: CompiledCues,
@@ -98,14 +104,14 @@ export function performerLook(
     });
     const poses: readonly (HornEvent | HeldHornEvent)[] = equipment
         ? heldHornEvents(holds, equipment, DEFAULT_HOLD)
-        : holds;
+        : familyHornEvents(holds, base?.family ?? null);
     const dresses: Dress[] = (equipment?.carries ?? [base]).map((carry) => ({
         carry,
     }));
     const looks: LookState[] = [];
     // dresses are distinct, so a dress and a hold name a look
     const keys = new Map<string, number>();
-    const lookOf = (d: number, hold: HoldState) => {
+    const lookOf = (d: number, hold: HoldRef) => {
         const dress = dresses[d];
         const held = dress.carry === null ? DEFAULT_HOLD : hold;
         const key = `${d} ${held}`;
@@ -120,12 +126,13 @@ export function performerLook(
     lookOf(0, DEFAULT_HOLD);
     const events = poses.map((e): LookEvent => {
         const d = "held" in e ? e.held : 0;
+        // a move shows the position underneath: no look of its own, and nothing to fade from
         return {
             from: e.from,
             to: e.to,
             look: lookOf(d, e.state),
             fromLook:
-                e.fromState !== null && e.to > e.from
+                !e.work && e.fromState !== null && e.to > e.from
                     ? lookOf(d, e.fromState)
                     : null,
         };

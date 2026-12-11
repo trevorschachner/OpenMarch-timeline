@@ -8,6 +8,7 @@ import {
 } from "../../instruments/catalog";
 import {
     carryForValue,
+    familyHornEvents,
     heldHornEvents,
     slotEquipment,
 } from "../equipmentSpans";
@@ -204,5 +205,93 @@ describe("heldHornEvents", () => {
         expect(at(events, 12)).toEqual(["trumpet", "carry", 0]);
         // nothing starts before the horn is back in hand
         for (const e of events) if (e.from < 12) expect(e.to).toBeLessThan(12);
+    });
+
+    const position = (id: number, count: number, value: string, length = 2) =>
+        cue(id, "position", count, `builtin:${value}`, { length });
+
+    it("ends a rifle toss at a flag handed out inside it", () => {
+        const events = eventsOf("Color Guard", [
+            equipment(1, 0, "rifle"),
+            position(2, 5, "rifle.toss1"),
+            equipment(3, 6, "flag"),
+        ]);
+        const work = events.filter((e) => e.work);
+        expect(work).toEqual([
+            {
+                from: 4.5,
+                to: 6,
+                state: "up",
+                fromState: "up",
+                work: { move: "rifle.toss1", length: 2, airSeconds: 0.5 },
+                family: "rifle",
+                held: 1,
+            },
+        ]);
+        // the flag comes in on its count, on its default hold
+        expect(at(events, 6)).toEqual(["flag", "up", 0]);
+        // no flag event plays the rifle's move
+        for (const e of events)
+            if (e.family === "flag") expect(e.work).toBeUndefined();
+        for (const e of events) expect(e.to).toBeGreaterThanOrEqual(e.from);
+    });
+
+    it("drops a move whose family isn't the piece in hand at its release", () => {
+        // a swing flag fits flag cues, but plays no flag move
+        const events = eventsOf("Color Guard", [
+            equipment(1, 0, "swingFlag"),
+            position(2, 5, "flag.dropSpin"),
+        ]);
+        expect(events.some((e) => e.work)).toBe(false);
+        expect(events.every((e) => e.state === "up")).toBe(true);
+    });
+
+    it("plays port arms as the rifle's up, so changing to it changes nothing", () => {
+        const events = eventsOf("Color Guard", [
+            equipment(1, 0, "rifle"),
+            cue(2, "position", 4, "builtin:rifle.present", { transition: 2 }),
+            cue(3, "position", 8, "builtin:rifle.portArms", {
+                transition: 2,
+            }),
+        ]);
+        expect(events.map((e) => [e.from, e.to, e.fromState, e.state])).toEqual(
+            [
+                [0, 0, null, "up"],
+                [3, 4, "up", "rifle.present"],
+                [4, 4, null, "rifle.present"],
+                [7, 8, "rifle.present", "up"],
+                [8, 8, null, "up"],
+            ],
+        );
+    });
+});
+
+describe("familyHornEvents", () => {
+    const planned = (section: string, cues: CueInput[]) =>
+        planHornChannel(
+            compile(section, cues).compiled.segments(1, "position"),
+            {
+                defaultState: "up",
+                secondsPerCount: () => 0.5,
+            },
+        );
+
+    it("keeps a flag's spin, and drops it for a swing flag", () => {
+        const spin = cue(1, "position", 5, "builtin:flag.dropSpin", {
+            length: 2,
+        });
+        const events = planned("Color Guard", [spin]);
+        expect(familyHornEvents(events, "flag")).toEqual(events);
+        const swing = familyHornEvents(events, "swingFlag");
+        expect(swing.some((e) => e.work)).toBe(false);
+        expect(swing.every((e) => e.state === "up")).toBe(true);
+    });
+
+    it("returns the events as planned for a performer with no guard cue", () => {
+        const events = planned("Trumpet", [
+            cue(1, "position", 4, "builtin:horn.down", { transition: 2 }),
+        ]);
+        expect(familyHornEvents(events, "trumpet")).toEqual(events);
+        expect(familyHornEvents(events, null)).toEqual(events);
     });
 });
