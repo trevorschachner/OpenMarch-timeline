@@ -1,0 +1,51 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import { HOLD_STATES, hold, type HoldFamily } from "../../instruments/holds";
+import before from "./holds-before.json";
+
+/**
+ * Every family's hold in every state, as `hold()` gave it before the guard
+ * tables moved out of `holds.ts` (captured from the untouched code). Moving
+ * them must change nothing a performer draws.
+ */
+const FAMILIES: HoldFamily[] = [
+    "trumpet",
+    "mellophone",
+    "baritone",
+    "euphonium",
+    "trombone",
+    "bassTrombone",
+    "contra",
+    "sousaphone",
+    "flute",
+    "piccolo",
+    "clarinet",
+    "bassClarinet",
+    "sax",
+    "bariSax",
+    "snare",
+    "tenors",
+    "bass",
+    "cymbals",
+    "flag",
+    "swingFlag",
+    "doubleSwingFlag",
+    "rifle",
+    "sabre",
+];
+
+describe("hold() is unchanged by the guard split", () => {
+    it("covers every captured hold", () => {
+        expect(Object.keys(before).length).toBe(
+            FAMILIES.length * HOLD_STATES.length,
+        );
+    });
+    for (const family of FAMILIES)
+        for (const state of HOLD_STATES)
+            it(`${family}:${state}`, () => {
+                const now = JSON.parse(JSON.stringify(hold(family, state)));
+                expect(now).toEqual(
+                    (before as Record<string, unknown>)[`${family}:${state}`],
+                );
+            });
+});

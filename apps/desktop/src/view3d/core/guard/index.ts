@@ -1,0 +1,64 @@
+/**
+ * The color guard's families: each one's positions (as holds) and moves,
+ * in a file of its own (`flag.ts`, `rifle.ts`, `sabre.ts`). This is the
+ * only file that names all three. Positions are addressed by their Position
+ * cue value's id, without the "builtin:" prefix. Pure: no three.js.
+ */
+import {
+    hold,
+    type Hold,
+    type HoldFamily,
+    type HoldState,
+} from "../instruments/holds";
+import { FLAG } from "./flag";
+import type { GuardFamilyId, GuardMove } from "./move";
+import { RIFLE } from "./rifle";
+import { SABRE } from "./sabre";
+
+export type { GuardFamilyId } from "./move";
+
+export interface GuardFamily {
+    /** Position cue value (no "builtin:" prefix) to its hold, e.g. "rifle.present". */
+    positions: Readonly<Record<string, Hold>>;
+    /** Toss and spin cue values (no "builtin:" prefix) to their moves. */
+    moves: Readonly<Record<string, GuardMove>>;
+    /** The position a HoldState of "up" means for this family; absent keeps today's table. */
+    defaultPosition?: string;
+}
+
+export const GUARD_FAMILIES: Readonly<Record<GuardFamilyId, GuardFamily>> = {
+    flag: FLAG,
+    rifle: RIFLE,
+    sabre: SABRE,
+};
+
+/** A hold by state, as today, or by guard position id. */
+export type HoldRef = HoldState | `${GuardFamilyId}.${string}`;
+
+const isGuardFamily = (family: HoldFamily): family is GuardFamilyId =>
+    family in GUARD_FAMILIES;
+
+const isHoldState = (ref: HoldRef): ref is HoldState =>
+    ref === "up" || ref === "carry" || ref === "trail";
+
+/** The hold `ref` names in `family`; a position of another family gives the family's "up". */
+export function holdOf(family: HoldFamily, ref: HoldRef): Hold {
+    if (isHoldState(ref)) return hold(family, ref);
+    const own = isGuardFamily(family)
+        ? GUARD_FAMILIES[family].positions[ref]
+        : undefined;
+    return own ?? hold(family, "up");
+}
+
+const BUILTIN = "builtin:";
+
+/** The guard position a Position cue value names, or null. */
+export function guardPositionOf(value: string | null): HoldRef | null {
+    if (!value?.startsWith(BUILTIN)) return null;
+    const id = value.slice(BUILTIN.length);
+    const family = id.slice(0, id.indexOf("."));
+    if (!(family in GUARD_FAMILIES)) return null;
+    return id in GUARD_FAMILIES[family as GuardFamilyId].positions
+        ? (id as HoldRef)
+        : null;
+}

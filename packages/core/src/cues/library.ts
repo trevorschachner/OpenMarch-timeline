@@ -10,6 +10,10 @@ import type {
     CueValue,
     PerformerCarry,
 } from "./types";
+import { lasting, position } from "./library/define";
+import { values as flagValues } from "./library/guardFlag";
+import { values as rifleValues } from "./library/guardRifle";
+import { values as sabreValues } from "./library/guardSabre";
 
 const choice = (
     key: string,
@@ -38,47 +42,6 @@ export const GUARD_CARRIES: readonly PerformerCarry[] = [
     "rifle",
     "sabre",
 ];
-const FLAG: readonly PerformerCarry[] = ["flag"];
-const RIFLE: readonly PerformerCarry[] = ["rifle"];
-const SABRE: readonly PerformerCarry[] = ["sabre"];
-
-/** A value that is lasting unless its cue says otherwise. */
-const lasting = (
-    id: string,
-    type: CueType,
-    name: string,
-    label: string,
-    fits: readonly PerformerCarry[],
-    extra: Partial<CueValue> = {},
-): CueValue => ({ id: `builtin:${id}`, type, name, label, fits, ...extra });
-
-/** A Position value that changes over `transition` counts (1 is a snap). */
-const position = (
-    id: string,
-    name: string,
-    label: string,
-    fits: readonly PerformerCarry[],
-    extra: Partial<CueValue> = {},
-): CueValue =>
-    lasting(id, "position", name, label, fits, {
-        defaultTransition: 1,
-        ...extra,
-    });
-
-/** A toss or spin: momentary only, for `length` counts unless its cue says. */
-const toss = (
-    id: string,
-    name: string,
-    label: string,
-    fits: readonly PerformerCarry[],
-    length: number,
-): CueValue =>
-    lasting(id, "position", name, label, fits, {
-        natural: "momentary",
-        locked: true,
-        defaultLength: length,
-    });
-
 /**
  * A Facing value: lasting only, and instant (a snap) unless its cue gives a transition (fork
  * #993). Its turn leads into the cue's count, as every transition does (`transitionSegment`).
@@ -191,18 +154,10 @@ export const CUE_LIBRARY: readonly CueValue[] = [
     position("battery.playing", "Playing", "Play", ["battery"]),
     position("battery.sticksIn", "Sticks in", "In", ["battery"]),
     position("battery.sticksDown", "Sticks down", "Down", ["battery"]),
-    position("flag.set", "Flag set", "Set", FLAG),
-    position("flag.port", "Flag port", "Port", FLAG),
-    toss("flag.dropSpin", "Flag drop spin", "Drop", FLAG, 2),
-    toss("flag.toss1", "Flag single toss", "1x", FLAG, 2),
-    position("rifle.portArms", "Port arms", "Port", RIFLE),
-    position("rifle.present", "Present", "Pres", RIFLE),
-    toss("rifle.dropSpin", "Rifle drop spin", "Drop", RIFLE, 2),
-    toss("rifle.toss1", "Rifle single toss", "1x", RIFLE, 2),
-    toss("rifle.toss2", "Rifle double toss", "2x", RIFLE, 2),
-    position("sabre.set", "Sabre set", "Set", SABRE),
-    toss("sabre.toss1", "Sabre single toss", "1x", SABRE, 2),
-    lasting("silk.plain", "silk", "Plain silk", "Plain", FLAG),
+    ...flagValues,
+    ...rifleValues,
+    ...sabreValues,
+    lasting("silk.plain", "silk", "Plain silk", "Plain", ["flag"]),
     lasting("look.band", "look", "Band look", "Band", ALL_CARRIES),
     lasting("look.guard", "look", "Guard look", "Guard", ALL_CARRIES),
     facing("front", "Front", "Front"),
