@@ -67,7 +67,9 @@ export interface GuardMove {
         /**
          * Whole turns, signed. In the toaster plane + is counterclockwise
          * as the performer sees it; in the parallel and 45 planes + is
-         * counterclockwise seen from above.
+         * counterclockwise seen from above. On the 45 plane the performer,
+         * who faces it from below, sees that as clockwise: the opposite
+         * way round from a positive toaster turn.
          */
         turns: number;
         plane: Plane;

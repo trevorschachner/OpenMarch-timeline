@@ -220,7 +220,12 @@ function checkArms({ move, samples, fail }: Run): void {
                     `the ${name} wrist is ${d.toFixed(3)} m from its shoulder, out of reach`,
                 );
         }
-        if (s.inAir) continue;
+        const holding = (["right", "left"] as const).filter((h) => s.on[h]);
+        if (s.inAir) {
+            if (holding.length > 0)
+                fail(t, `the ${holding[0]} hand is on the piece in the air`);
+            continue;
+        }
         // a hand holds the piece when its wrist is a palm's length from the piece, end to end
         const off = (wrist: Vec3) => {
             const d = sub(wrist, frame.o);
@@ -229,12 +234,15 @@ function checkArms({ move, samples, fail }: Run): void {
             const past = Math.max(from - along, 0, along - to);
             return Math.hypot(...sub(d, mul(z, along)), past);
         };
-        const nearest = Math.min(off(right.wrist), off(left.wrist));
-        if (nearest > PALM + SLACK)
-            fail(
-                t,
-                `no hand is on the piece: the nearest wrist is ${nearest.toFixed(3)} m from it`,
-            );
+        if (holding.length === 0) fail(t, "no hand is on the piece");
+        for (const hand of holding) {
+            const d = off(s.hold[hand].wrist);
+            if (d > PALM + SLACK)
+                fail(
+                    t,
+                    `the ${hand} hand is on the piece by the sample, but its wrist is ${d.toFixed(3)} m from it`,
+                );
+        }
     }
 }
 

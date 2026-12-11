@@ -100,7 +100,33 @@ describe("checkMove", () => {
             },
         };
         expect(() => checkMove(far, rifle)).toThrow(
-            /no hand is on the piece: the nearest wrist is \d\.\d{3} m from it/,
+            /the (right|left) hand is on the piece by the sample, but its wrist is \d\.\d{3} m from it/,
+        );
+    });
+
+    it("fails a hand said to be on the piece that is past its end, though the other hand holds it", () => {
+        // the right hand is on the fore-end; the left is on the rifle's line 0.4 m past the muzzle
+        const hands = { right: { on: 0.3 }, left: { on: 1.0 } };
+        const half: GuardMove = {
+            ...TOSS,
+            keys: [
+                {
+                    ...TOSS.keys[1],
+                    ...hands,
+                    piece: level([-0.5, 1.3, 0.3]),
+                },
+            ],
+            air: {
+                ...TOSS.air!,
+                catch: {
+                    ...TOSS.air!.catch,
+                    ...hands,
+                    piece: level([-0.5, 1.2, 0.3]),
+                },
+            },
+        };
+        expect(() => checkMove(half, rifle)).toThrow(
+            /the left hand is on the piece by the sample, but its wrist is \d\.\d{3} m from it/,
         );
     });
 

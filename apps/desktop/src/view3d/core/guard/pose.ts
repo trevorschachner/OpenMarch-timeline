@@ -4,10 +4,8 @@
  * elbows are solved last, from the blended wrists. Pure: no three.js.
  */
 import {
-    FOREARM,
     SHOULDER_L,
     SHOULDER_R,
-    UPPER_ARM,
     add,
     elbowFor,
     mul,
@@ -55,6 +53,19 @@ export interface Pose {
     right: Reach;
     left: Reach;
     head: Head;
+    /** Whether each hand is holding the piece. */
+    on: Record<Side, boolean>;
+}
+/** How far a reach's wrist is from its shoulder. */
+export const reachLength = (r: Reach, side: Side): number =>
+    Math.hypot(...sub(r.wrist, SHOULDER[side]));
+
+/** A hold has a hand on the piece when its wrist is within a palm's length, and this much, of the piece's line. */
+const HOLD_SLACK = 0.02;
+/** Whether a hold's hand is on its piece: holds don't say, so the wrist's place does. */
+function holdsPiece(arm: ArmTargets, frame: Frame): boolean {
+    const [x, y] = toFrame(frame, arm.wrist);
+    return Math.hypot(x, y) <= PALM + HOLD_SLACK;
 }
 
 function reachOfArm(arm: ArmTargets, side: Side): Reach {
@@ -69,12 +80,19 @@ const armOfReach = (r: Reach, side: Side): ArmTargets => ({
     fingers: r.fingers,
 });
 
-export const poseOfHold = (h: Hold): Pose => ({
-    frame: frameOf(h.instrument),
-    right: reachOfArm(h.right, "right"),
-    left: reachOfArm(h.left, "left"),
-    head: h.head,
-});
+export function poseOfHold(h: Hold): Pose {
+    const frame = frameOf(h.instrument);
+    return {
+        frame,
+        right: reachOfArm(h.right, "right"),
+        left: reachOfArm(h.left, "left"),
+        head: h.head,
+        on: {
+            right: holdsPiece(h.right, frame),
+            left: holdsPiece(h.left, frame),
+        },
+    };
+}
 /** The pose as a hold of `like`'s family and state. */
 export function holdOfPose(p: Pose, like: Hold): Hold {
     const h: Hold = {
@@ -104,6 +122,12 @@ function mixRoll(a: Roll, b: Roll, u: number): Roll {
     return a.palm && b.palm
         ? { ...near, palm: directionBetween(a.palm, b.palm, u) }
         : near;
+}
+/** Which hands hold the piece `u` of the way from one pose to another: at an end, that end's; between, a hand that holds it at both. */
+function onBetween(a: Pose["on"], b: Pose["on"], u: number): Pose["on"] {
+    if (u <= 0) return a;
+    if (u >= 1) return b;
+    return { right: a.right && b.right, left: a.left && b.left };
 }
 /** The reach `u` of the way from `a` to `b`, in body space. */
 export const mixReach = (a: Reach, b: Reach, u: number): Reach => ({
@@ -139,6 +163,7 @@ function carriedReach(
  * The pose `u` of the way from `a` to `b` with the hands carried by the
  * piece: the frame goes the short way and each wrist keeps its place on
  * the piece, so a hand that holds it at both ends holds it all the way.
+ * A hand that holds it at only one end is on its way to or from the piece.
  */
 export function changePose(a: Pose, b: Pose, u: number): Pose {
     const frame = frameBetween(a.frame, b.frame, u);
@@ -149,28 +174,9 @@ export function changePose(a: Pose, b: Pose, u: number): Pose {
         right: hand("right"),
         left: hand("left"),
         head: mixHead(a.head, b.head, u),
+        on: onBetween(a.on, b.on, u),
     };
 }
-
-/** `r` with its wrist drawn in toward the shoulder when it is further than the arm is long. */
-function reachWithinArm(r: Reach, side: Side): Reach {
-    const fromShoulder = sub(r.wrist, SHOULDER[side]);
-    const d = Math.hypot(...fromShoulder);
-    const arm = UPPER_ARM + FOREARM;
-    if (d <= arm) return r;
-    return { ...r, wrist: add(SHOULDER[side], mul(fromShoulder, arm / d)) };
-}
-/**
- * `p` with both wrists within arm's length. For a blend between two poses
- * that are each within reach but hold the piece far apart along it: the
- * straight path between them can swing a hand a little past the arm's
- * length, and the arm then stays straight while the piece slides on.
- */
-export const poseWithinArms = (p: Pose): Pose => ({
-    ...p,
-    right: reachWithinArm(p.right, "right"),
-    left: reachWithinArm(p.left, "left"),
-});
 
 const Z: Vec3 = [0, 0, 1];
 const gripPoint = (frame: Frame, on: number): Vec3 => toBody(frame, [0, 0, on]);
@@ -228,6 +234,7 @@ export const poseOfKey = (k: MoveKey): Pose => {
         right: reachOfHand(k.right, frame, "right"),
         left: reachOfHand(k.left, frame, "left"),
         head: k.head,
+        on: { right: "on" in k.right, left: "on" in k.left },
     };
 };
 /** The pose `u` of the way from key `a` to key `b`. */
@@ -238,6 +245,11 @@ function poseBetween(a: MoveKey, b: MoveKey, u: number): Pose {
         right: handBetween(a.right, b.right, frame, "right", u),
         left: handBetween(a.left, b.left, frame, "left", u),
         head: mixHead(a.head, b.head, u),
+        on: onBetween(
+            { right: "on" in a.right, left: "on" in a.left },
+            { right: "on" in b.right, left: "on" in b.left },
+            u,
+        ),
     };
 }
 /** The keys' pose at count `t`, at a steady rate from key to key; the first or last key outside them. */

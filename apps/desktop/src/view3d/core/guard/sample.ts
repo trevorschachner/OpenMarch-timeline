@@ -5,7 +5,7 @@
  * the hands are, so one sample drives the arms and the piece, in the hand
  * or in the air. Pure: no three.js.
  */
-import { mul, sub, unit } from "../instruments/arm";
+import { FOREARM, UPPER_ARM, mul, sub, unit } from "../instruments/arm";
 import type { Hold } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 import { arcPoint, riseFor } from "./arc";
@@ -27,9 +27,9 @@ import {
     mixHead,
     mixReach,
     poseOfHold,
-    poseWithinArms,
     poseOfKey,
     reachOfHand,
+    reachLength,
     trackPose,
     type Pose,
     type Side,
@@ -49,6 +49,12 @@ export interface MoveSample {
     /** Arms, piece frame, head. Its state is the `to` position's. */
     hold: Hold;
     inAir: boolean;
+    /**
+     * Whether each hand is holding the piece at this instant. False in the
+     * air, for a free hand at a key or on its way to or from one, and for
+     * a hand that has let go in a spin's blend.
+     */
+    on: { right: boolean; left: boolean };
     /** Turns per count in the plane at this instant, signed as a toss's `turns`. */
     turnRate: number;
     plane: Plane;
@@ -178,6 +184,7 @@ function airPose(
             caught.head,
             arrive,
         ),
+        on: { right: false, left: false },
     };
 }
 
@@ -199,21 +206,61 @@ function sampleToss(
     const length = playedLength(move, ctx.length);
     const counts = airCounts(move, ctx.length);
     const inAir = t > 0 && t < counts;
-    const sample = (hold: Hold): MoveSample => ({
+    const sample = (hold: Hold, on: Pose["on"]): MoveSample => ({
         hold,
         inAir,
+        on,
         turnRate: inAir ? air.turns / counts : 0,
         plane: air.plane,
     });
-    if (t <= -move.lead) return sample(ctx.from);
-    if (t >= length) return sample(ctx.to);
-    if (t <= 0) return sample(holdOfPose(prepPose(move, ctx, t), ctx.to));
-    if (inAir)
-        return sample(holdOfPose(airPose(move, air, ctx, t, counts), ctx.to));
+    const posed = (pose: Pose) => sample(holdOfPose(pose, ctx.to), pose.on);
+    if (t <= -move.lead) return sample(ctx.from, poseOfHold(ctx.from).on);
+    if (t >= length) return sample(ctx.to, poseOfHold(ctx.to).on);
+    if (t <= 0) return posed(prepPose(move, ctx, t));
+    if (inAir) return posed(airPose(move, air, ctx, t, counts));
     // the settle: from the catch into the position after, by the last click
     const u = smooth((t - counts) / (length - counts));
-    const settle = changePose(poseOfKey(air.catch), poseOfHold(ctx.to), u);
-    return sample(holdOfPose(settle, ctx.to));
+    return posed(changePose(poseOfKey(air.catch), poseOfHold(ctx.to), u));
+}
+
+/** A blend between two poses that may both be moving: at count `x`, the two poses and how far between them. */
+type Blend = (x: number) => [from: Pose, to: Pose, u: number];
+/** How many points of a blend are tried to see whether a hand can stay on the piece through it. */
+const BLEND_STEPS = 16;
+
+/** Whether `side`'s hand, carried by the piece through the blend from count `start` to `end`, stays within reach. */
+function staysInReach(
+    blend: Blend,
+    [start, end]: [number, number],
+    side: Side,
+): boolean {
+    const lengthAt = (x: number) =>
+        reachLength(changePose(...blend(x))[side], side);
+    // within the arm's length, or no further than it already is at one end
+    const limit = Math.max(UPPER_ARM + FOREARM, lengthAt(start), lengthAt(end));
+    for (let i = 1; i < BLEND_STEPS; i++)
+        if (lengthAt(start + ((end - start) * i) / BLEND_STEPS) > limit + 1e-9)
+            return false;
+    return true;
+}
+
+/**
+ * The blend at count `t`, hand by hand. A hand the piece can carry all the
+ * way within reach stays on the piece. One it would take out of reach
+ * (a flag's pole dropping through the hands) lets go instead: its wrist
+ * goes straight through body space from where the one pose has it to
+ * where the other does, which never leaves reach when both ends are in
+ * it, and it holds the piece again when the blend is over.
+ */
+function blendPose(blend: Blend, span: [number, number], t: number): Pose {
+    const [from, to, u] = blend(t);
+    const pose = changePose(from, to, u);
+    for (const side of ["right", "left"] as const) {
+        if (staysInReach(blend, span, side)) continue;
+        pose[side] = mixReach(from[side], to[side], u);
+        pose.on = { ...pose.on, [side]: false };
+    }
+    return pose;
 }
 
 /** Counts a spin takes to leave the position before it, and to reach the one after. */
@@ -241,25 +288,34 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
     // whole loops only, so it stops as it started; what is left of the cue it holds
     const spun = loop > 0 ? Math.floor(length / loop + 1e-9) * loop : 0;
     const spinning = t > 0 && t < spun;
-    const sample = (hold: Hold): MoveSample => ({
+    const sample = (hold: Hold, on: Pose["on"]): MoveSample => ({
         hold,
         inAir: false,
+        on,
         turnRate: spinning ? loopRate(move, loop, plane, t) : 0,
         plane,
     });
-    if (t <= 0) return sample(ctx.from);
-    if (t >= length) return sample(ctx.to);
+    const [from, to] = [poseOfHold(ctx.from), poseOfHold(ctx.to)];
+    if (t <= 0) return sample(ctx.from, from.on);
+    if (t >= length) return sample(ctx.to, to.on);
     const blend = Math.min(SPIN_BLEND, length / 2);
-    const track = trackPose(move.keys, spinning ? t % loop : 0);
-    const leaving = smooth(t / blend);
-    const reaching = smooth((t - (length - blend)) / blend);
-    // in the blends the hands may travel far along the piece (a flag's pole drops through them): keep them within arm's length
-    let pose = track;
-    if (leaving < 1)
-        pose = poseWithinArms(changePose(poseOfHold(ctx.from), track, leaving));
-    else if (reaching > 0)
-        pose = poseWithinArms(changePose(track, poseOfHold(ctx.to), reaching));
-    return sample(holdOfPose(pose, ctx.to));
+    // the loop's pose at count `x` of the cue: standing in its first key once the whole loops are done
+    const track = (x: number) =>
+        trackPose(move.keys, x > 0 && x < spun ? x % loop : 0);
+    let pose = track(t);
+    if (t < blend)
+        pose = blendPose(
+            (x) => [from, track(x), smooth(x / blend)],
+            [0, blend],
+            t,
+        );
+    else if (t > length - blend)
+        pose = blendPose(
+            (x) => [track(x), to, smooth((x - (length - blend)) / blend)],
+            [length - blend, length],
+            t,
+        );
+    return sample(holdOfPose(pose, ctx.to), pose.on);
 }
 
 /**
@@ -272,8 +328,8 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
  *
  * A spin of length L loops its keys from 0 for as many whole loops as fit
  * in L, leaving `ctx.from` over the first quarter count and reaching
- * `ctx.to` over the last. In those two blends a wrist is never further
- * from its shoulder than the arm is long.
+ * `ctx.to` over the last. In those two blends a hand the piece would carry
+ * out of reach lets go and takes the piece again at the blend's end.
  */
 export function sampleMove(
     move: GuardMove,

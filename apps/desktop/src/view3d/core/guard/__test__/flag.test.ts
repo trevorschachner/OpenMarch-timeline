@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { add, dot, mul, sub } from "../../instruments/arm";
-import { SHOULDER_L, SHOULDER_R, type Hold } from "../../instruments/holds";
+import { SHOULDER_L, type Hold } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
 import { guardMoveOf, holdOf } from "../index";
 import { sampleMove, type MoveContext } from "../sample";
@@ -103,42 +103,61 @@ describe("the flag drop spin", () => {
         }
     });
 
-    it("slides less than 0.05 m through a holding hand between quarter-count keys", () => {
-        /** How far up the pole a hand's middle is, or null when it is off the pole. */
+    it("slides less than 0.05 m through a holding hand, at the keys and half way between them", () => {
+        /** How far up the pole a hand's middle is. */
         const onPole = (h: Hold, arm: Hold["right"]) => {
-            if (offPole(h, arm.wrist) > 0.08) return null;
             const middle = add(arm.wrist, mul(arm.fingers, 0.075));
             return dot(sub(middle, h.instrument.origin), h.instrument.bellAxis);
         };
         let held = 0;
-        for (let t = 0.25; t < 3.75; t += 0.25)
+        for (let t = 0.25; t < 3.75; t += 0.125)
             for (const side of ["right", "left"] as const) {
-                const [a, b] = [at(t), at(t + 0.25)];
-                const [from, to] = [onPole(a, a[side]), onPole(b, b[side])];
-                if (from === null || to === null) continue;
+                const [a, b] = [sample(t), sample(t + 0.125)];
+                if (!a.on[side] || !b.on[side]) continue;
                 held++;
-                expect(Math.abs(to - from)).toBeLessThan(0.05);
+                const slid =
+                    onPole(b.hold, b.hold[side]) - onPole(a.hold, a.hold[side]);
+                expect(Math.abs(slid)).toBeLessThan(0.05);
             }
-        expect(held).toBeGreaterThan(8); // a hand holds it across every quarter count
+        expect(held).toBeGreaterThan(28); // a hand holds it across every eighth of a count
     });
 
-    it("drops the pole through the hands in the blend from the up hold without asking an arm past its length", () => {
-        const ARM = 0.205 + 0.264;
-        for (const length of [1, 2, 4])
-            for (let t = 1 / 120; t < length; t += 1 / 120) {
-                const h = at(t, length);
-                expect(dist(h.left.wrist, SHOULDER_L)).toBeLessThan(ARM + 1e-6);
-                expect(dist(h.right.wrist, SHOULDER_R)).toBeLessThan(
-                    ARM + 1e-6,
-                );
-                // and a hand is still on the pole
-                expect(
-                    Math.min(
-                        offPole(h, h.left.wrist),
-                        offPole(h, h.right.wrist),
-                    ),
-                ).toBeLessThan(0.08);
-            }
+    it("in the blend from the up hold the left hand lets go and goes straight to the tab, and the right stays on the pole", () => {
+        // length 1 has no spin: the pole only drops to upright at the belly, so the left hand's target stands still
+        expect(sample(0, 1).on).toEqual({ right: true, left: true });
+        const target = at(0.5, 1).left.wrist;
+        const far = Math.max(
+            dist(UP.left.wrist, SHOULDER_L),
+            dist(target, SHOULDER_L),
+        );
+        for (const t of [0.05, 0.1, 0.125, 0.2]) {
+            const s = sample(t, 1);
+            expect(s.on).toEqual({ right: true, left: false });
+            const u = t / 0.25;
+            const w = u * u * (3 - 2 * u);
+            s.hold.left.wrist.forEach((v, i) =>
+                expect(v).toBeCloseTo(
+                    UP.left.wrist[i] + (target[i] - UP.left.wrist[i]) * w,
+                    6,
+                ),
+            );
+            expect(dist(s.hold.left.wrist, SHOULDER_L)).toBeLessThan(
+                far + 1e-9,
+            );
+            expect(offPole(s.hold, s.hold.right.wrist)).toBeLessThan(0.08);
+        }
+        expect(sample(0.25, 1).on).toEqual({ right: true, left: true });
+        expect(offPole(at(0.25, 1), at(0.25, 1).left.wrist)).toBeLessThan(0.08);
+        // the same in a spinning cue, and on the way back out to the hold
+        expect(sample(0.125, 2).on).toEqual({ right: true, left: false });
+        expect(sample(1.9, 2).on.right).toBe(true);
+    });
+
+    it("says which hands hold the pole through the hand pass", () => {
+        expect(sample(0.5).on).toEqual({ right: true, left: false });
+        expect(sample(1).on).toEqual({ right: true, left: true });
+        expect(sample(1.5).on).toEqual({ right: false, left: true });
+        expect(sample(2).on).toEqual({ right: true, left: true });
     });
 
     it("passes the pole from hand to hand: the right turns it down, the left brings it up", () => {

@@ -81,6 +81,38 @@ describe("a toss", () => {
         expect(sampleMove(TOSS, ctx(L), L - 1).inAir).toBe(false);
     });
 
+    it("says which hands hold the piece: both in the hand, neither in the air", () => {
+        const c = ctx(3);
+        const both = { right: true, left: true };
+        for (const t of [-0.5, -0.4, -0.25, 0, 2, 2.5, 3, 4])
+            expect(sampleMove(TOSS, c, t).on).toEqual(both);
+        for (const t of [0.01, 1, 1.99])
+            expect(sampleMove(TOSS, c, t).on).toEqual({
+                right: false,
+                left: false,
+            });
+    });
+
+    it("a free hand at a key is not on the piece, nor on its way to or from one", () => {
+        const free = {
+            wrist: [0.2, 1.2, 0.2] as Vec3,
+            fingers: [0, 0, 1] as Vec3,
+        };
+        const move: GuardMove = {
+            ...TOSS,
+            keys: [{ ...TOSS.keys[0], left: free }, TOSS.keys[1]],
+        };
+        const c = ctx(2);
+        expect(sampleMove(move, c, -0.5).on.left).toBe(true); // port arms
+        expect(sampleMove(move, c, -0.4).on.left).toBe(false);
+        expect(sampleMove(move, c, -0.25).on.left).toBe(false);
+        expect(sampleMove(move, c, -0.1).on).toEqual({
+            right: true,
+            left: false,
+        });
+        expect(sampleMove(move, c, 0).on.left).toBe(true); // the release key
+    });
+
     it("starts in the position underneath and ends in the one after", () => {
         const c = { ...ctx(2), to: PRESENT };
         expect(sampleMove(TOSS, c, -0.5).hold).toEqual(PORT);
@@ -300,6 +332,12 @@ describe("a spin", () => {
         close(end, mul(add(PRESENT.instrument.origin, SPIN_CENTER), 0.5));
         expect(sampleMove(SPIN, c, 4).hold).toEqual(PRESENT);
         expect(sampleMove(SPIN, c, 5).hold).toEqual(PRESENT);
+        // both hands can stay on the rifle through the blends, and do
+        for (const t of [0, 0.125, 0.25, 2, 3.875, 4])
+            expect(sampleMove(SPIN, c, t).on).toEqual({
+                right: true,
+                left: true,
+            });
         expect(moveSpan(SPIN, 4)).toEqual({ lead: 0, total: 5 });
     });
 
