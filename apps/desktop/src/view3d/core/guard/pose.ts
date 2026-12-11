@@ -4,8 +4,10 @@
  * elbows are solved last, from the blended wrists. Pure: no three.js.
  */
 import {
+    FOREARM,
     SHOULDER_L,
     SHOULDER_R,
+    UPPER_ARM,
     add,
     elbowFor,
     mul,
@@ -149,6 +151,26 @@ export function changePose(a: Pose, b: Pose, u: number): Pose {
         head: mixHead(a.head, b.head, u),
     };
 }
+
+/** `r` with its wrist drawn in toward the shoulder when it is further than the arm is long. */
+function reachWithinArm(r: Reach, side: Side): Reach {
+    const fromShoulder = sub(r.wrist, SHOULDER[side]);
+    const d = Math.hypot(...fromShoulder);
+    const arm = UPPER_ARM + FOREARM;
+    if (d <= arm) return r;
+    return { ...r, wrist: add(SHOULDER[side], mul(fromShoulder, arm / d)) };
+}
+/**
+ * `p` with both wrists within arm's length. For a blend between two poses
+ * that are each within reach but hold the piece far apart along it: the
+ * straight path between them can swing a hand a little past the arm's
+ * length, and the arm then stays straight while the piece slides on.
+ */
+export const poseWithinArms = (p: Pose): Pose => ({
+    ...p,
+    right: reachWithinArm(p.right, "right"),
+    left: reachWithinArm(p.left, "left"),
+});
 
 const Z: Vec3 = [0, 0, 1];
 const gripPoint = (frame: Frame, on: number): Vec3 => toBody(frame, [0, 0, on]);

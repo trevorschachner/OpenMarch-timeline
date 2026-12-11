@@ -27,6 +27,7 @@ import {
     mixHead,
     mixReach,
     poseOfHold,
+    poseWithinArms,
     poseOfKey,
     reachOfHand,
     trackPose,
@@ -252,10 +253,12 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
     const track = trackPose(move.keys, spinning ? t % loop : 0);
     const leaving = smooth(t / blend);
     const reaching = smooth((t - (length - blend)) / blend);
+    // in the blends the hands may travel far along the piece (a flag's pole drops through them): keep them within arm's length
     let pose = track;
-    if (leaving < 1) pose = changePose(poseOfHold(ctx.from), track, leaving);
+    if (leaving < 1)
+        pose = poseWithinArms(changePose(poseOfHold(ctx.from), track, leaving));
     else if (reaching > 0)
-        pose = changePose(track, poseOfHold(ctx.to), reaching);
+        pose = poseWithinArms(changePose(track, poseOfHold(ctx.to), reaching));
     return sample(holdOfPose(pose, ctx.to));
 }
 
@@ -269,7 +272,8 @@ function sampleSpin(move: GuardMove, ctx: MoveContext, t: number): MoveSample {
  *
  * A spin of length L loops its keys from 0 for as many whole loops as fit
  * in L, leaving `ctx.from` over the first quarter count and reaching
- * `ctx.to` over the last.
+ * `ctx.to` over the last. In those two blends a wrist is never further
+ * from its shoulder than the arm is long.
  */
 export function sampleMove(
     move: GuardMove,

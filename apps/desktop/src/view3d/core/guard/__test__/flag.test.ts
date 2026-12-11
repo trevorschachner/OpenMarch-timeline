@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { add, dot, mul, sub } from "../../instruments/arm";
-import type { Hold } from "../../instruments/holds";
+import { SHOULDER_L, SHOULDER_R, type Hold } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
 import { guardMoveOf, holdOf } from "../index";
 import { sampleMove, type MoveContext } from "../sample";
@@ -13,6 +13,8 @@ const BELLY: Vec3 = [0, 1.1, 0.2];
 /** Along the pole from the right hand's grip (guard.ts): the bottom cap and the tip. */
 const BOTTOM_CAP = -0.6;
 const TIP = 1.23;
+/** The tape where the silk starts. */
+const TAB = 0.345;
 
 const ctx = (length: number): MoveContext => ({
     length,
@@ -48,6 +50,13 @@ describe("the flag drop spin", () => {
     it("passes the move checks from the flag's up hold", () =>
         checkMove(SPIN, { from: UP, to: UP, lengths: [1, 2, 3, 4, 6] }));
 
+    it("passes the move checks from and to the flag at the side", () => {
+        const CARRY = holdOf("flag", "carry");
+        checkMove(SPIN, { from: CARRY, to: CARRY });
+        checkMove(SPIN, { from: UP, to: CARRY });
+        checkMove(SPIN, { from: CARRY, to: UP });
+    });
+
     it("is silk-down on count 1 and upright on count 2", () => {
         expect(pole(1)[1]).toBeLessThan(-0.95);
         expect(pole(2)[1]).toBeGreaterThan(0.95);
@@ -74,25 +83,62 @@ describe("the flag drop spin", () => {
         expect(at(3, 3)).toEqual(UP);
     });
 
-    it("stands at right shoulder on the even counts: pole on the center line, left hand on the bottom cap at the belly button, right hand above it", () => {
-        const h = at(2);
-        expect(h.instrument.origin[0]).toBeCloseTo(0, 6);
-        const cap = add(h.instrument.origin, mul(pole(2), BOTTOM_CAP));
-        expect(dist(cap, BELLY)).toBeLessThan(0.06);
-        expect(dist(h.left.wrist, cap)).toBeLessThan(0.12);
-        expect(h.right.wrist[1]).toBeGreaterThan(1.5);
-        expect(offPole(h, h.right.wrist)).toBeLessThan(0.08);
+    it("turns about the tab at the belly button for the whole spin", () => {
+        for (let t = 0.25; t <= 3.75; t += 1 / 60) {
+            const { origin } = at(t).instrument;
+            const tab = add(origin, mul(pole(t), TAB));
+            expect(Math.hypot(tab[0], tab[1] - BELLY[1])).toBeLessThan(0.03);
+        }
+        // upright the bottom cap is near the ground, silk-down it is overhead
+        const cap = (t: number) =>
+            add(at(t).instrument.origin, mul(pole(t), BOTTOM_CAP))[1];
+        expect(cap(2)).toBeLessThan(0.3);
+        expect(cap(1)).toBeGreaterThan(1.9);
     });
 
-    it("keeps the hands near the belly button: the left all the way round, both on the odd counts", () => {
-        for (let t = 0.25; t <= 3.75; t += 1 / 60)
+    it("keeps both hands within 0.15 m of the belly button all the way round", () => {
+        for (let t = 0.25; t <= 3.75; t += 1 / 60) {
             expect(dist(at(t).left.wrist, BELLY)).toBeLessThan(0.15);
-        for (const t of [1, 3]) {
             expect(dist(at(t).right.wrist, BELLY)).toBeLessThan(0.15);
-            expect(dist(at(t).left.wrist, at(t).right.wrist)).toBeLessThan(
-                0.15,
-            );
         }
+    });
+
+    it("slides less than 0.05 m through a holding hand between quarter-count keys", () => {
+        /** How far up the pole a hand's middle is, or null when it is off the pole. */
+        const onPole = (h: Hold, arm: Hold["right"]) => {
+            if (offPole(h, arm.wrist) > 0.08) return null;
+            const middle = add(arm.wrist, mul(arm.fingers, 0.075));
+            return dot(sub(middle, h.instrument.origin), h.instrument.bellAxis);
+        };
+        let held = 0;
+        for (let t = 0.25; t < 3.75; t += 0.25)
+            for (const side of ["right", "left"] as const) {
+                const [a, b] = [at(t), at(t + 0.25)];
+                const [from, to] = [onPole(a, a[side]), onPole(b, b[side])];
+                if (from === null || to === null) continue;
+                held++;
+                expect(Math.abs(to - from)).toBeLessThan(0.05);
+            }
+        expect(held).toBeGreaterThan(8); // a hand holds it across every quarter count
+    });
+
+    it("drops the pole through the hands in the blend from the up hold without asking an arm past its length", () => {
+        const ARM = 0.205 + 0.264;
+        for (const length of [1, 2, 4])
+            for (let t = 1 / 120; t < length; t += 1 / 120) {
+                const h = at(t, length);
+                expect(dist(h.left.wrist, SHOULDER_L)).toBeLessThan(ARM + 1e-6);
+                expect(dist(h.right.wrist, SHOULDER_R)).toBeLessThan(
+                    ARM + 1e-6,
+                );
+                // and a hand is still on the pole
+                expect(
+                    Math.min(
+                        offPole(h, h.left.wrist),
+                        offPole(h, h.right.wrist),
+                    ),
+                ).toBeLessThan(0.08);
+            }
     });
 
     it("passes the pole from hand to hand: the right turns it down, the left brings it up", () => {
@@ -110,11 +156,14 @@ describe("the flag drop spin", () => {
         expect(offPole(up, up.right.wrist)).toBeGreaterThan(0.1);
     });
 
-    it("keeps the tip and the bottom cap off the ground", () => {
-        for (let t = 0; t <= 4; t += 1 / 60) {
-            const { origin, bellAxis } = at(t).instrument;
-            expect(origin[1] + bellAxis[1] * TIP).toBeGreaterThan(0.1);
-            expect(origin[1] + bellAxis[1] * BOTTOM_CAP).toBeGreaterThan(0.1);
-        }
+    it("keeps both ends of the pole above the ground, blends included", () => {
+        for (const length of [1, 2, 3, 4])
+            for (let t = 0; t <= length; t += 1 / 120) {
+                const { origin, bellAxis } = at(t, length).instrument;
+                expect(origin[1] + bellAxis[1] * TIP).toBeGreaterThan(0.03);
+                expect(origin[1] + bellAxis[1] * BOTTOM_CAP).toBeGreaterThan(
+                    0.03,
+                );
+            }
     });
 });

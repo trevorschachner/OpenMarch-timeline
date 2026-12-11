@@ -162,6 +162,10 @@ const RIGHT_FLAT = {
  * drops, the muzzle comes up on the performer's left and goes over the
  * top. Seen by the performer that is clockwise, so `turns` is -1. No dip:
  * the rifle only rises through the prep.
+ *
+ * A first take: the direction follows the right hand pushing the butt down
+ * from port arms (muzzle to the performer's left). The owner has not yet
+ * checked it against video.
  */
 const SINGLE: GuardMove = {
     id: "rifle.toss1",

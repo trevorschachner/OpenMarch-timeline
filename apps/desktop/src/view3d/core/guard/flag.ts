@@ -128,20 +128,17 @@ export const DOUBLE_SWING_FLAG_HOLDS: Record<HoldState, Hold> = {
 
 /**
  * Where a hand goes on the 6 ft flag's pole, meters up its +Z from the
- * right hand's grip (`flag6` in guard.ts: the pole runs from -0.6 to 1.23).
+ * model's origin (`flag6` in guard.ts: the pole runs from the bottom cap at
+ * -0.6 to the tip at 1.23).
  */
 const ON = {
-    /** The hand cupped over the bottom cap (the cap is at -0.6). */
-    bottomCap: -0.575,
-    /** Where the right hand holds the pole at right shoulder: the model's origin. */
-    grip: 0,
-    /** The tape where the silk starts. */
+    /** The tape where the silk starts: the point a drop spin turns about. */
     tab: 0.345,
+    /** The right hand in a drop spin, its little finger against the tab on the silk's side. */
+    aboveTab: 0.39,
+    /** The left hand in a drop spin, next to the right on the bottom cap's side. */
+    belowTab: 0.3,
 } as const;
-/** The bottom cap itself. */
-const BOTTOM_CAP = -0.6;
-/** Two hands side by side on the pole are this far apart. */
-const HAND_WIDTH = 0.09;
 
 /** The belly button, a fist off the body: where a drop spin's hands work. */
 const BELLY: Vec3 = [0, 1.1, 0.2];
@@ -151,70 +148,52 @@ const SPIN_PLANE = 0.25;
 /**
  * The pole in the plane across the body, `turns` counterclockwise from
  * upright as the performer sees it (a quarter: the tip to the performer's
- * left), with the point `on` meters up it at `x` and `height`. The silk
- * lies in the plane, trailing the pole.
+ * left), its tab on the center line at the belly button's height. The
+ * silk lies in the plane, trailing the pole.
  */
-function poleAcross(
-    turns: number,
-    on: number,
-    [x, height]: [number, number],
-): Hold["instrument"] {
+function poleAboutTab(turns: number): Hold["instrument"] {
     const a = 2 * Math.PI * turns;
     const toTip = round3([Math.sin(a), Math.cos(a), 0]);
     return {
-        origin: round3(sub([x, height, SPIN_PLANE], mul(toTip, on))),
+        origin: round3(sub([0, BELLY[1], SPIN_PLANE], mul(toTip, ON.tab))),
         bellAxis: toTip,
         capsAxis: [0, 0, 1],
     };
 }
 
-/** Right shoulder: the pole upright on the center line, the left hand on the bottom cap at the belly button, the right hand up the pole at mouth height. */
-const RIGHT_SHOULDER: Omit<MoveKey, "at"> = {
-    piece: poleAcross(0, BOTTOM_CAP, [0, BELLY[1]]),
-    right: { on: ON.grip },
-    left: { on: ON.bottomCap },
+const RIGHT_HOLDS: MoveKey["right"] = { on: ON.aboveTab };
+const LEFT_HOLDS: MoveKey["left"] = { on: ON.belowTab };
+/** A hand off the pole, open just behind it at the belly button for the pole to come round to it. */
+const RIGHT_WAITS: MoveKey["right"] = {
+    wrist: [-0.06, 1.12, 0.14],
+    fingers: [0.4, 0.2, 1],
 };
-/** The left hand off the pole, open at the belly button for the pole to come to it. */
 const LEFT_WAITS: MoveKey["left"] = {
-    wrist: [0.05, 1.1, 0.14],
+    wrist: [0.06, 1.08, 0.14],
     fingers: [-0.4, 0.2, 1],
 };
-/** The right hand off the pole, on its way back up the center line to take it at right shoulder. */
-const RIGHT_WAITS: MoveKey["right"] = {
-    wrist: [-0.1, 1.4, 0.19],
-    fingers: [0.5, 0.5, 1],
-};
 
-/**
- * A drop spin's key while one hand turns the pole: at count `at` the pole
- * is an eighth of a turn on for every quarter count, `hand` holds it `on`
- * meters up from the grip, on the center line at `height`, and the other
- * hand waits.
- */
-function turnedBy(
-    hand: "right" | "left",
+/** A drop spin's key at count `at`: the pole half a turn on for every count, and what each hand does. */
+const dropSpinKey = (
     at: number,
-    on: number,
-    height: number,
-): MoveKey {
-    const piece = poleAcross(at / 2, on, [0, height]);
-    return hand === "right"
-        ? { at, piece, right: { on }, left: LEFT_WAITS }
-        : { at, piece, right: RIGHT_WAITS, left: { on } };
-}
+    right: MoveKey["right"],
+    left: MoveKey["left"],
+): MoveKey => ({ at, piece: poleAboutTab(at / 2), right, left });
 
 /**
  * The drop spin: half a turn a count in the plane across the body,
  * counterclockwise as the performer sees it, silk-down on the odd counts
- * and back at right shoulder on the even ones. The hands pass the pole at
- * the belly button: the right turns it down while the left lets go, the
- * left takes it next to the right and brings it up. The pole slides
- * through the turning hand, so the tab is at the belly when the silk is
- * down (the tip clear of the ground) and the bottom cap when it is up.
+ * and upright on the even ones. The pole turns about its tab, which stays
+ * at the belly button: upright the bottom cap is just off the ground,
+ * silk-down it is overhead and the tip just off the ground. Both hands
+ * work at the tab and pass the pole between them: the right turns it down
+ * while the left lets go, the left takes it next to the right as it comes
+ * to silk-down and brings it up while the right lets go. Nothing slides through a hand; the hands travel along the pole
+ * only in the blend from and to the position underneath.
  *
  * A key every quarter count: between keys the pole's origin goes in a
- * straight line, and with keys a quarter turn apart the turning hand
- * would swing a hand's length off the center line.
+ * straight line, and with keys a quarter turn apart the tab would dip
+ * 0.1 m off the belly button mid-way.
  */
 const DROP_SPIN: GuardMove = {
     id: "flag.dropSpin",
@@ -224,28 +203,24 @@ const DROP_SPIN: GuardMove = {
     loop: 2,
     plane: "toaster",
     keys: [
-        { at: 0, ...RIGHT_SHOULDER },
-        // the left hand lets go; the right turns the tip over to the performer's left
-        turnedBy("right", 0.25, 0.09, 1.54),
-        // level, the tip to the performer's left: the right hand is coming down the center line, the pole sliding through it toward the tab
-        turnedBy("right", 0.5, 0.17, 1.38),
-        // the tip swings down on the performer's left, the tab nearly at the right hand
-        turnedBy("right", 0.75, 0.26, 1.22),
-        // silk down: the right hand has the tab at the belly button and the left takes the pole next to it, on the bottom cap's side
-        {
-            at: 1,
-            piece: poleAcross(0.5, ON.tab, [0, BELLY[1] - HAND_WIDTH / 2]),
-            right: { on: ON.tab },
-            left: { on: ON.tab - HAND_WIDTH },
-        },
-        // the right hand lets go; the left stays at the belly and turns the tip up on the performer's right
-        turnedBy("left", 1.25, 0.05, 1.14),
-        // level, the tip to the performer's right: the pole is sliding down through the left hand toward its bottom cap
-        turnedBy("left", 1.5, -0.16, 1.135),
-        // the tip swings up on the performer's right, the bottom cap nearly at the left hand
-        turnedBy("left", 1.75, -0.37, 1.13),
-        // upright again at right shoulder: the left hand on the bottom cap, the right takes the pole at the grip
-        { at: 2, ...RIGHT_SHOULDER },
+        // upright, both hands at the tab
+        dropSpinKey(0, RIGHT_HOLDS, LEFT_HOLDS),
+        // the left hand lets go; the right wrist turns the tip over to the performer's left
+        dropSpinKey(0.25, RIGHT_HOLDS, LEFT_WAITS),
+        // level, the tip to the performer's left
+        dropSpinKey(0.5, RIGHT_HOLDS, LEFT_WAITS),
+        // the tip swings down on the performer's left, the bottom cap up past the right shoulder; the left hand takes the pole next to the right
+        dropSpinKey(0.75, RIGHT_HOLDS, LEFT_HOLDS),
+        // silk down, both hands at the tab
+        dropSpinKey(1, RIGHT_HOLDS, LEFT_HOLDS),
+        // the right hand lets go; the left wrist turns the tip up on the performer's right
+        dropSpinKey(1.25, RIGHT_WAITS, LEFT_HOLDS),
+        // level, the tip to the performer's right
+        dropSpinKey(1.5, RIGHT_WAITS, LEFT_HOLDS),
+        // the tip swings up on the performer's right, the bottom cap down past the left hip; the right hand takes the pole back
+        dropSpinKey(1.75, RIGHT_HOLDS, LEFT_HOLDS),
+        // upright again, both hands at the tab
+        dropSpinKey(2, RIGHT_HOLDS, LEFT_HOLDS),
     ],
 };
 
