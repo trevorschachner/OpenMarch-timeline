@@ -223,7 +223,12 @@ describe("heldHornEvents", () => {
                 to: 6,
                 state: "up",
                 fromState: "up",
-                work: { move: "rifle.toss1", length: 2, airSeconds: 0.5 },
+                work: {
+                    move: "rifle.toss1",
+                    release: 5,
+                    length: 2,
+                    airSeconds: 0.5,
+                },
                 family: "rifle",
                 held: 1,
             },
@@ -244,6 +249,36 @@ describe("heldHornEvents", () => {
         ]);
         expect(events.some((e) => e.work)).toBe(false);
         expect(events.every((e) => e.state === "up")).toBe(true);
+    });
+
+    it("judges a move's piece at its recorded release, not from its start", () => {
+        // a toss whose prep was taken: it starts on its release click
+        const work = {
+            from: 5,
+            to: 8,
+            state: "up" as const,
+            fromState: "up" as const,
+            work: {
+                move: "rifle.toss1",
+                release: 5,
+                length: 2,
+                airSeconds: 0.5,
+            },
+        };
+        const events = heldHornEvents(
+            [{ from: 0, to: 0, state: "up", fromState: null }, work],
+            {
+                carries: [guardCarry("rifle"), carryForSection("Color Guard")],
+                spans: [
+                    { from: 0, held: 0 },
+                    { from: 5.25, held: 1 },
+                ],
+            },
+            "up",
+        );
+        expect(events.filter((e) => e.work)).toEqual([
+            { ...work, to: 5.25, family: "rifle", held: 0 },
+        ]);
     });
 
     it("plays port arms as the rifle's up, so changing to it changes nothing", () => {

@@ -16,11 +16,13 @@
  * - a snap (a zero-length transition) is keyed in fixed time: it runs for
  *   {@link SNAP_SECONDS} before its click, at the tempo of the count before
  *   the click, and never longer than that count;
- * - a momentary move runs from its lead before its click to the end of its
- *   settle count (`moveSpan`), over the position underneath, which it holds
- *   when it ends. A lasting position that takes over on the click the move's
- *   cue ends lands in the move (its `state`); any other event starting
- *   inside a move wins from its own start, and the move ends there.
+ * - a momentary move runs from its lead before its click (its release,
+ *   which it records) to the end of its settle count (`moveSpan`), over the
+ *   position underneath when it starts, which it holds when it ends. Any
+ *   event starting inside a move wins from its own start and the move ends
+ *   there: a lasting position the compile brings in where the move's cue
+ *   ends cuts the move on that count. A move that would start before the
+ *   event before it starts where that one does, partway into its row.
  *
  * The planner doesn't know the performer's piece: it plays every move and
  * position the cues name, and `equipmentSpans.ts` keeps those that fit the
@@ -32,7 +34,7 @@ import type { HoldFamily } from "../instruments/holds";
 import { carryForSection } from "../instruments/catalog";
 import { guardMoveOf, guardPositionOf, type HoldRef } from "../guard";
 import { airBucket } from "../guard/arc";
-import { airCounts, moveSpan } from "../guard/sample";
+import { airCounts, moveSpan, playedLength } from "../guard/sample";
 
 /**
  * What a marcher carries, for the cues that fit them: their section's usual
@@ -90,6 +92,11 @@ export function hornHoldOf(value: string | null): HoldRef | null {
 export interface HornWork {
     /** The move's id: its cue value without "builtin:", e.g. "rifle.toss1". */
     move: string;
+    /**
+     * Count clock of the move's first click (its cue's count): its row is
+     * phased from here, also when the event starts later (a clipped prep).
+     */
+    release: number;
     /** The counts it plays at: the cue's, or the move's minimum when that's longer. */
     length: number;
     /** A toss's seconds in the air, bucketed (`airBucket`); 0 for a spin. */
@@ -104,9 +111,9 @@ export interface HornEvent {
      * where a later event cuts it); equal to `from` for a hold.
      */
     to: number;
-    /** The hold, a transition's target, or the position under a move after it. */
+    /** The hold, a transition's target, or the position under a move. */
     state: HoldRef;
-    /** A transition's start hold, or the position under a move before it; null for a hold. */
+    /** A transition's start hold, or the position under a move; null for a hold. */
     fromState: HoldRef | null;
     /** A move playing from `from` to `to`; `state` is the position underneath it. */
     work?: HornWork;
@@ -156,45 +163,33 @@ export function planHornChannel(
     const targetOf = (seg: CueSegment) =>
         seg.kind === "default" ? defaultState : hornHoldOf(seg.value);
     let current = defaultState;
-    segments.forEach((seg, i) => {
+    for (const seg of segments) {
         const move = seg.kind === "momentary" ? guardMoveOf(seg.value) : null;
         if (move) {
-            if (!(seg.to > seg.from)) return;
+            if (!(seg.to > seg.from)) continue;
             const { lead, total } = moveSpan(move, seg.to - seg.from);
-            const length = total - lead - 1;
+            const length = playedLength(move, seg.to - seg.from);
             const from = seg.from - lead;
-            // The position underneath once the cue ends: a lasting value
-            // that takes over on that click (the compile cuts one that lands
-            // inside the cue to start there), else the one before.
-            const next = segments
-                .slice(i + 1)
-                .find((s) => s.kind !== "momentary");
-            const after =
-                next &&
-                next.from <= seg.to &&
-                (next.kind === "lasting" || next.kind === "default")
-                    ? (targetOf(next) ?? current)
-                    : current;
             const airSeconds = move.air
                 ? airBucket(airCounts(move, length) * secondsPerCount(seg.from))
                 : 0;
             push({
                 from,
                 to: from + total,
-                state: after,
+                state: current,
                 fromState: current,
-                work: { move: move.id, length, airSeconds },
+                work: { move: move.id, release: seg.from, length, airSeconds },
             });
-            hold(from + total, after);
+            // a value the compile brings in where the cue ends cuts the move there
+            hold(from + total, current);
             settling = true;
-            current = after;
-            return;
+            continue;
         }
         // The default is the look's hold: the first event, and what comes
         // back after a momentary value. A value with no animation yet keeps
         // the hold underneath.
         const target = targetOf(seg);
-        if (target === null || target === current) return;
+        if (target === null || target === current) continue;
         if (seg.kind !== "transition") {
             hold(seg.from, target);
         } else {
@@ -207,7 +202,7 @@ export function planHornChannel(
             hold(seg.to, target);
         }
         current = target;
-    });
+    }
     return out;
 }
 

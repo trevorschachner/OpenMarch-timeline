@@ -99,7 +99,12 @@ describe("a guard move before it has rows of its own", () => {
         to: 8,
         state: "rifle.present" as const,
         fromState: "up" as const,
-        work: { move: "rifle.toss1", length: 2, airSeconds: 0.5 },
+        work: {
+            move: "rifle.toss1",
+            release: 5,
+            length: 2,
+            airSeconds: 0.5,
+        },
     };
     const rows = {
         "hold:rifle:rifle.present": { row: 3, frames: 1, counts: 1 },

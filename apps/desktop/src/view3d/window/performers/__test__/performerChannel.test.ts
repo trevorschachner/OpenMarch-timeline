@@ -57,6 +57,30 @@ describe("performerLook: guard positions and moves", () => {
         ]);
     });
 
+    it("shows a position that comes in after a toss from that count, not before", () => {
+        for (const present of [
+            position(6, "rifle.present", { transition: 0 }),
+            position(7, "rifle.present", { transition: 1 }),
+        ]) {
+            const look = lookOf("Rifle", [
+                position(5, "rifle.toss1", { length: 4 }),
+                present,
+            ]);
+            const before = look.events.filter((e) => e.from < 9);
+            expect(before.map((e) => look.looks[e.look].hold)).toEqual([
+                "up",
+                "up",
+            ]);
+            expect(before.every((e) => e.fromLook === null)).toBe(true);
+            expect(look.events.find((e) => e.from === 9)).toEqual({
+                from: 9,
+                to: 9,
+                look: 1,
+                fromLook: null,
+            });
+        }
+    });
+
     it("plays no flag move for a swing flag that carries no Equipment cue", () => {
         // the show's guard carries swing flags: their usual equipment
         const sections = [

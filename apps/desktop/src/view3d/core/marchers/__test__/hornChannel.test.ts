@@ -101,7 +101,12 @@ describe("planHornChannel: moves", () => {
                 to: 8,
                 state: "up",
                 fromState: "up",
-                work: { move: "rifle.toss1", length: 2, airSeconds: 0.5 },
+                work: {
+                    move: "rifle.toss1",
+                    release: 5,
+                    length: 2,
+                    airSeconds: 0.5,
+                },
             },
             { from: 8, to: 8, state: "up", fromState: null },
         ]);
@@ -135,7 +140,12 @@ describe("planHornChannel: moves", () => {
             to: 8,
             state: "up",
             fromState: "up",
-            work: { move: "flag.dropSpin", length: 2, airSeconds: 0 },
+            work: {
+                move: "flag.dropSpin",
+                release: 5,
+                length: 2,
+                airSeconds: 0,
+            },
         });
     });
 
@@ -159,22 +169,45 @@ describe("planHornChannel: moves", () => {
         ).toEqual(sabre([]));
     });
 
-    it("lands a lasting position on the toss's count in the work event's state", () => {
-        const events = eventsOf([
-            toss(1, 5),
-            cue(2, 5, "builtin:rifle.present"),
-        ]);
-        expect(events).toEqual([
-            { from: 0, to: 0, state: "up", fromState: null },
-            {
-                from: 4.5,
-                to: 8,
-                state: "rifle.present",
-                fromState: "up",
-                work: { move: "rifle.toss1", length: 2, airSeconds: 0.5 },
-            },
-            { from: 8, to: 8, state: "rifle.present", fromState: null },
-        ]);
+    it("cuts a toss on the count a lasting position comes in after it", () => {
+        // a snap present on 6 inside a 4-count toss on 5: the compile brings it in at 9
+        for (const present of [
+            cue(2, 6, "builtin:rifle.present", { transition: 0 }),
+            cue(2, 7, "builtin:rifle.present", { transition: 1 }),
+        ]) {
+            const events = eventsOf([toss(1, 5, 4), present]);
+            expect(events).toEqual([
+                { from: 0, to: 0, state: "up", fromState: null },
+                {
+                    from: 4.5,
+                    to: 9,
+                    state: "up",
+                    fromState: "up",
+                    work: {
+                        move: "rifle.toss1",
+                        release: 5,
+                        length: 4,
+                        airSeconds: 1.5,
+                    },
+                },
+                { from: 9, to: 9, state: "rifle.present", fromState: null },
+            ]);
+        }
+    });
+
+    it("records the release of a toss whose prep a transition before it takes", () => {
+        // present's transition runs 4 to 5, so the toss starts on its release click
+        const [work] = works(
+            eventsOf([
+                cue(1, 5, "builtin:rifle.present", { transition: 2 }),
+                toss(2, 5),
+            ]),
+        );
+        expect(work.from).toBe(5);
+        expect(work.work!.release).toBe(5);
+        // with nothing before it, a toss starts its lead before its release
+        const [free] = works(eventsOf([toss(1, 5)]));
+        expect(free.from).toBe(free.work!.release - 0.5);
     });
 
     it("lets a second toss starting in the first one's settle win from its start", () => {
@@ -204,7 +237,12 @@ describe("planHornChannel: moves", () => {
                 to: 8,
                 state: "up",
                 fromState: "up",
-                work: { move: "rifle.toss1", length: 3, airSeconds: 1 },
+                work: {
+                    move: "rifle.toss1",
+                    release: 5,
+                    length: 3,
+                    airSeconds: 1,
+                },
             },
             { from: 8, to: 9, state: "rifle.present", fromState: "up" },
             { from: 9, to: 9, state: "rifle.present", fromState: null },

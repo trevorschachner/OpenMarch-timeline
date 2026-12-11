@@ -40,7 +40,8 @@ export type HoldRef = HoldState | `${GuardFamilyId}.${string}`;
 const isGuardFamily = (family: string): family is GuardFamilyId =>
     Object.hasOwn(GUARD_FAMILIES, family);
 
-const isHoldState = (ref: HoldRef): ref is HoldState =>
+/** Whether `ref` is a horn state rather than a guard position. */
+export const isHoldState = (ref: HoldRef): ref is HoldState =>
     ref === "up" || ref === "carry" || ref === "trail";
 
 /** The hold `ref` names in `family`; a position of another family gives the family's "up". */
@@ -65,12 +66,16 @@ export function guardPositionOf(value: string | null): HoldRef | null {
         : null;
 }
 
-/** The move a Position cue value plays, or null: a position, or a toss or spin with no move yet. */
-export function guardMoveOf(value: string | null): GuardMove | null {
-    if (!value?.startsWith(BUILTIN)) return null;
-    const id = value.slice(BUILTIN.length);
+/** The move with id `id` (its cue value without "builtin:", e.g. "rifle.toss1"), or null. */
+export function guardMoveById(id: string): GuardMove | null {
     const family = id.slice(0, id.indexOf("."));
     if (!isGuardFamily(family)) return null;
     const { moves } = GUARD_FAMILIES[family];
     return Object.hasOwn(moves, id) ? moves[id] : null;
+}
+
+/** The move a Position cue value plays, or null: a position, or a toss or spin with no move yet. */
+export function guardMoveOf(value: string | null): GuardMove | null {
+    if (!value?.startsWith(BUILTIN)) return null;
+    return guardMoveById(value.slice(BUILTIN.length));
 }

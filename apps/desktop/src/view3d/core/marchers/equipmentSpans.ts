@@ -22,13 +22,8 @@
 import type { CueSegment, PerformerCarry } from "@openmarch/core";
 import { carryForModel, type Carry } from "../instruments/catalog";
 import { modelOfValue } from "@/cues/equipmentItems";
-import {
-    hold,
-    HOLD_STATES,
-    type HoldFamily,
-    type HoldState,
-} from "../instruments/holds";
-import { guardMoveOf, holdOf, type HoldRef } from "../guard";
+import { hold, HOLD_STATES, type HoldFamily } from "../instruments/holds";
+import { guardMoveById, holdOf, isHoldState, type HoldRef } from "../guard";
 import { DEFAULT_SILK_SHAPE, type SilkShapeId } from "../sizes/silkShapes";
 import { performerCarryOf, type HornEvent } from "./hornChannel";
 
@@ -149,9 +144,6 @@ export interface HeldHornEvent extends HornEvent {
     held: number;
 }
 
-const isHoldState = (ref: HoldRef): ref is HoldState =>
-    (HOLD_STATES as readonly HoldRef[]).includes(ref);
-
 /**
  * `ref` by the horn state that is the same hold in `family`, if one is
  * (the rifle's port arms is its "up"; another family's position is the
@@ -164,8 +156,7 @@ function familyRef(family: HoldFamily, ref: HoldRef): HoldRef {
 }
 
 /** The guard move a work event plays (`HornEvent.work`). */
-const moveOf = (e: HornEvent) =>
-    e.work ? guardMoveOf(`builtin:${e.work.move}`) : null;
+const moveOf = (e: HornEvent) => (e.work ? guardMoveById(e.work.move) : null);
 
 /**
  * `e` as it plays in `family`: null for a move of another family (or for
@@ -229,8 +220,7 @@ export function heldHornEvents(
         return inFamily({ ...e, from, to, family, held }, family);
     };
     /** Where `e` lands: a move's release, a transition's click. */
-    const landsAt = (e: HornEvent) =>
-        e.work ? e.from + (moveOf(e)?.lead ?? 0) : e.to;
+    const landsAt = (e: HornEvent) => e.work?.release ?? e.to;
     // each swap first, so an event of its own on the same count wins
     const all = [
         ...spans.slice(1).map((s, n) => ({

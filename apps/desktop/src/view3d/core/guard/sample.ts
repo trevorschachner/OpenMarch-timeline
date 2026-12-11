@@ -85,7 +85,7 @@ const smooth = (u: number) => {
     return c * c * (3 - 2 * c);
 };
 /** The length a cue of `length` counts plays at: a toss is never shorter than its minimum. */
-const playedLength = (move: GuardMove, length: number) =>
+export const playedLength = (move: GuardMove, length: number) =>
     Math.max(length, move.air?.minLength ?? 0);
 
 /** Counts of row before the first click, and the row's whole length (lead + length + 1 settle count). */
