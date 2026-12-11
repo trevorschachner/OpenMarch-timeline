@@ -1,18 +1,36 @@
 /**
  * A guard move as plain data: keyed poses of the piece and both hands, in
- * counts. Types only; the sampler that plays them comes later. Body space,
- * meters, as in `holds.ts`. Pure: no three.js.
+ * counts. Types only; `sample.ts` plays them. Body space, meters, as in
+ * `holds.ts`: +X the performer's left, +Y up, +Z the way they face. Pure:
+ * no three.js.
  */
 import type { Hold } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
 
 /** A guard family. Defined here and re-exported from `index.ts` to avoid an import cycle. */
 export type GuardFamilyId = "flag" | "rifle" | "sabre";
-/** The plane a piece turns in while it is in the air. */
+/**
+ * The plane a piece turns in: `toaster` across the body (about the forward
+ * axis), `parallel` level with the ground (about the vertical), `45`
+ * halfway between. `PLANE_AXIS` in `sample.ts` has the axes.
+ */
 export type Plane = "toaster" | "parallel" | "45";
-/** A hand on the piece (meters along the piece's +Z from its origin) or free in body space. */
+/**
+ * One hand at a key: on the piece or free in body space.
+ *
+ * On the piece: `on` is meters along the piece's +Z from its origin to the
+ * grip point. The wrist sits the palm's length back from that point
+ * against `fingers`, a body-space direction; absent, the hand reaches
+ * across the piece from its own shoulder. `palm` is the way the palm
+ * faces, as `ArmTargets.palm`.
+ *
+ * Free: the wrist and the fingers' direction, in body space.
+ *
+ * `out` is the side the elbow bends to; absent, out to the hand's own side
+ * and down.
+ */
 export type HandKey =
-    | { on: number; out?: Vec3; palm?: Vec3 }
+    | { on: number; fingers?: Vec3; out?: Vec3; palm?: Vec3 }
     | { wrist: Vec3; fingers: Vec3; out?: Vec3 };
 export interface MoveKey {
     /** Counts from the move's first click (negative: the prep). */
@@ -24,23 +42,41 @@ export interface MoveKey {
     head?: Hold["head"];
 }
 export interface GuardMove {
+    /** The cue value it plays, without the "builtin:" prefix: "rifle.toss1". */
     id: string;
     family: GuardFamilyId;
     kind: "toss" | "spin";
     /** Counts of prep before the first click. */
     lead: number;
-    /** toss: keys from -lead to 0 (the release). spin: one loop's keys from 0 to `loop`. */
+    /**
+     * toss: keys from -lead to 0 (the release). spin: one loop's keys from
+     * 0 to `loop`, the last the same pose as the first. The player goes
+     * from key to key at a steady rate and turns the piece the short way
+     * round, so two keys in a row must be less than half a turn apart.
+     */
     keys: readonly MoveKey[];
-    /** spin only: counts per loop. */
+    /** spin only: counts per loop. A cue spins whole loops and holds for what is left. */
     loop?: number;
+    /** spin only: the plane it turns in, for the silk. Absent: toaster. */
+    plane?: Plane;
     /** toss only */
     air?: {
+        /**
+         * Whole turns, signed: + is counterclockwise as the performer sees
+         * it, looking along the plane's axis (forward for toaster, up for
+         * parallel).
+         */
         turns: number;
         plane: Plane;
+        /** Meters along +Z from the origin to the balance point. */
         balance: number;
+        /** Counts before the cue's last click that the piece is caught. */
         catchEarly: 0 | 0.5;
+        /** The shortest cue it plays at; a shorter one plays at this length. */
         minLength: number;
+        /** The catch: the piece's frame and hands as it lands. Its `at` is ignored. */
         catch: MoveKey;
+        /** Hands while the piece is up. */
         ready: { right: HandKey; left: HandKey; head?: Hold["head"] };
     };
 }
