@@ -10,6 +10,7 @@ import {
 import type { Vec3 } from "../../instruments/mesh";
 import {
     GUARD_FAMILIES,
+    guardMoveOf,
     guardPositionOf,
     holdOf,
     type GuardFamilyId,
@@ -83,5 +84,40 @@ describe("guard positions", () => {
                 expect(h.state).toBe(name === defaultPosition ? "up" : name);
             }
         }
+    });
+});
+
+describe("guard moves", () => {
+    it("a toss or spin value names its move", () => {
+        expect(guardMoveOf("builtin:rifle.toss1")).toBe(
+            GUARD_FAMILIES.rifle.moves["rifle.toss1"],
+        );
+        expect(guardMoveOf("builtin:rifle.toss1")?.id).toBe("rifle.toss1");
+        expect(guardMoveOf("builtin:flag.dropSpin")?.id).toBe("flag.dropSpin");
+    });
+
+    it("every move is filed under its own id and family", () => {
+        for (const [family, { moves }] of Object.entries(GUARD_FAMILIES))
+            for (const [id, move] of Object.entries(moves)) {
+                expect(move.id).toBe(id);
+                expect(move.family).toBe(family);
+                expect(id.startsWith(`${family}.`)).toBe(true);
+            }
+    });
+
+    it("a value with no move yet gives null", () => {
+        expect(guardMoveOf("builtin:sabre.toss1")).toBeNull();
+        expect(guardMoveOf("builtin:rifle.toss2")).toBeNull();
+    });
+
+    it("a position, another kind of value and nothing give null", () => {
+        expect(guardMoveOf("builtin:rifle.present")).toBeNull();
+        expect(guardMoveOf("rifle.toss1")).toBeNull();
+        expect(guardMoveOf("builtin:trumpet.toss1")).toBeNull();
+        expect(guardMoveOf("builtin:rifle.constructor")).toBeNull();
+        expect(guardMoveOf("builtin:constructor.toss1")).toBeNull();
+        expect(guardMoveOf("builtin:toss1")).toBeNull();
+        expect(guardMoveOf("")).toBeNull();
+        expect(guardMoveOf(null)).toBeNull();
     });
 });

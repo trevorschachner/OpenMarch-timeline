@@ -64,3 +64,13 @@ export function guardPositionOf(value: string | null): HoldRef | null {
         ? (id as HoldRef)
         : null;
 }
+
+/** The move a Position cue value plays, or null: a position, or a toss or spin with no move yet. */
+export function guardMoveOf(value: string | null): GuardMove | null {
+    if (!value?.startsWith(BUILTIN)) return null;
+    const id = value.slice(BUILTIN.length);
+    const family = id.slice(0, id.indexOf("."));
+    if (!isGuardFamily(family)) return null;
+    const { moves } = GUARD_FAMILIES[family];
+    return Object.hasOwn(moves, id) ? moves[id] : null;
+}
