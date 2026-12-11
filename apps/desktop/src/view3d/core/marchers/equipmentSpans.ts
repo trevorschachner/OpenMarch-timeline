@@ -15,7 +15,9 @@
  *   where an Equipment cue takes that piece away; a move of another family
  *   (a flag spin for a swing flag) plays nothing. A position that is one
  *   of the piece's horn states (the rifle's port arms is its "up") is
- *   named by that state, so changing to it changes nothing.
+ *   named by that state, so changing to it changes nothing: a move plays
+ *   on through a hold that only renames the position under it
+ *   (`throughSameHold`).
  *
  * Pure: no three.js.
  */
@@ -178,6 +180,51 @@ function inFamily<E extends HornEvent>(
     return { ...e, state, fromState };
 }
 
+/** Count clock where a move's row ends: the end of its settle count. */
+const workEnd = (work: NonNullable<HornEvent["work"]>) =>
+    work.release + work.length + 1;
+
+/**
+ * `events` (in a family's names, `inFamily`) with each move played through
+ * the holds inside it that change nothing. The planner, which doesn't know
+ * the piece, ends a move where a lasting position comes in; when that
+ * position is another name for the hold already under the move (port arms
+ * under a rifle toss over "up"), the move keeps its row to the end, or to
+ * the next event that does change something, and the hold starts there.
+ */
+function throughSameHold<E extends HornEvent & { held?: number }>(
+    events: readonly E[],
+): E[] {
+    const out: E[] = [];
+    /** A hold the last move plays through, to start where the move ends. */
+    let waiting: E | null = null;
+    for (const e of events) {
+        const last = out[out.length - 1];
+        if (last?.work) {
+            const end = workEnd(last.work);
+            const same =
+                !e.work &&
+                e.fromState === null &&
+                e.state === last.state &&
+                e.held === last.held;
+            if (same && e.from < end && (waiting || e.from === last.to)) {
+                out[out.length - 1] = { ...last, to: end };
+                waiting = { ...e, from: end, to: end };
+                continue;
+            }
+            if (waiting) {
+                // an event that changes something still ends the move
+                if (e.from < end) out[out.length - 1] = { ...last, to: e.from };
+                else if (e.from > end) out.push(waiting);
+                waiting = null;
+            }
+        }
+        out.push(e);
+    }
+    if (waiting) out.push(waiting);
+    return out;
+}
+
 /**
  * The channel's `events` (from `planHornChannel`) for a performer who holds
  * one piece, of `family`, all show: what fits it, as `heldHornEvents` plays
@@ -187,7 +234,7 @@ export function familyHornEvents(
     events: readonly HornEvent[],
     family: HoldFamily | null,
 ): HornEvent[] {
-    return events.flatMap((e) => inFamily(e, family) ?? []);
+    return throughSameHold(events.flatMap((e) => inFamily(e, family) ?? []));
 }
 
 /**
@@ -197,7 +244,8 @@ export function familyHornEvents(
  * `defaultState`, the new piece's default hold, until the next event. A
  * transition or move that would start before its piece is in hand starts
  * on the swap, and a move ends at the next one. A move of another family
- * than the piece's plays nothing.
+ * than the piece's plays nothing, and a move plays through a hold that
+ * changes nothing (`throughSameHold`).
  */
 export function heldHornEvents(
     events: readonly HornEvent[],
@@ -244,5 +292,5 @@ export function heldHornEvents(
         if (out.length > 0 && out[out.length - 1].from === e.from) out.pop();
         out.push(e);
     }
-    return out;
+    return throughSameHold(out);
 }
