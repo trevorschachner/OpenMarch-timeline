@@ -78,6 +78,55 @@ describe("checkMove", () => {
         );
     });
 
+    it("fails a hand in line with the piece but a meter past its tip", () => {
+        // the rifle is off to the performer's right; the hands hold thin air on its line
+        const beyond = { right: { on: 1.3 }, left: { on: 1.66 } };
+        const far: GuardMove = {
+            ...TOSS,
+            keys: [
+                {
+                    ...TOSS.keys[1],
+                    ...beyond,
+                    piece: level([-1.48, 1.3, 0.3]),
+                },
+            ],
+            air: {
+                ...TOSS.air!,
+                catch: {
+                    ...TOSS.air!.catch,
+                    ...beyond,
+                    piece: level([-1.48, 1.2, 0.3]),
+                },
+            },
+        };
+        expect(() => checkMove(far, rifle)).toThrow(
+            /no hand is on the piece: the nearest wrist is \d\.\d{3} m from it/,
+        );
+    });
+
+    it("fails a toss whose first key is at the start of its lead, where the position before would hide it", () => {
+        const masked = {
+            ...TOSS,
+            keys: [{ ...TOSS.keys[0], at: -TOSS.lead }, TOSS.keys[1]],
+        };
+        expect(() => checkMove(masked, rifle)).toThrow(
+            /^test\.toss: the first key must come after the lead starts/,
+        );
+        const early = {
+            ...TOSS,
+            keys: [{ ...TOSS.keys[0], at: -1 }, TOSS.keys[1]],
+        };
+        expect(() => checkMove(early, rifle)).toThrow(
+            /^test\.toss: the first key must come after the lead starts/,
+        );
+    });
+
+    it("fails a spin with a lead, which the player would ignore", () => {
+        expect(() => checkMove({ ...SPIN, lead: 0.5 }, rifle)).toThrow(
+            /^test\.spin: a spin has no prep: its lead must be 0/,
+        );
+    });
+
     it("fails keys half a turn apart, which could turn either way", () => {
         const coarse = {
             ...SPIN,

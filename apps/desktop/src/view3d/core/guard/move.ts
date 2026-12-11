@@ -10,9 +10,10 @@ import type { Vec3 } from "../instruments/mesh";
 /** A guard family. Defined here and re-exported from `index.ts` to avoid an import cycle. */
 export type GuardFamilyId = "flag" | "rifle" | "sabre";
 /**
- * The plane a piece turns in: `toaster` across the body (about the forward
- * axis), `parallel` level with the ground (about the vertical), `45`
- * halfway between. `PLANE_AXIS` in `sample.ts` has the axes.
+ * The plane a piece turns in: `toaster` across the body (about the
+ * forward-and-back axis), `parallel` level with the ground (about the
+ * vertical), `45` halfway between. `PLANE_AXIS` in `sample.ts` has the
+ * axes.
  */
 export type Plane = "toaster" | "parallel" | "45";
 /**
@@ -46,13 +47,15 @@ export interface GuardMove {
     id: string;
     family: GuardFamilyId;
     kind: "toss" | "spin";
-    /** Counts of prep before the first click. */
+    /** Counts of prep before the first click. A spin has none: 0. */
     lead: number;
     /**
-     * toss: keys from -lead to 0 (the release). spin: one loop's keys from
-     * 0 to `loop`, the last the same pose as the first. The player goes
-     * from key to key at a steady rate and turns the piece the short way
-     * round, so two keys in a row must be less than half a turn apart.
+     * toss: the prep's keys, the first after -lead (at -lead the piece is
+     * still in the position before) and the last at 0, the release. spin:
+     * one loop's keys from 0 to `loop`, the last the same pose as the
+     * first. The player goes from key to key at a steady rate and turns
+     * the piece the short way round, so two keys in a row must be less
+     * than half a turn apart.
      */
     keys: readonly MoveKey[];
     /** spin only: counts per loop. A cue spins whole loops and holds for what is left. */
@@ -62,9 +65,9 @@ export interface GuardMove {
     /** toss only */
     air?: {
         /**
-         * Whole turns, signed: + is counterclockwise as the performer sees
-         * it, looking along the plane's axis (forward for toaster, up for
-         * parallel).
+         * Whole turns, signed. In the toaster plane + is counterclockwise
+         * as the performer sees it; in the parallel and 45 planes + is
+         * counterclockwise seen from above.
          */
         turns: number;
         plane: Plane;

@@ -8,6 +8,7 @@
  * the count. Not a test file itself.
  */
 import { dot, mul, sub } from "../../instruments/arm";
+import { guardModel } from "../../instruments/guard";
 import {
     FOREARM,
     SHOULDER_L,
@@ -18,7 +19,7 @@ import {
 import type { Vec3 } from "../../instruments/mesh";
 import { airBucket, arcPoint, riseFor } from "../arc";
 import { angleBetween, conj, frameOf, compose, type Frame } from "../frame";
-import type { GuardMove, MoveKey } from "../move";
+import type { GuardFamilyId, GuardMove, MoveKey } from "../move";
 import { PALM, balancePoint } from "../pose";
 import {
     airCounts,
@@ -59,6 +60,25 @@ const numbersOf = (v: unknown): number[] =>
 const hasHandOn = (k: Pick<MoveKey, "right" | "left">) =>
     "on" in k.right || "on" in k.left;
 
+/** Each family's model, for where the piece ends. */
+const MODEL = { flag: "flag6", rifle: "rifle", sabre: "sabre" } as const;
+const spans = new Map<GuardFamilyId, [number, number]>();
+/** Where the piece's two ends sit along its +Z, meters from its origin, measured off its model. */
+function spanOf(family: GuardFamilyId): [number, number] {
+    let span = spans.get(family);
+    if (!span) {
+        span = [Infinity, -Infinity];
+        for (const { positions } of guardModel(MODEL[family], "low").pieces)
+            for (let i = 2; i < positions.length; i += 3)
+                span = [
+                    Math.min(span[0], positions[i]),
+                    Math.max(span[1], positions[i]),
+                ];
+        spans.set(family, span);
+    }
+    return span;
+}
+
 /** One played cue: its samples in order, and how to name a failure in it. */
 interface Run {
     move: GuardMove;
@@ -75,7 +95,9 @@ function checkTossKeys(move: GuardMove, fail: (m: string) => never): void {
     if (!(lead > 0)) fail("a toss needs a prep: its lead is not above 0");
     if (keys[keys.length - 1].at !== 0)
         fail("the last key is the release and must be at 0");
-    if (keys[0].at < -lead) fail("the first key is before the lead");
+    // at -lead the piece is still in the position before, which would hide the key
+    if (!(keys[0].at > -lead))
+        fail(`the first key must come after the lead starts, at ${-lead}`);
     if (!Number.isInteger(air.turns)) fail("the turns are not whole");
     if (!(air.minLength - 1 - air.catchEarly > 0))
         fail("no time in the air at its minimum length");
@@ -94,6 +116,8 @@ function checkTossKeys(move: GuardMove, fail: (m: string) => never): void {
 function checkSpinKeys(move: GuardMove, fail: (m: string) => never): void {
     const { keys, loop } = move;
     if (!loop || loop <= 0) return fail("a spin needs its loop's length");
+    // the player starts a spin on the first click and would ignore it
+    if (move.lead !== 0) fail("a spin has no prep: its lead must be 0");
     const [first, last] = [keys[0], keys[keys.length - 1]];
     if (first.at !== 0 || last.at !== loop)
         fail("the loop's keys must run from 0 to its length");
@@ -180,8 +204,9 @@ function checkClicks({ move, ctx, air, fail }: Run): void {
     if (inAir(air)) fail(air, "still in the air on the catch's click");
 }
 
-function checkArms({ samples, fail }: Run): void {
+function checkArms({ move, samples, fail }: Run): void {
     const reach = UPPER_ARM + FOREARM + SLACK;
+    const [from, to] = spanOf(move.family);
     for (const { t, s, frame } of samples) {
         const { right, left, instrument } = s.hold;
         for (const [name, arm, shoulder] of [
@@ -196,11 +221,13 @@ function checkArms({ samples, fail }: Run): void {
                 );
         }
         if (s.inAir) continue;
-        // a hand holds the piece when its wrist is a palm's length from the piece's line
+        // a hand holds the piece when its wrist is a palm's length from the piece, end to end
         const off = (wrist: Vec3) => {
             const d = sub(wrist, frame.o);
             const z = instrument.bellAxis;
-            return Math.hypot(...sub(d, mul(z, dot(d, z))));
+            const along = dot(d, z);
+            const past = Math.max(from - along, 0, along - to);
+            return Math.hypot(...sub(d, mul(z, along)), past);
         };
         const nearest = Math.min(off(right.wrist), off(left.wrist));
         if (nearest > PALM + SLACK)

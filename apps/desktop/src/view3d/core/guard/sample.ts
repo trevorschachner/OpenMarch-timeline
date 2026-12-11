@@ -54,22 +54,24 @@ export interface MoveSample {
 }
 
 /**
- * Each plane's axis in body space. A positive turn is counterclockwise as
- * the performer sees it looking along the axis, which is a left-handed
- * turn about it: in the toaster plane a tip on the performer's left goes
- * down first.
+ * Each plane's axis in body space: a positive turn is a right-handed turn
+ * about it. The toaster's axis points back at the performer, so a positive
+ * turn is counterclockwise as the performer sees it: a tip on the
+ * performer's left goes down first. The parallel and 45 axes point up, so
+ * a positive turn is counterclockwise seen from above: a tip that points
+ * forward goes to the performer's left first.
  */
 export const PLANE_AXIS: Record<Plane, Vec3> = {
-    toaster: [0, 0, 1],
+    toaster: [0, 0, -1],
     parallel: [0, 1, 0],
     "45": unit([0, 1, 1]),
 };
 /** `turns` in `plane` as a rotation. */
 const turned = (plane: Plane, turns: number): Quat =>
-    axisAngle(PLANE_AXIS[plane], -2 * Math.PI * turns);
+    axisAngle(PLANE_AXIS[plane], 2 * Math.PI * turns);
 /** The turns rotation `q` makes in `plane`, signed as a toss's `turns`, from -0.5 to 0.5. */
 export const turnsIn = (plane: Plane, q: Quat): number =>
-    -twist(q, PLANE_AXIS[plane]) / (2 * Math.PI);
+    twist(q, PLANE_AXIS[plane]) / (2 * Math.PI);
 
 const smooth = (u: number) => {
     const c = Math.min(1, Math.max(0, u));

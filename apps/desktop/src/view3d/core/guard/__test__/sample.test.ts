@@ -132,7 +132,7 @@ describe("a toss", () => {
         expect(other[1]).toBeGreaterThan(0.5); // a negative turn takes it up first
     });
 
-    it("a positive turn in the parallel plane takes a tip that points forward to the performer's right first", () => {
+    it("a positive turn in the parallel plane is counterclockwise seen from above: a tip that points forward goes to the performer's left first", () => {
         const flat = (origin: Vec3) => ({
             origin,
             bellAxis: [0, 0, 1] as Vec3,
@@ -148,9 +148,17 @@ describe("a toss", () => {
             },
         };
         const tip = sampleMove(move, ctx(2), 0.125).hold.instrument.bellAxis;
-        expect(tip[0]).toBeLessThan(-0.5); // -X is the performer's right
+        expect(tip[0]).toBeGreaterThan(0.5); // +X is the performer's left
         expect(tip[1]).toBeCloseTo(0, 9); // level all the way round
         expect(sampleMove(move, ctx(2), 0.5).plane).toBe("parallel");
+    });
+
+    it("a positive turn in the 45 plane is counterclockwise seen from above too", () => {
+        const move = tossWith({ plane: "45" });
+        // the tip starts on the performer's left: an eighth of a turn takes it back, behind the plane across the body
+        const tip = sampleMove(move, ctx(2), 0.125).hold.instrument.bellAxis;
+        expect(tip[2]).toBeLessThan(-0.3);
+        expect(tip[0]).toBeGreaterThan(0.5);
     });
 
     it("catches half a count early when the move says so", () => {
