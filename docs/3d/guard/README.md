@@ -82,7 +82,7 @@ const MY_TOSS: GuardMove = {
         { at: 0, piece: /* frame */, right: { on: 0 }, left: { on: 0.3 } }, // the release
     ],
     air: { turns: -2, plane: "toaster", balance: 0.125, catchEarly: 0,
-           minLength: 3, catch: { /* a MoveKey */ }, ready: { right, left } },
+           minLength: 3, catch: { /* a MoveKey */ } },
 };
 export const RIFLE: GuardFamily = {
     positions: { /* ... */ },
@@ -177,7 +177,17 @@ key needs at least one hand on the piece. Keys are strictly in order.
 - `air.catch`: a `MoveKey` for the piece's frame and hands as it lands (its
   `at` is ignored). It must be less than 90 degrees from the release, because
   whole turns can't land it further round.
-- `air.ready`: where the hands wait while the piece is up, and the head.
+- `air.ready`: optional. The arms while the piece is up, and the head.
+  Leave the arms out and they wait as every toss's do (`READY_ARMS` in
+  `pose.ts`; owner, 2026-12-11): the left arm straight up from the
+  shoulder, the right straight down by the outside of the right leg, the
+  hands flat and in line with the forearms (blade hands), palms in toward
+  the body. Do not retype it. A toss with free-hand work of its own gives
+  that arm a `HandKey`: `ready: { left: { wrist, fingers, out?, palm? } }`
+  overrides the left and keeps the right; `ready: { head: { pitch: 25,
+roll: 0 } }` only tips the head. The arms take a quarter count (at most
+  a quarter of the air time) to leave the release grips and as long to
+  reach the catch grips, and are on them as the piece lands.
 
 **A spin** (`kind: "spin"`):
 
@@ -294,10 +304,11 @@ skeleton, sample by sample as the bake poses them. Its header states the
 limits:
 
 - **No jump:** no arm bone turns more than 40 degrees between two samples in
-  a row. The worst case today is 34, a hand coming back to the flag's pole at
-  the end of a drop spin.
+  a row. The worst case today is 36, the left forearm coming down from overhead to
+  a rifle toss's catch (34: a hand coming back to the flag's pole at
+  the end of a drop spin).
 - **Thickness:** neither the forearm nor the hand is turned more than 100
-  degrees about its length from the bone before it (worst today: about 80),
+  degrees about its length from the bone before it (worst today: 82),
   and the upper arm's thumb side stays on its bend plane's side at every
   sample. The skin between bones wrings flat as they turn half a turn apart.
 
@@ -334,7 +345,7 @@ An arm rolls with `handTurn`, never with `upperArm`, `halfTurn` or a far
      wide and 0.22 m deep from 0.95 m to 1.5 m up), in the hand and in the
      air;
    - that nothing goes faster between two samples than about one and a half
-     times today's fastest move: 0.075 m for a wrist, and in the hand
+     times today's fastest move: 0.085 m for a wrist, and in the hand
      0.13 m for the piece's origin and 17 degrees of turn;
    - that nothing jumps: no step is more than 0.01 m, or 1.5 degrees, above
      the steps on both sides of it;
@@ -417,7 +428,7 @@ it so in a comment on the move and with a dated line in
 - **First takes the owner has not confirmed:** the rifle single turns
   clockwise from the performer's view; `rifle.present` (center line, hands
   at belly and chest, muzzle at about nose height); the elbows flared at
-  shoulder height while the hands wait and at the catch.
+  shoulder height at the catch.
 - **A second move right behind a move still cuts it.** A toss cued on the
   count after a toss starts its prep half a count early, inside the first
   one's settle, and the first ends there, not yet in its position.

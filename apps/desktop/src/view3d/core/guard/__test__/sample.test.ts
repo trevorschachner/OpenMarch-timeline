@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { add, dot, mul, sub } from "../../instruments/arm";
+import { FOREARM, UPPER_ARM, add, dot, mul, sub } from "../../instruments/arm";
 import {
     SHOULDER_L,
     SHOULDER_R,
@@ -12,6 +12,7 @@ import { RISE_MAX, RISE_MIN, airBucket, riseFor } from "../arc";
 import { angleBetween, frameOf, toFrame } from "../frame";
 import { holdOf } from "../index";
 import type { GuardMove } from "../move";
+import { READY_ARMS } from "../pose";
 import {
     moveSpan,
     sampleChange,
@@ -247,6 +248,31 @@ describe("a toss", () => {
         close(s.left.wrist, [0.2, 1.3, 0.28]);
         expect(s.head).toEqual({ pitch: 25, roll: 0, yaw: 0 });
         expect(sampleMove(TOSS, ctx(5), 0).hold.head).toBeUndefined();
+    });
+
+    it("waits with the shared arms when a toss gives none, and a toss may give one arm of its own", () => {
+        const reach = UPPER_ARM + FOREARM;
+        const up: Vec3 = [SHOULDER_L[0], SHOULDER_L[1] + reach, SHOULDER_L[2]];
+        const down: Vec3 = [
+            SHOULDER_R[0],
+            SHOULDER_R[1] - reach,
+            SHOULDER_R[2],
+        ];
+        // no `ready` at all: both arms wait as every toss's do
+        const { ready: _, ...air } = TOSS.air!;
+        const plain = sampleMove({ ...TOSS, air }, ctx(5), 2).hold;
+        close(plain.left.wrist, up, 3);
+        close(plain.right.wrist, down, 3);
+        expect(plain.head).toBeUndefined();
+        // the left arm its own, the right left out
+        const own = sampleMove(
+            tossWith({ ready: { left: TOSS.air!.ready!.left } }),
+            ctx(5),
+            2,
+        ).hold;
+        close(own.left.wrist, [0.2, 1.3, 0.28]);
+        close(own.right.wrist, down, 3);
+        expect(READY_ARMS.left).toMatchObject({ fingers: [0, 1, 0] });
     });
 });
 

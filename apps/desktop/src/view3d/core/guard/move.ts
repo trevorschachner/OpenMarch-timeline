@@ -29,14 +29,15 @@ export type Plane = "toaster" | "parallel" | "45";
  * underneath, so the hand sits on the piece's surface and not through its
  * middle.
  *
- * Free: the wrist and the fingers' direction, in body space.
+ * Free: the wrist and the fingers' direction, in body space, and `palm`,
+ * the way the palm faces, when it matters.
  *
  * `out` is the side the elbow bends to; absent, out to the hand's own side
  * and down.
  */
 export type HandKey =
     | { on: number; lift?: number; fingers?: Vec3; out?: Vec3; palm?: Vec3 }
-    | { wrist: Vec3; fingers: Vec3; out?: Vec3 };
+    | { wrist: Vec3; fingers: Vec3; out?: Vec3; palm?: Vec3 };
 export interface MoveKey {
     /** Counts from the move's first click (negative: the prep). */
     at: number;
@@ -85,7 +86,12 @@ export interface GuardMove {
         minLength: number;
         /** The catch: the piece's frame and hands as it lands. Its `at` is ignored. */
         catch: MoveKey;
-        /** Hands while the piece is up. */
-        ready: { right: HandKey; left: HandKey; head?: Hold["head"] };
+        /**
+         * The arms while the piece is up, and the head. An arm left out
+         * waits as every toss's does (`READY_ARMS` in `pose.ts`): the left
+         * straight up, the right straight down by the leg. Give a hand
+         * only for a toss with free-hand work of its own.
+         */
+        ready?: { right?: HandKey; left?: HandKey; head?: Hold["head"] };
     };
 }

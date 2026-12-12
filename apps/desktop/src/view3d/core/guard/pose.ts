@@ -4,8 +4,10 @@
  * elbows are solved last, from the blended wrists. Pure: no three.js.
  */
 import {
+    FOREARM,
     SHOULDER_L,
     SHOULDER_R,
+    UPPER_ARM,
     add,
     dot,
     elbowFor,
@@ -268,13 +270,25 @@ function fingersAcross(side: Side, grip: Vec3, frame: Frame): Vec3 {
 /** Where a key's hand reaches with the piece at `frame`. */
 export function reachOfHand(hand: HandKey, frame: Frame, side: Side): Reach {
     const out = hand.out ?? OUT[side];
-    if (!("on" in hand))
+    if (!("on" in hand)) {
+        const fingers = unit(hand.fingers);
         return {
             wrist: hand.wrist,
-            fingers: unit(hand.fingers),
+            fingers,
             out,
-            roll: {},
+            roll: hand.palm
+                ? {
+                      handTurn: handTurnOf(
+                          side,
+                          hand.wrist,
+                          fingers,
+                          out,
+                          hand.palm,
+                      ),
+                  }
+                : {},
         };
+    }
     const grip = gripPoint(frame, hand.on, hand.lift);
     const fingers = hand.fingers
         ? unit(hand.fingers)
@@ -290,6 +304,40 @@ export function reachOfHand(hand: HandKey, frame: Frame, side: Side): Reach {
             : {},
     };
 }
+/**
+ * How far short of the arm's full length a waiting arm reaches, meters. A
+ * dead straight arm has no bend plane, so nothing says how its bones are
+ * rolled; this much short, the elbow is about 3 degrees from straight and
+ * bends where `out` says.
+ */
+const READY_SHORT = 0.0002;
+const READY_REACH = UPPER_ARM + FOREARM - READY_SHORT;
+/**
+ * Where the arms wait while a piece is in the air (owner, 2026-12-11;
+ * docs/3d/technique.md): the left arm straight up from the shoulder, the
+ * right straight down by the outside of the right leg, each hand flat and
+ * in line with its forearm (blade hands), the palms in toward the body.
+ * Every toss waits like this unless its `air.ready` gives a hand of its
+ * own. The elbows' little bend is out to the side, so the arm doesn't flip
+ * on its way from or to a grip.
+ */
+export const READY_ARMS: Record<Side, HandKey> = {
+    left: {
+        wrist: add(SHOULDER_L, [0, READY_REACH, 0]),
+        fingers: [0, 1, 0],
+        out: [1, 0, 0],
+        // toward the performer's right
+        palm: [-1, 0, 0],
+    },
+    right: {
+        wrist: add(SHOULDER_R, [0, -READY_REACH, 0]),
+        fingers: [0, -1, 0],
+        out: [-1, 0, 0],
+        // toward the thigh
+        palm: [1, 0, 0],
+    },
+};
+
 /** A hand `u` of the way from key hand `a` to `b`, the piece at `frame`. */
 function handBetween(
     a: HandKey,

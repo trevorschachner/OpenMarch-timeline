@@ -56,7 +56,7 @@ export const CHECK_SAMPLES_PER_COUNT = 60;
  *
  * | Per sample    | Worst today | Where                                            |
  * | ------------- | ----------- | ------------------------------------------------ |
- * | a wrist       | 0.049 m     | `rifle.toss1`'s prep out of `rifle.present`      |
+ * | a wrist       | 0.058 m     | `rifle.toss1`'s left arm, overhead to the catch  |
  * | the origin    | 0.087 m     | `flag.dropSpin`'s first quarter count out of up  |
  * | the turn      | 11.5        | `rifle.toss1`'s prep out of `rifle.present`      |
  *
@@ -65,7 +65,7 @@ export const CHECK_SAMPLES_PER_COUNT = 60;
  * far a baked row moves between two of its samples. The wrists are held to
  * theirs in the air too; the piece only in the hand.
  */
-const MAX_WRIST_STEP = 0.075;
+const MAX_WRIST_STEP = 0.085;
 const MAX_PIECE_STEP = 0.13;
 const MAX_TURN_DEG = 17;
 /**

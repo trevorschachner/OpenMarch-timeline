@@ -4,11 +4,11 @@
  * author who trips one of these: here is what they are.
  *
  * - No jump: no arm bone turns more than `MAX_TURN` (40 degrees) between
- *   two samples in a row. The worst honest case today is 34, a hand coming
- *   back to the flag's pole at the end of a drop spin.
+ *   two samples in a row. The worst honest case today is 36, the left
+ *   forearm coming down from overhead to a rifle toss's catch.
  * - Thickness: neither the forearm nor the hand is turned more than
  *   `MAX_TWIST` (100 degrees) about its length from the bone before it.
- *   The worst honest case today is about 80.
+ *   The worst honest case today is 82.
  * - Thickness also forbids a turned upper arm, outright: its thumb side
  *   must lie on its bend plane's side at every sample. An arm rolls with
  *   its forearm and hand (`ArmTargets.handTurn`), never with `upperArm`,
@@ -58,8 +58,9 @@ async function skeletonOf(): Promise<THREE.Skeleton> {
 const DEG = 180 / Math.PI;
 /**
  * The most an arm bone may turn between two baked samples, degrees. The
- * fastest honest turn today is a hand coming back to the flag's pole at
- * the end of a drop spin, 34. A bone whose roll jumps to the other way
+ * fastest honest turn today is the left forearm coming down from overhead
+ * to a rifle toss's catch, 36 (a hand coming back to the flag's pole at
+ * the end of a drop spin is 34). A bone whose roll jumps to the other way
  * round turns about 180, and the renderer, which blends neighboring
  * samples, draws the arm collapsed between them.
  */

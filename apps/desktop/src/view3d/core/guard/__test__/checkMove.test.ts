@@ -107,7 +107,7 @@ describe("checkMove", () => {
     });
 
     it("fails a hand that moves further in one sample than any honest move does", () => {
-        // 0.3 m in a twentieth of a count: 0.1 m a sample, where today's fastest hand does 0.05
+        // 0.3 m in a twentieth of a count: 0.1 m a sample, where today's fastest hand does 0.06
         expect(() => checkMove(rushed(0.05), rifle)).toThrow(
             /the (right|left) wrist moves 0\.\d{3} m in one sample/,
         );

@@ -413,10 +413,17 @@ per height class, loaded only for a show with percussion.
   the rifle single turns clockwise as the performer sees it (the right
   hand pushes the butt down, the muzzle comes up on the performer's left
   and goes over the top); rifle present as above; the elbows flare out at
-  shoulder height while the hands wait under a tossed rifle and at the
-  catch; the flag drop spin's hands work at the tape where the silk starts
+  shoulder height at the catch; the flag drop spin's hands work at the tape where the silk starts
   and the pole turns about it. Each move's comment in `core/guard/` says
   what it follows.
+- While a rifle or any other piece is in the air (owner, 2026-12-11): the
+  left arm is straight up and the right arm straight down by the right leg,
+  on the outside of the leg, with blade hands (all fingers touching and
+  together). This is the rule for every toss of every piece unless a toss
+  has free-hand work of its own (`READY_ARMS` in `core/guard/pose.ts`). The
+  palms face in toward the body. The hand mesh can't move its fingers, so
+  the 3D View shows a blade hand only as a flat hand in line with the
+  forearm until the mesh has fingers ("What the models can't do yet").
 - While a piece is in the air the arms keep their full thickness: no part
   of an arm may wring about its length or flip half a turn on the way from
   one grip to the next (owner, 2026-12-11; checked for every move in
@@ -439,6 +446,9 @@ per height class, loaded only for a show with percussion.
 
 - The hand mesh can't curl its fingers, so holds place the wrist about a
   hand's length from the tube and let the fingertips reach over it.
+- The hand mesh can't close its fingers together either, so a blade hand
+  (the guard's waiting arms during a toss) shows as a flat hand in line with
+  the forearm.
 - The bass drum arms are one pose for every drum size.
 
 ## Counting and facing

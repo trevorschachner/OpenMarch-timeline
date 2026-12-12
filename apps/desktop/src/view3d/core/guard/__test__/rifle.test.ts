@@ -1,6 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { add, mul } from "../../instruments/arm";
+import {
+    FOREARM,
+    SHOULDER_L,
+    SHOULDER_R,
+    UPPER_ARM,
+    add,
+    mul,
+    sub,
+    unit,
+} from "../../instruments/arm";
 import type { Hold } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
 import { airBucket } from "../arc";
@@ -166,6 +175,85 @@ describe("the rifle single toss", () => {
         expect(palmOf("left", h.left)[1]).toBeLessThan(-0.95);
         expect(h.right.wrist[1]).toBeLessThan(h.right.elbow[1]);
         expect(h.left.wrist[1]).toBeLessThan(h.left.elbow[1]);
+    });
+
+    it("waits with the left arm straight up and the right straight down by the leg while the rifle is up (owner, 2026-12-11)", () => {
+        const REACH = UPPER_ARM + FOREARM;
+        const above: Vec3 = [
+            SHOULDER_L[0],
+            SHOULDER_L[1] + REACH,
+            SHOULDER_L[2],
+        ];
+        const below: Vec3 = [
+            SHOULDER_R[0],
+            SHOULDER_R[1] - REACH,
+            SHOULDER_R[2],
+        ];
+        const gap = (a: Vec3, b: Vec3) =>
+            Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+        /** How far from straight an arm's elbow is, degrees. */
+        const bend = (shoulder: Vec3, arm: Hold["right"]) => {
+            const upper = unit(sub(arm.elbow, shoulder));
+            const fore = unit(sub(arm.wrist, arm.elbow));
+            return (
+                (Math.acos(
+                    Math.min(
+                        1,
+                        upper[0] * fore[0] +
+                            upper[1] * fore[1] +
+                            upper[2] * fore[2],
+                    ),
+                ) *
+                    180) /
+                Math.PI
+            );
+        };
+        for (const length of [2, 3]) {
+            const air = length - 1;
+            // the middle half of the air time
+            for (let i = 0; i <= 20; i++) {
+                const t = air * (0.25 + (0.5 * i) / 20);
+                const s = sampleMove(TOSS, ctx(length), t);
+                const where = `L${length} t=${t.toFixed(3)}`;
+                expect(s.inAir, where).toBe(true);
+                expect(s.on, where).toEqual({ right: false, left: false });
+                const { left, right } = s.hold;
+                expect(gap(left.wrist, above), `${where} left`).toBeLessThan(
+                    0.03,
+                );
+                expect(bend(SHOULDER_L, left), `${where} left`).toBeLessThan(5);
+                // fingers in line with the forearm: a flat hand, straight up
+                expect(left.fingers[1], where).toBeGreaterThan(0.99);
+                // straight down, outside the thigh: no further in than the shoulder
+                expect(gap(right.wrist, below), `${where} right`).toBeLessThan(
+                    0.03,
+                );
+                expect(right.wrist[0], where).toBeLessThanOrEqual(
+                    SHOULDER_R[0],
+                );
+                expect(bend(SHOULDER_R, right), `${where} right`).toBeLessThan(
+                    5,
+                );
+                expect(right.fingers[1], where).toBeLessThan(-0.99);
+                // palms in toward the body
+                expect(palmOf("left", left)[0], where).toBeLessThan(-0.9);
+                expect(palmOf("right", right)[0], where).toBeGreaterThan(0.9);
+            }
+        }
+    });
+
+    it("has the hands on the catch grips by the catch, not after it", () => {
+        for (const length of [2, 3]) {
+            const air = length - 1;
+            const before = sampleMove(TOSS, ctx(length), air - 1e-6).hold;
+            const caught = sampleMove(TOSS, ctx(length), air).hold;
+            for (const side of ["right", "left"] as const)
+                for (let i = 0; i < 3; i++)
+                    expect(before[side].wrist[i]).toBeCloseTo(
+                        caught[side].wrist[i],
+                        4,
+                    );
+        }
     });
 
     it("looks up 25 degrees while the piece is up, and not before or after", () => {

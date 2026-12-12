@@ -21,6 +21,7 @@ import {
 } from "./frame";
 import type { GuardMove, Plane } from "./move";
 import {
+    READY_ARMS,
     balancePoint,
     changePose,
     holdOfPose,
@@ -142,10 +143,15 @@ function airFrame(
     return { q, o: sub(balance, mul(rotate(q, [0, 0, 1]), air.balance)) };
 }
 
-/** Counts a hand takes to leave the release for the ready pose, and the ready pose for the catch. */
-const HAND_COUNTS = 0.5;
+/**
+ * Counts an arm takes to leave the release for where it waits, and to come
+ * from there to the catch: a quarter count, and never more than a quarter
+ * of the air time, so the arms wait through the middle half of it and are
+ * on the catch grips as the piece lands.
+ */
+const HAND_COUNTS = 0.25;
 
-/** The toss in the air at count `t` of `counts`: the hands follow through, wait ready and reach for the catch. */
+/** The toss in the air at count `t` of `counts`: the arms leave the release, wait (`READY_ARMS`, or the move's own) and reach for the catch. */
 function airPose(
     move: GuardMove,
     air: Air,
@@ -162,14 +168,15 @@ function airPose(
         riseFor(ctx.airSeconds),
         t / counts,
     );
-    const reach = Math.min(HAND_COUNTS, counts / 2);
+    const reach = Math.min(HAND_COUNTS, counts / 4);
+    const ready = air.ready ?? {};
     const leave = smooth(t / reach);
     const arrive = smooth((t - (counts - reach)) / reach);
     const hand = (side: Side) =>
         mixReach(
             mixReach(
                 release[side],
-                reachOfHand(air.ready[side], frame, side),
+                reachOfHand(ready[side] ?? READY_ARMS[side], frame, side),
                 side,
                 leave,
             ),
@@ -182,7 +189,7 @@ function airPose(
         right: hand("right"),
         left: hand("left"),
         head: mixHead(
-            mixHead(release.head, air.ready.head, leave),
+            mixHead(release.head, ready.head, leave),
             caught.head,
             arrive,
         ),

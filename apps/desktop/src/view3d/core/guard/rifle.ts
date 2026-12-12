@@ -113,8 +113,6 @@ const PALM_DOWN: Vec3 = [0, -1, 0];
 const FINGERS_UNDER: Vec3 = [0, 0.2, 1];
 /** A hand on top of the rifle: the whole hand above its line, the fingers forward over it and a little down. */
 const FINGERS_OVER: Vec3 = [0, -0.2, 1];
-/** A hand open under where the rifle will land, waiting: the palm tipped up toward it. */
-const FINGERS_READY: Vec3 = [0, 0.6, 1];
 /**
  * How far off the rifle's line a hand's middle is when it lies on the
  * wood, meters: the wood's edge there (`RIFLE_STATIONS`) and half a
@@ -127,7 +125,7 @@ const LIFT = {
     underForeEnd: -0.034,
     overTip: 0.026,
 } as const;
-/** The elbows out to the sides at shoulder height, so the wrists hang below them. */
+/** At the catch: the elbows out to the sides at shoulder height, so the wrists hang below them. */
 const ELBOW_OUT_RIGHT: Vec3 = [-1, 0.15, 0];
 const ELBOW_OUT_LEFT: Vec3 = [1, 0.15, 0];
 
@@ -225,20 +223,8 @@ const SINGLE: GuardMove = {
         minLength: 2,
         // caught level in right flat, a little under the release, and ridden down into the next position
         catch: { at: 0, piece: rifleAcross(1.36, 0), ...RIGHT_FLAT },
-        // the hands wait under where it will land, the eyes on the rifle
-        ready: {
-            right: {
-                wrist: [-0.15, 1.27, 0.24],
-                fingers: FINGERS_READY,
-                out: ELBOW_OUT_RIGHT,
-            },
-            left: {
-                wrist: [0.32, 1.3, 0.24],
-                fingers: FINGERS_READY,
-                out: ELBOW_OUT_LEFT,
-            },
-            head: { pitch: 25, roll: 0 },
-        },
+        // the arms wait as every toss's do (`READY_ARMS`), the eyes on the rifle
+        ready: { head: { pitch: 25, roll: 0 } },
     },
 };
 
