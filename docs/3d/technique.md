@@ -394,6 +394,10 @@ per height class, loaded only for a show with percussion.
   body at the waist, butt at the right hip, muzzle to the performer's left,
   right hand at the wrist of the stock and left hand on the fore-end. It is
   painted solid white, so it must never read as chrome (owner, 2026-10-09).
+- While a piece is in the air the arms keep their full thickness: no part
+  of an arm may wring about its length or flip half a turn on the way from
+  one grip to the next (owner, 2026-12-11; checked for every move in
+  `marchers/__test__/guardArms.test.ts`).
 - A swing flag is held in one hand. Two swing flags are one in each hand. At
   rest both wait at down 45, arms straight out and down at 45 degrees with
   the pole along the arm, ready to start swinging; swings and other guard
