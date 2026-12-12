@@ -394,6 +394,15 @@ per height class, loaded only for a show with percussion.
   body at the waist, butt at the right hip, muzzle to the performer's left,
   right hand at the wrist of the stock and left hand on the fore-end. It is
   painted solid white, so it must never read as chrome (owner, 2026-10-09).
+- A rifle toss trades the hands over and under (owner, 2026-12-11). It
+  leaves the hands with the left hand under the rifle, palm up, a third of
+  the rifle's length back from the tip, and the right hand on top of the
+  butt, palm down. It is caught with the left hand on top of the edge of the
+  tip, palm down, and the right hand under the curve where the butt meets
+  the middle of the rifle (the wrist of the stock), palm up. The prep takes
+  the hands from the position underneath to the release grips and the
+  settle takes them back (`LEFT_FLAT` and `RIGHT_FLAT` in
+  `core/guard/rifle.ts`).
 - While a piece is in the air the arms keep their full thickness: no part
   of an arm may wring about its length or flip half a turn on the way from
   one grip to the next (owner, 2026-12-11; checked for every move in

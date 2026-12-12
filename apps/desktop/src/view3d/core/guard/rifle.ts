@@ -98,18 +98,35 @@ const ON = {
     neck: 0,
     /** The middle of the bolt plate (0.045 to 0.205): the balance point, which a toss turns about. */
     bolt: 0.125,
-    /** Just past the bolt plate's front end. */
-    pastBolt: 0.24,
-    /** Over the edge of the muzzle (the muzzle is at 0.61). */
+    /** A third of the rifle's length (0.91 m) back from the muzzle: where the left hand lifts a toss. */
+    thirdFromTip: 0.307,
+    /** Over the edge of the tip (the muzzle is at 0.61). */
     muzzle: 0.56,
 } as const;
 
 const PALM_UP: Vec3 = [0, 1, 0];
 const PALM_DOWN: Vec3 = [0, -1, 0];
-/** A hand under the rifle, cradling it: the wrist behind and below. */
-const FINGERS_UNDER: Vec3 = [0, 0.6, 1];
-/** A hand over the rifle: the wrist behind and above. */
-const FINGERS_OVER: Vec3 = [0, -0.6, 1];
+/**
+ * A hand under the rifle, cradling it: the whole hand below the rifle's
+ * line, the fingers reaching forward under it and a little up.
+ */
+const FINGERS_UNDER: Vec3 = [0, 0.2, 1];
+/** A hand on top of the rifle: the whole hand above its line, the fingers forward over it and a little down. */
+const FINGERS_OVER: Vec3 = [0, -0.2, 1];
+/** A hand open under where the rifle will land, waiting: the palm tipped up toward it. */
+const FINGERS_READY: Vec3 = [0, 0.6, 1];
+/**
+ * How far off the rifle's line a hand's middle is when it lies on the
+ * wood, meters: the wood's edge there (`RIFLE_STATIONS`) and half a
+ * hand's thickness. The line runs along the top of the butt and through
+ * the middle of the fore-end.
+ */
+const LIFT = {
+    overButt: 0.035,
+    underNeck: -0.04,
+    underForeEnd: -0.034,
+    overTip: 0.026,
+} as const;
 /** The elbows out to the sides at shoulder height, so the wrists hang below them. */
 const ELBOW_OUT_RIGHT: Vec3 = [-1, 0.15, 0];
 const ELBOW_OUT_LEFT: Vec3 = [1, 0.15, 0];
@@ -134,21 +151,40 @@ function rifleAcross(height: number, tiltDeg: number): Hold["instrument"] {
     };
 }
 
-/** Left flat's hands, where a toss starts: the left under just past the bolt, the right over the butt. */
+/**
+ * A toss's grips (owner, 2026-12-11, docs/3d/technique.md): it leaves the
+ * hands with the left under the rifle a third of its length back from the
+ * tip and the right on top of the butt, and lands with the left on top of
+ * the edge of the tip and the right under the curve where the butt meets
+ * the middle (the neck). The hands have traded over and under.
+ */
+/** The grips a toss leaves: the left under, palm up; the right over the butt, palm down. */
 const LEFT_FLAT = {
-    right: { on: ON.butt, fingers: FINGERS_OVER, palm: PALM_DOWN },
-    left: { on: ON.pastBolt, fingers: FINGERS_UNDER, palm: PALM_UP },
+    right: {
+        on: ON.butt,
+        lift: LIFT.overButt,
+        fingers: FINGERS_OVER,
+        palm: PALM_DOWN,
+    },
+    left: {
+        on: ON.thirdFromTip,
+        lift: LIFT.underForeEnd,
+        fingers: FINGERS_UNDER,
+        palm: PALM_UP,
+    },
 } as const;
-/** Right flat's hands, where a toss lands: the right under at the neck, the left over the muzzle, wrists below elbows. */
+/** The grips a toss lands in: the right under at the neck, palm up; the left over the tip, palm down; wrists below elbows. */
 const RIGHT_FLAT = {
     right: {
         on: ON.neck,
+        lift: LIFT.underNeck,
         fingers: FINGERS_UNDER,
         palm: PALM_UP,
         out: ELBOW_OUT_RIGHT,
     },
     left: {
         on: ON.muzzle,
+        lift: LIFT.overTip,
         fingers: FINGERS_OVER,
         palm: PALM_DOWN,
         out: ELBOW_OUT_LEFT,
@@ -190,12 +226,12 @@ const SINGLE: GuardMove = {
         ready: {
             right: {
                 wrist: [-0.15, 1.27, 0.24],
-                fingers: FINGERS_UNDER,
+                fingers: FINGERS_READY,
                 out: ELBOW_OUT_RIGHT,
             },
             left: {
                 wrist: [0.32, 1.3, 0.24],
-                fingers: FINGERS_UNDER,
+                fingers: FINGERS_READY,
                 out: ELBOW_OUT_LEFT,
             },
             head: { pitch: 25, roll: 0 },

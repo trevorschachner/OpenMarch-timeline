@@ -23,7 +23,11 @@ export type Plane = "toaster" | "parallel" | "45";
  * grip point. The wrist sits the palm's length back from that point
  * against `fingers`, a body-space direction; absent, the hand reaches
  * across the piece from its own shoulder. `palm` is the way the palm
- * faces, as `ArmTargets.palm`.
+ * faces, as `ArmTargets.palm`. `lift` moves the grip point off the
+ * piece's line along its top (its frame's +Y), meters: above for a hand
+ * that lies on top of the piece, negative for one that cradles it from
+ * underneath, so the hand sits on the piece's surface and not through its
+ * middle.
  *
  * Free: the wrist and the fingers' direction, in body space.
  *
@@ -31,7 +35,7 @@ export type Plane = "toaster" | "parallel" | "45";
  * and down.
  */
 export type HandKey =
-    | { on: number; fingers?: Vec3; out?: Vec3; palm?: Vec3 }
+    | { on: number; lift?: number; fingers?: Vec3; out?: Vec3; palm?: Vec3 }
     | { wrist: Vec3; fingers: Vec3; out?: Vec3 };
 export interface MoveKey {
     /** Counts from the move's first click (negative: the prep). */

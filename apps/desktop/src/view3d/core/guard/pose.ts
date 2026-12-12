@@ -236,7 +236,9 @@ export function changePose(a: Pose, b: Pose, u: number): Pose {
 }
 
 const Z: Vec3 = [0, 0, 1];
-const gripPoint = (frame: Frame, on: number): Vec3 => toBody(frame, [0, 0, on]);
+/** Where a hand's middle is for a grip `on` meters up the piece and `lift` off its line toward its top. */
+const gripPoint = (frame: Frame, on: number, lift = 0): Vec3 =>
+    toBody(frame, [0, lift, on]);
 /** A hand reaching across the piece from its own shoulder: the fingers square to the piece. */
 function fingersAcross(side: Side, grip: Vec3, frame: Frame): Vec3 {
     const axis = rotate(frame.q, Z);
@@ -254,7 +256,7 @@ export function reachOfHand(hand: HandKey, frame: Frame, side: Side): Reach {
             out,
             roll: {},
         };
-    const grip = gripPoint(frame, hand.on);
+    const grip = gripPoint(frame, hand.on, hand.lift);
     const fingers = hand.fingers
         ? unit(hand.fingers)
         : fingersAcross(side, grip, frame);
@@ -284,7 +286,11 @@ function handBetween(
     );
     if (!("on" in a && "on" in b)) return reach;
     // on the piece at both keys: the grip point slides along it and the hand stays on
-    const grip = gripPoint(frame, a.on + (b.on - a.on) * u);
+    const grip = gripPoint(
+        frame,
+        a.on + (b.on - a.on) * u,
+        (a.lift ?? 0) + ((b.lift ?? 0) - (a.lift ?? 0)) * u,
+    );
     return { ...reach, wrist: sub(grip, mul(reach.fingers, PALM)) };
 }
 

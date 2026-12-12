@@ -92,26 +92,78 @@ describe("the rifle single toss", () => {
             expect(at(t).instrument.bellAxis[2]).toBeCloseTo(0, 9);
     });
 
+    it("leaves the hands with the left under a third back from the tip and the right over the butt, and lands with them traded (owner, 2026-12-11)", () => {
+        /** How far above the rifle's line a wrist is: along the rifle's top. */
+        const above = (h: Hold, arm: Hold["right"]) =>
+            arm.wrist.reduce(
+                (sum, v, i) =>
+                    sum +
+                    (v - h.instrument.origin[i]) * h.instrument.capsAxis[i],
+                0,
+            );
+        /** How far up the rifle from the wrist of the stock a hand's middle is. */
+        const along = (h: Hold, arm: Hold["right"]) =>
+            add(arm.wrist, mul(arm.fingers, 0.075)).reduce(
+                (sum, v, i) =>
+                    sum +
+                    (v - h.instrument.origin[i]) * h.instrument.bellAxis[i],
+                0,
+            );
+        /** The same for the fingertips, a hand's length (0.15 m) from the wrist. */
+        const tipsAbove = (h: Hold, arm: Hold["right"]) =>
+            above(h, {
+                ...arm,
+                wrist: add(arm.wrist, mul(arm.fingers, 0.15)),
+            });
+        const LENGTH = 0.91;
+        const [BUTT, TIP] = [-0.3, 0.61];
+        const release = at(0);
+        // left under, palm up, a third of the rifle back from the tip
+        expect(above(release, release.left)).toBeLessThan(-0.02);
+        expect(tipsAbove(release, release.left)).toBeLessThan(0);
+        expect(palmOf("left", release.left)[1]).toBeGreaterThan(0.9);
+        expect(along(release, release.left)).toBeCloseTo(TIP - LENGTH / 3, 2);
+        // right on top of the butt, palm down
+        expect(above(release, release.right)).toBeGreaterThan(0.02);
+        expect(tipsAbove(release, release.right)).toBeGreaterThan(0);
+        expect(palmOf("right", release.right)[1]).toBeLessThan(-0.9);
+        expect(along(release, release.right)).toBeLessThan(BUTT + 0.08);
+        expect(along(release, release.right)).toBeGreaterThan(BUTT);
+        const caught = at(1);
+        // left on top of the edge of the tip, palm down
+        expect(above(caught, caught.left)).toBeGreaterThan(0.02);
+        expect(tipsAbove(caught, caught.left)).toBeGreaterThan(0);
+        expect(palmOf("left", caught.left)[1]).toBeLessThan(-0.9);
+        expect(along(caught, caught.left)).toBeGreaterThan(TIP - 0.08);
+        expect(along(caught, caught.left)).toBeLessThan(TIP);
+        // right under the curve where the butt meets the middle, palm up
+        expect(above(caught, caught.right)).toBeLessThan(-0.02);
+        expect(tipsAbove(caught, caught.right)).toBeLessThan(0);
+        expect(palmOf("right", caught.right)[1]).toBeGreaterThan(0.9);
+        expect(along(caught, caught.right)).toBeCloseTo(0, 3);
+    });
+
     it("is caught level on count 2: right hand under at the neck, left over the muzzle end, wrists below elbows", () => {
         const s = sampleMove(TOSS, ctx(2), 1);
         expect(s.inAir).toBe(false);
         const h = s.hold;
         expect(h.instrument.bellAxis[0]).toBeGreaterThan(0.999); // level, muzzle to the performer's left
         expect(h.instrument.capsAxis[1]).toBeGreaterThan(0.999); // top up
-        // each hand's middle is on the rifle: the right at the neck, the left near the muzzle
+        // each hand's middle is at the rifle: the right at the neck, on
+        // the wood's underside just below the rifle's line, the left near
+        // the muzzle
         const middle = (arm: Hold["right"]) =>
             add(arm.wrist, mul(arm.fingers, 0.075));
-        middle(h.right).forEach((v, i) =>
-            expect(v).toBeCloseTo(pointOn(h, 0)[i], 6),
-        );
+        expect(middle(h.right)[0]).toBeCloseTo(pointOn(h, 0)[0], 6);
+        expect(middle(h.right)[2]).toBeCloseTo(pointOn(h, 0)[2], 6);
+        expect(pointOn(h, 0)[1] - middle(h.right)[1]).toBeCloseTo(0.04, 6);
         expect(middle(h.left)[0]).toBeGreaterThan(pointOn(h, 0.5)[0]);
         expect(middle(h.left)[0]).toBeLessThan(pointOn(h, 0.61)[0]);
-        // under and over: the palms face up and down as nearly as hands
-        // whose fingers tilt 31 degrees from level can (0.857)
+        // under and over
         expect(h.right.wrist[1]).toBeLessThan(h.instrument.origin[1]);
-        expect(palmOf("right", h.right)[1]).toBeGreaterThan(0.85);
+        expect(palmOf("right", h.right)[1]).toBeGreaterThan(0.95);
         expect(h.left.wrist[1]).toBeGreaterThan(h.instrument.origin[1]);
-        expect(palmOf("left", h.left)[1]).toBeLessThan(-0.85);
+        expect(palmOf("left", h.left)[1]).toBeLessThan(-0.95);
         expect(h.right.wrist[1]).toBeLessThan(h.right.elbow[1]);
         expect(h.left.wrist[1]).toBeLessThan(h.left.elbow[1]);
     });
