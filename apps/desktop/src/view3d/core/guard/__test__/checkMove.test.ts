@@ -2,8 +2,10 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../../instruments/mesh";
 import { holdOf } from "../index";
+import type { Hold } from "../../instruments/holds";
 import type { GuardMove } from "../move";
-import { checkMove } from "./checkMove";
+import { sampleMove } from "../sample";
+import { checkChange, checkMove } from "./checkMove";
 import { SPIN, TOSS, tossWith } from "./fixtures";
 
 const PORT = holdOf("rifle", "rifle.portArms");
@@ -52,6 +54,141 @@ describe("checkMove", () => {
     it("fails a toss whose balance point goes through the head", () => {
         const close = tossAt([-0.18, 1.45, 0.12], [-0.18, 1.4, 0.12]);
         expect(() => checkMove(close, rifle)).toThrow(/inside the head/);
+    });
+
+    /** The sampler under test: `sampleMove`, with the rifle's origin put through `shift` while `when`. */
+    const shifted =
+        (
+            when: (t: number, inAir: boolean) => boolean,
+            shift: (origin: Vec3) => Vec3,
+        ): typeof sampleMove =>
+        (move, ctx, t) => {
+            const s = sampleMove(move, ctx, t);
+            if (!when(t, s.inAir)) return s;
+            const { instrument } = s.hold;
+            return {
+                ...s,
+                hold: {
+                    ...s.hold,
+                    instrument: {
+                        ...instrument,
+                        origin: shift(instrument.origin),
+                    },
+                },
+            };
+        };
+
+    it("fails a piece whose fore-end goes through the head, though its balance point is clear of it", () => {
+        // in the air the rifle is at the eyes, its balance point 0.2 m to the right of the head
+        const through = shifted(
+            (_, inAir) => inAir,
+            ([, , z]) => [-0.38, 1.62, z - 0.25],
+        );
+        expect(() => checkMove(TOSS, { ...rifle, sample: through })).toThrow(
+            /the piece is inside the head, 0\.\d+ m up it from its origin/,
+        );
+    });
+
+    it("fails a piece that is in the torso while it is in the air", () => {
+        // in the air the rifle turns 5 cm off the chest
+        const tight = shifted(
+            (_, inAir) => inAir,
+            ([x, y]) => [x, y, 0.05],
+        );
+        expect(() => checkMove(TOSS, { ...rifle, sample: tight })).toThrow(
+            /t=0\.\d{3}: the piece is inside the torso/,
+        );
+    });
+
+    /** `TOSS` with its dip key `gap` counts before the release, 0.3 m under it. */
+    const rushed = (gap: number): GuardMove => ({
+        ...TOSS,
+        keys: [{ ...TOSS.keys[0], at: -gap }, TOSS.keys[1]],
+    });
+
+    it("fails a hand that moves further in one sample than any honest move does", () => {
+        // 0.3 m in a twentieth of a count: 0.1 m a sample, where today's fastest hand does 0.05
+        expect(() => checkMove(rushed(0.05), rifle)).toThrow(
+            /the (right|left) wrist moves 0\.\d{3} m in one sample/,
+        );
+        // and in a fiftieth the piece is too fast as well
+        expect(() => checkMove(rushed(0.02), rifle)).toThrow(
+            /moves 0\.\d{3} m in one sample/,
+        );
+        checkMove(rushed(0.25), rifle);
+    });
+
+    it("fails a piece that jumps 3 cm in one sample, slow as it is", () => {
+        // the rifle hops forward half a count into its settle, and back a little later
+        const hop = shifted(
+            (t) => t >= 1.5 && t < 1.7,
+            ([x, y, z]) => [x, y, z + 0.03],
+        );
+        expect(() => checkMove(TOSS, { ...rifle, sample: hop })).toThrow(
+            /^test\.toss L=2 0\.25s\/count t=1\.500: the piece jumps 0\.0[23]\d m/,
+        );
+    });
+
+    it("fails a piece that turns too far in one sample", () => {
+        // level to the performer's left, then 60 degrees up, in a twentieth of a count:
+        // 20 degrees a sample, where today's fastest turn is 11.5. Hands by the origin,
+        // so they don't go far.
+        const a = (60 * Math.PI) / 180;
+        const hands = { right: { on: 0 }, left: { on: 0.05 } };
+        const swung: GuardMove = {
+            ...TOSS,
+            keys: [
+                { ...TOSS.keys[1], ...hands, at: -0.05 },
+                {
+                    ...TOSS.keys[1],
+                    ...hands,
+                    piece: {
+                        ...TOSS.keys[1].piece,
+                        bellAxis: [Math.cos(a), Math.sin(a), 0],
+                        capsAxis: [-Math.sin(a), Math.cos(a), 0],
+                    },
+                },
+            ],
+        };
+        expect(() => checkMove(swung, rifle)).toThrow(
+            /the piece turns 20 degrees in one sample/,
+        );
+    });
+
+    it("fails a move out of a position with no hand on the piece", () => {
+        // port arms with both hands 0.15 m behind the rifle, at the belly
+        const back = (wrist: Vec3): Vec3 => [
+            wrist[0],
+            wrist[1],
+            wrist[2] - 0.15,
+        ];
+        const off: Hold = {
+            ...PORT,
+            right: { ...PORT.right, wrist: back(PORT.right.wrist) },
+            left: { ...PORT.left, wrist: back(PORT.left.wrist) },
+        };
+        expect(() => checkMove(TOSS, { from: off, to: PORT })).toThrow(
+            /^test\.toss L=2 0\.25s\/count t=-0\.500: no hand is on the piece/,
+        );
+    });
+
+    it("fails a sampler that says a hand is on the piece while it is in the air", () => {
+        const clinging: typeof sampleMove = (move, ctx, t) => {
+            const s = sampleMove(move, ctx, t);
+            return s.inAir ? { ...s, on: { ...s.on, right: true } } : s;
+        };
+        expect(() => checkMove(TOSS, { ...rifle, sample: clinging })).toThrow(
+            /the right hand is on the piece in the air/,
+        );
+    });
+
+    it("fails a lead of a count or more, which a change of piece would clip to nothing", () => {
+        expect(() => checkMove({ ...TOSS, lead: 1 }, rifle)).toThrow(
+            /^test\.toss: its lead is 1: a lead must be under a count/,
+        );
+        expect(() => checkMove({ ...TOSS, lead: 1.5 }, rifle)).toThrow(
+            /a lead must be under a count/,
+        );
     });
 
     it("fails a spin inside the torso", () => {
@@ -186,6 +323,62 @@ describe("checkMove", () => {
     it("fails a toss with no time in the air", () => {
         expect(() => checkMove(tossWith({ minLength: 1 }), rifle)).toThrow(
             /^test\.toss: no time in the air at its minimum length/,
+        );
+    });
+});
+
+describe("checkChange", () => {
+    /** Port arms moved by `by`, hands and all. */
+    const moved = (by: Vec3): Hold => {
+        const at = (p: Vec3): Vec3 => [
+            p[0] + by[0],
+            p[1] + by[1],
+            p[2] + by[2],
+        ];
+        return {
+            ...PORT,
+            right: { ...PORT.right, wrist: at(PORT.right.wrist) },
+            left: { ...PORT.left, wrist: at(PORT.left.wrist) },
+            instrument: {
+                ...PORT.instrument,
+                origin: at(PORT.instrument.origin),
+            },
+        };
+    };
+
+    it("passes a sound change, each way", () => {
+        checkChange(PORT, PRESENT);
+        checkChange(PRESENT, PORT);
+    });
+
+    it("says which change failed and how far through it", () => {
+        // the rifle pushed half a meter further forward than the arms are long
+        expect(() => checkChange(PORT, moved([0, 0, 0.5]))).toThrow(
+            /^rifle up to up u=\d\.\d{3}: the (right|left) wrist is .* out of reach/,
+        );
+    });
+
+    it("fails a change that takes the piece through the body", () => {
+        // from in front of the waist to behind the back
+        expect(() => checkChange(PORT, moved([0, 0, -0.42]))).toThrow(
+            /the piece is inside the torso/,
+        );
+        // and up in front of the chest into the face
+        expect(() => checkChange(PORT, moved([0, 0.54, -0.1]))).toThrow(
+            /the piece is inside the head/,
+        );
+    });
+
+    it("fails a hand that holds the piece at both ends but not on the way", () => {
+        // the sampler under test lifts the right hand off the rifle halfway
+        const lifted: Parameters<typeof checkChange>[2] = (from, to, u) => {
+            const h = u === 0 ? from : u === 1 ? to : PORT;
+            if (u < 0.4 || u > 0.6) return h;
+            const [x, y, z] = h.right.wrist;
+            return { ...h, right: { ...h.right, wrist: [x, y + 0.15, z] } };
+        };
+        expect(() => checkChange(PORT, PORT, lifted)).toThrow(
+            /the right hand holds the piece at both ends, but its wrist is 0\.150 m from it/,
         );
     });
 });

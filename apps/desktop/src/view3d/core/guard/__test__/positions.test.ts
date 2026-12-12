@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
     FOREARM,
+    HOLD_STATES,
     SHOULDER_L,
     SHOULDER_R,
     UPPER_ARM,
@@ -16,7 +17,9 @@ import {
     guardPositionOf,
     holdOf,
     type GuardFamilyId,
+    type HoldRef,
 } from "../index";
+import { checkChange, checkMove } from "./checkMove";
 
 const dist = (a: Vec3, b: Vec3) =>
     Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -89,6 +92,27 @@ describe("guard positions", () => {
     });
 });
 
+describe("changes between guard positions", () => {
+    it("every change between two of a family's holds and positions passes the change checks", () => {
+        let changes = 0;
+        for (const id of Object.keys(GUARD_FAMILIES) as GuardFamilyId[]) {
+            // the three horn states' holds (up, carry, trail), then the family's positions
+            const refs: HoldRef[] = [
+                ...HOLD_STATES,
+                ...(Object.keys(GUARD_FAMILIES[id].positions) as HoldRef[]),
+            ];
+            for (const from of refs)
+                for (const to of refs) {
+                    if (from === to) continue;
+                    checkChange(holdOf(id, from), holdOf(id, to));
+                    changes++;
+                }
+        }
+        // at least the three holds of each of the three families, each way
+        expect(changes).toBeGreaterThanOrEqual(18);
+    });
+});
+
 describe("guard moves", () => {
     it("a toss or spin value names its move", () => {
         expect(guardMoveOf("builtin:rifle.toss1")).toBe(
@@ -105,6 +129,27 @@ describe("guard moves", () => {
                 expect(move.family).toBe(family);
                 expect(id.startsWith(`${family}.`)).toBe(true);
             }
+    });
+
+    it("every registered move passes the move checks over each of its family's holds and positions, and to and from up", () => {
+        // a family's own test checks more (the lengths its cues use, every pair it has);
+        // this is the floor, for a move whose author forgot
+        for (const id of Object.keys(GUARD_FAMILIES) as GuardFamilyId[]) {
+            const { positions, moves } = GUARD_FAMILIES[id];
+            const refs: HoldRef[] = [
+                ...HOLD_STATES,
+                ...(Object.keys(positions) as HoldRef[]),
+            ];
+            const up = holdOf(id, "up");
+            for (const move of Object.values(moves))
+                for (const ref of refs) {
+                    const under = holdOf(id, ref);
+                    checkMove(move, { from: under, to: under });
+                    if (under === up) continue;
+                    checkMove(move, { from: up, to: under });
+                    checkMove(move, { from: under, to: up });
+                }
+        }
     });
 
     it("a value with no move yet gives null", () => {
@@ -125,10 +170,14 @@ describe("guard moves", () => {
 });
 
 describe("how the registry's hands say their roll", () => {
-    it("no position sets a roll a move can't blend from: use handTurn", () => {
+    it("no position or hold sets a roll a move can't blend from: use handTurn", () => {
         for (const [family, { positions }] of Object.entries(GUARD_FAMILIES))
             for (const [id, h] of [
-                ["up", hold(family as GuardFamilyId, "up")] as const,
+                // a family's up, carry and trail holds are under moves too
+                ...HOLD_STATES.map(
+                    (state) =>
+                        [state, hold(family as GuardFamilyId, state)] as const,
+                ),
                 ...Object.entries(positions),
             ])
                 for (const side of ["right", "left"] as const) {

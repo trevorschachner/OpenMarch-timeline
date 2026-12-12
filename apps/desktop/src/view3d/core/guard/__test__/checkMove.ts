@@ -1,11 +1,15 @@
 /**
- * The checks every guard move must pass, for each family's own tests:
+ * The checks every guard move and change of position must pass, for each
+ * family's own tests:
  *
  *     checkMove(move, { from: holdOf("rifle", "rifle.portArms"), to: ... });
+ *     checkChange(holdOf("rifle", "up"), holdOf("rifle", "rifle.present"));
  *
- * It plays the move at several lengths and tempos and throws on the first
- * sample that breaks a rule, naming the move, the length, the tempo and
- * the count. Not a test file itself.
+ * `checkMove` plays the move at several lengths and tempos and throws on
+ * the first sample that breaks a rule, naming the move, the length, the
+ * tempo and the count. `checkChange` does the same for a change between
+ * two positions; the registry's test (`positions.test.ts`) runs it over
+ * every pair a family has. Not a test file itself.
  */
 import { dot, mul, sub } from "../../instruments/arm";
 import { guardModel } from "../../instruments/guard";
@@ -20,10 +24,11 @@ import type { Vec3 } from "../../instruments/mesh";
 import { airBucket, arcPoint, riseFor } from "../arc";
 import { angleBetween, conj, frameOf, compose, type Frame } from "../frame";
 import type { GuardFamilyId, GuardMove, MoveKey } from "../move";
-import { PALM, balancePoint } from "../pose";
+import { PALM, balancePoint, poseOfHold } from "../pose";
 import {
     airCounts,
     moveSpan,
+    sampleChange,
     sampleMove,
     turnsIn,
     type MoveContext,
@@ -36,13 +41,45 @@ export interface MoveCheck {
     to: Hold;
     /** Cue lengths to play; absent: the shortest, one more, and 6 (a spin: 1, 2, 3 and 6). */
     lengths?: readonly number[];
+    /** The player to check; absent: `sampleMove`. For the checks' own tests. */
+    sample?: typeof sampleMove;
 }
 
 export const CHECK_SECONDS_PER_COUNT = [0.25, 0.5, 1.0] as const;
 export const CHECK_SAMPLES_PER_COUNT = 60;
-/** Between two samples in the hand: the origin's jump, meters, and the piece's turn, degrees. */
-const MAX_JUMP = 0.12;
-const MAX_TURN_DEG = 40;
+/**
+ * The furthest a wrist or the piece's origin may go, meters, and the
+ * piece may turn, degrees, from one sample to the next: about one and a
+ * half times the fastest of today's moves, measured 2026-12-11 over every
+ * pair of each family's holds and positions at the lengths and tempos
+ * `checkMove` plays:
+ *
+ * | Per sample    | Worst today | Where                                            |
+ * | ------------- | ----------- | ------------------------------------------------ |
+ * | a wrist       | 0.049 m     | `rifle.toss1`'s prep out of `rifle.present`      |
+ * | the origin    | 0.087 m     | `flag.dropSpin`'s first quarter count out of up  |
+ * | the turn      | 11.5        | `rifle.toss1`'s prep out of `rifle.present`      |
+ *
+ * A sample is a sixtieth of a count, not of a second: a move is keyed in
+ * counts, so these are the same at every tempo, and they are what sets how
+ * far a baked row moves between two of its samples. The wrists are held to
+ * theirs in the air too; the piece only in the hand.
+ */
+const MAX_WRIST_STEP = 0.075;
+const MAX_PIECE_STEP = 0.13;
+const MAX_TURN_DEG = 17;
+/**
+ * A jump, as against speed: the most one sample's step may exceed the
+ * steps on both sides of it. Honest motion speeds up and slows down over
+ * several samples, so a step is never far above both its neighbors; a pop
+ * is one step that is. Worst today: 0.0015 m (the drop spin's blends) and
+ * 0.21 degrees (the toss's prep), so these sit several times above it and
+ * still catch a pop of a centimeter and a half.
+ */
+const MAX_JUMP = 0.01;
+const MAX_TURN_JUMP_DEG = 1.5;
+/** How far apart the points along the piece that must stay out of the body are, meters, at most. */
+const BODY_STEP = 0.1;
 const SLACK = 0.02;
 const HEAD = { center: [0, 1.62, 0] as Vec3, radius: 0.14 };
 const TORSO = { x: 0.17, yMin: 0.95, yMax: 1.5, z: 0.11 };
@@ -79,9 +116,21 @@ function spanOf(family: GuardFamilyId): [number, number] {
     return span;
 }
 
+/** The points along a family's piece that must stay out of the body, meters up its +Z: both ends and every `BODY_STEP` between. */
+function stationsOf(family: GuardFamilyId): number[] {
+    const [from, to] = spanOf(family);
+    const n = Math.ceil((to - from) / BODY_STEP);
+    return Array.from(
+        { length: n + 1 },
+        (_, i) => from + ((to - from) * i) / n,
+    );
+}
+
 /** One played cue: its samples in order, and how to name a failure in it. */
 interface Run {
     move: GuardMove;
+    /** The player: `sampleMove` at the run's move and context. */
+    at: (t: number) => MoveSample;
     ctx: MoveContext;
     /** Counts in the air; 0 for a spin. */
     air: number;
@@ -133,6 +182,9 @@ function checkKeys(move: GuardMove): void {
     };
     const { keys } = move;
     if (keys.length === 0) fail("no keys");
+    // a prep that long could end before a change of piece it releases after, and play nothing
+    if (!(move.lead < 1))
+        fail(`its lead is ${move.lead}: a lead must be under a count`);
     keys.forEach((k, i) => {
         if (!hasHandOn(k)) fail(`key ${i} has no hand on the piece`);
         if (i === 0) return;
@@ -164,11 +216,13 @@ function play(
         to: check.to,
     };
     const { lead, total } = moveSpan(move, length);
+    const player = check.sample ?? sampleMove;
+    const at = (t: number) => player(move, ctx, t);
     const n = CHECK_SAMPLES_PER_COUNT;
     const samples = [];
     for (let i = 0; i <= Math.round(total * n); i++) {
         const t = (i - lead * n) / n;
-        const s = sampleMove(move, ctx, t);
+        const s = at(t);
         samples.push({ t, s, frame: frameOf(s.hold.instrument) });
     }
     const fail = (t: number, message: string): never => {
@@ -176,26 +230,26 @@ function play(
             `${move.id} L=${length} ${secondsPerCount}s/count t=${t.toFixed(3)}: ${message}`,
         );
     };
-    return { move, ctx, air, samples, fail };
+    return { move, at, ctx, air, samples, fail };
 }
 
 /** The move starts in `from`, and is in `to` from the cue's last click on. */
-function checkEnds({ move, ctx, samples, fail }: Run): void {
+function checkEnds({ move, at, ctx, samples, fail }: Run): void {
     const { lead, total } = moveSpan(move, ctx.length);
-    const at = (t: number) => sampleMove(move, ctx, t).hold;
-    if (!same(at(-lead), ctx.from))
+    if (!same(at(-lead).hold, ctx.from))
         fail(-lead, "the hold is not the position before");
     for (const t of [total - lead - 1, total - lead])
-        if (!same(at(t), ctx.to)) fail(t, "the hold is not the position after");
+        if (!same(at(t).hold, ctx.to))
+            fail(t, "the hold is not the position after");
     for (const { t, s } of samples)
         if (!numbersOf(s).every(Number.isFinite))
             fail(t, "a number is not finite");
 }
 
 /** A toss releases on the first click and is caught on a click or an "and". */
-function checkClicks({ move, ctx, air, fail }: Run): void {
+function checkClicks({ move, at, air, fail }: Run): void {
     if (move.kind !== "toss") return;
-    const inAir = (t: number) => sampleMove(move, ctx, t).inAir;
+    const inAir = (t: number) => at(t).inAir;
     if (!Number.isInteger(air * 2)) fail(air, "the catch is off the click");
     if (inAir(-move.lead / 2) || inAir(0))
         fail(0, "in the air before the release");
@@ -204,39 +258,46 @@ function checkClicks({ move, ctx, air, fail }: Run): void {
     if (inAir(air)) fail(air, "still in the air on the catch's click");
 }
 
-function checkArms({ move, samples, fail }: Run): void {
+/** Throws through `fail` when a wrist of `hold` is further from its shoulder than the arm is long. */
+function checkReach(hold: Hold, fail: (message: string) => never): void {
     const reach = UPPER_ARM + FOREARM + SLACK;
-    const [from, to] = spanOf(move.family);
-    for (const { t, s, frame } of samples) {
-        const { right, left, instrument } = s.hold;
-        for (const [name, arm, shoulder] of [
-            ["right", right, SHOULDER_R],
-            ["left", left, SHOULDER_L],
-        ] as const) {
-            const d = dist(arm.wrist, shoulder);
-            if (d > reach)
-                fail(
-                    t,
-                    `the ${name} wrist is ${d.toFixed(3)} m from its shoulder, out of reach`,
-                );
-        }
+    for (const [name, arm, shoulder] of [
+        ["right", hold.right, SHOULDER_R],
+        ["left", hold.left, SHOULDER_L],
+    ] as const) {
+        const d = dist(arm.wrist, shoulder);
+        if (d > reach)
+            fail(
+                `the ${name} wrist is ${d.toFixed(3)} m from its shoulder, out of reach`,
+            );
+    }
+}
+
+/**
+ * How far a wrist is from `hold`'s piece, end to end. A hand holds the
+ * piece when its wrist is within a palm's length (and `SLACK`) of it.
+ */
+function offPiece(family: GuardFamilyId, hold: Hold, wrist: Vec3): number {
+    const [from, to] = spanOf(family);
+    const d = sub(wrist, hold.instrument.origin);
+    const z = hold.instrument.bellAxis;
+    const along = dot(d, z);
+    const past = Math.max(from - along, 0, along - to);
+    return Math.hypot(...sub(d, mul(z, along)), past);
+}
+
+function checkArms({ move, samples, fail }: Run): void {
+    for (const { t, s } of samples) {
+        checkReach(s.hold, (m) => fail(t, m));
         const holding = (["right", "left"] as const).filter((h) => s.on[h]);
         if (s.inAir) {
             if (holding.length > 0)
                 fail(t, `the ${holding[0]} hand is on the piece in the air`);
             continue;
         }
-        // a hand holds the piece when its wrist is a palm's length from the piece, end to end
-        const off = (wrist: Vec3) => {
-            const d = sub(wrist, frame.o);
-            const z = instrument.bellAxis;
-            const along = dot(d, z);
-            const past = Math.max(from - along, 0, along - to);
-            return Math.hypot(...sub(d, mul(z, along)), past);
-        };
         if (holding.length === 0) fail(t, "no hand is on the piece");
         for (const hand of holding) {
-            const d = off(s.hold[hand].wrist);
+            const d = offPiece(move.family, s.hold, s.hold[hand].wrist);
             if (d > PALM + SLACK)
                 fail(
                     t,
@@ -246,54 +307,118 @@ function checkArms({ move, samples, fail }: Run): void {
     }
 }
 
-/** The balance point (a spin: the origin) stays out of the head and the torso. */
-function checkBody({ move, samples, fail }: Run): void {
-    for (const { t, frame } of samples) {
-        const p = balancePoint(frame, move.air?.balance ?? 0);
-        const at = `[${p.map((v) => v.toFixed(3)).join(", ")}]`;
+/**
+ * Throws through `fail` when any point along `hold`'s piece, end to end
+ * (`stationsOf`), is inside the head or the torso.
+ */
+function checkClear(
+    family: GuardFamilyId,
+    hold: Hold,
+    fail: (message: string) => never,
+): void {
+    const { origin, bellAxis } = hold.instrument;
+    for (const z of stationsOf(family)) {
+        const p: Vec3 = [
+            origin[0] + bellAxis[0] * z,
+            origin[1] + bellAxis[1] * z,
+            origin[2] + bellAxis[2] * z,
+        ];
+        const where = `${z.toFixed(2)} m up it from its origin, at [${p.map((v) => v.toFixed(3)).join(", ")}]`;
         if (dist(p, HEAD.center) < HEAD.radius)
-            fail(t, `the balance point is inside the head at ${at}`);
+            fail(`the piece is inside the head, ${where}`);
         if (
             Math.abs(p[0]) < TORSO.x &&
             p[1] > TORSO.yMin &&
             p[1] < TORSO.yMax &&
             Math.abs(p[2]) < TORSO.z
         )
-            fail(t, `the balance point is inside the torso at ${at}`);
+            fail(`the piece is inside the torso, ${where}`);
     }
 }
 
-/** In the hand the piece moves without a jump, and the hands never jump at all. */
+/** The whole piece stays out of the head and the torso, in the hand and in the air. */
+function checkBody({ move, samples, fail }: Run): void {
+    for (const { t, s } of samples)
+        checkClear(move.family, s.hold, (m) => fail(t, m));
+}
+
+/**
+ * Throws through `fail` when a series of steps (what something moved from
+ * each sample to the next; null where it isn't checked) has one over
+ * `max`, or one that is a jump: more than `jump` above the steps on both
+ * sides of it. `say` words a step for the failure.
+ */
+function checkSteps(
+    steps: readonly (number | null)[],
+    max: number,
+    jump: number,
+    fail: (i: number, message: string) => never,
+    say: (verb: string, step: number) => string,
+): void {
+    steps.forEach((step, i) => {
+        if (step === null) return;
+        if (step > max) fail(i, say("moves", step));
+        const beside = [steps[i - 1], steps[i + 1]].filter(
+            (v): v is number => v !== null && v !== undefined,
+        );
+        // nothing beside it to tell a jump from speed
+        if (beside.length === 0) return;
+        const over = step - Math.max(...beside);
+        if (over > jump) fail(i, say("jumps", over));
+    });
+}
+
+/**
+ * In the hand the piece neither jumps nor goes faster than an honest move
+ * does, and the hands never do, in the hand or in the air.
+ */
 function checkContinuity({ samples, fail }: Run): void {
-    for (let i = 1; i < samples.length; i++) {
-        const [a, b] = [samples[i - 1], samples[i]];
-        for (const side of ["right", "left"] as const) {
-            const jump = dist(a.s.hold[side].wrist, b.s.hold[side].wrist);
-            if (jump > MAX_JUMP)
-                fail(b.t, `the ${side} wrist jumps ${jump.toFixed(3)} m`);
-        }
-        if (a.s.inAir || b.s.inAir) continue;
-        const jump = dist(a.frame.o, b.frame.o);
-        if (jump > MAX_JUMP) fail(b.t, `the piece jumps ${jump.toFixed(3)} m`);
-        const turn = angleBetween(a.frame.q, b.frame.q) * DEG;
-        if (turn > MAX_TURN_DEG)
-            fail(
-                b.t,
-                `the piece turns ${turn.toFixed(0)} degrees in one sample`,
-            );
-    }
+    const pairs = samples.slice(1).map((b, i) => [samples[i], b] as const);
+    const failAt = (i: number, message: string) => fail(pairs[i][1].t, message);
+    for (const side of ["right", "left"] as const)
+        checkSteps(
+            pairs.map(([a, b]) =>
+                dist(a.s.hold[side].wrist, b.s.hold[side].wrist),
+            ),
+            MAX_WRIST_STEP,
+            MAX_JUMP,
+            failAt,
+            (verb, m) =>
+                verb === "moves"
+                    ? `the ${side} wrist moves ${m.toFixed(3)} m in one sample`
+                    : `the ${side} wrist jumps ${m.toFixed(3)} m`,
+        );
+    const inHand = <T>(of: (a: Run["samples"][0], b: Run["samples"][0]) => T) =>
+        pairs.map(([a, b]) => (a.s.inAir || b.s.inAir ? null : of(a, b)));
+    checkSteps(
+        inHand((a, b) => dist(a.frame.o, b.frame.o)),
+        MAX_PIECE_STEP,
+        MAX_JUMP,
+        failAt,
+        (verb, m) =>
+            verb === "moves"
+                ? `the piece moves ${m.toFixed(3)} m in one sample`
+                : `the piece jumps ${m.toFixed(3)} m`,
+    );
+    checkSteps(
+        inHand((a, b) => angleBetween(a.frame.q, b.frame.q) * DEG),
+        MAX_TURN_DEG,
+        MAX_TURN_JUMP_DEG,
+        failAt,
+        (verb, deg) =>
+            verb === "moves"
+                ? `the piece turns ${deg.toFixed(0)} degrees in one sample`
+                : `the piece's turn jumps ${deg.toFixed(1)} degrees`,
+    );
 }
 
 /** In the air the balance point follows the arc and the piece turns `turns` times. */
-function checkAir({ move, ctx, air, samples, fail }: Run): void {
+function checkAir({ move, at, ctx, air, samples, fail }: Run): void {
     if (!move.air) return;
     const { balance, plane, turns } = move.air;
     const flight = samples.filter(({ t }) => t >= 0 && t <= air);
     const [release, caught] = [0, air].map((t) =>
-        balancePoint(
-            frameOf(sampleMove(move, ctx, t).hold.instrument),
-            balance,
-        ),
+        balancePoint(frameOf(at(t).hold.instrument), balance),
     );
     const rise = riseFor(ctx.airSeconds);
     let turned = 0;
@@ -341,4 +466,46 @@ export function checkMove(move: GuardMove, check: MoveCheck): void {
             checkContinuity(run);
             checkAir(run);
         }
+}
+
+/**
+ * Throws on the first rule a change from position `from` to `to` (two
+ * holds of one guard family) breaks, `u` of the way through it: every
+ * wrist stays within reach, a hand that holds the piece at both ends
+ * stays on it, and the whole piece stays out of the head and the torso.
+ * `sample` is the player to check; absent: `sampleChange`.
+ */
+export function checkChange(
+    from: Hold,
+    to: Hold,
+    sample: typeof sampleChange = sampleChange,
+): void {
+    const family = from.family as GuardFamilyId;
+    if (!Object.hasOwn(MODEL, family) || to.family !== family)
+        throw new Error(
+            `a change is between two holds of one guard family, not ${from.family} and ${to.family}`,
+        );
+    const [a, b] = [poseOfHold(from).on, poseOfHold(to).on];
+    const holding = (["right", "left"] as const).filter((h) => a[h] && b[h]);
+    const n = CHECK_SAMPLES_PER_COUNT;
+    for (let i = 0; i <= n; i++) {
+        const u = i / n;
+        const fail = (message: string): never => {
+            throw new Error(
+                `${family} ${from.state} to ${to.state} u=${u.toFixed(3)}: ${message}`,
+            );
+        };
+        const hold = sample(from, to, u);
+        if (!numbersOf(hold).every(Number.isFinite))
+            fail("a number is not finite");
+        checkReach(hold, fail);
+        for (const hand of holding) {
+            const d = offPiece(family, hold, hold[hand].wrist);
+            if (d > PALM + SLACK)
+                fail(
+                    `the ${hand} hand holds the piece at both ends, but its wrist is ${d.toFixed(3)} m from it`,
+                );
+        }
+        checkClear(family, hold, fail);
+    }
 }
