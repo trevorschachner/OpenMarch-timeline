@@ -152,13 +152,11 @@ function rifleAcross(height: number, tiltDeg: number): Hold["instrument"] {
 }
 
 /**
- * A toss's grips (owner, 2026-12-11, docs/3d/technique.md): it leaves the
- * hands with the left under the rifle a third of its length back from the
- * tip and the right on top of the butt, and lands with the left on top of
- * the edge of the tip and the right under the curve where the butt meets
- * the middle (the neck). The hands have traded over and under.
+ * The grips a toss leaves (owner, 2026-12-11, docs/3d/technique.md): the
+ * left hand under the rifle, palm up, a third of its length back from the
+ * tip; the right on top of the butt, palm down. It lands in `RIGHT_FLAT`,
+ * the hands traded over and under.
  */
-/** The grips a toss leaves: the left under, palm up; the right over the butt, palm down. */
 const LEFT_FLAT = {
     right: {
         on: ON.butt,
@@ -173,7 +171,11 @@ const LEFT_FLAT = {
         palm: PALM_UP,
     },
 } as const;
-/** The grips a toss lands in: the right under at the neck, palm up; the left over the tip, palm down; wrists below elbows. */
+/**
+ * The grips a toss lands in (owner, 2026-12-11): the right hand under the
+ * curve where the butt meets the middle (the neck), palm up; the left on
+ * top of the edge of the tip, palm down; wrists below elbows.
+ */
 const RIGHT_FLAT = {
     right: {
         on: ON.neck,
@@ -194,10 +196,11 @@ const RIGHT_FLAT = {
 /**
  * The single: one turn in the plane across the body, left flat to right
  * flat. The push is on the "and" before the release: the right hand
- * presses the butt down while the left lifts under the bolt, so the butt
- * drops, the muzzle comes up on the performer's left and goes over the
- * top. Seen by the performer that is clockwise, so `turns` is -1. No dip:
- * the rifle only rises through the prep.
+ * presses the butt down while the left lifts under the fore-end, a third
+ * of the rifle back from its tip, so the butt drops, the muzzle comes up
+ * on the performer's left and goes over the top. Seen by the performer
+ * that is clockwise, so `turns` is -1. No dip: the rifle only rises
+ * through the prep.
  *
  * A first take: the direction follows the right hand pushing the butt down
  * from port arms (muzzle to the performer's left). The owner has not yet

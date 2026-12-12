@@ -10,6 +10,7 @@ import {
     type ArmTargets,
 } from "@/view3d/core/instruments/holds";
 import { BODY_TYPES } from "@/view3d/core/marchers/looks";
+import { palmOf } from "@/view3d/core/guard/pose";
 import { ARM_BONES, holdClip, poseArms } from "../marchers/armPose";
 import { restoreStillPose } from "@/view3d/window/performers/marchers/stillPose";
 
@@ -320,6 +321,30 @@ describe("the arms' turn about their length (#980)", () => {
             expect(
                 Math.acos(alongBend(sk, "L", pose.handL, h.left)) * DEG,
             ).toBeCloseTo(Math.abs(turn), 0);
+        }
+    });
+
+    it("turns a hand the same way round as the sampler reckons its palm", async () => {
+        const sk = await skeleton();
+        const h = hold("rifle", "up");
+        // one signed turn on each hand, not the same and not mirrored
+        const turns = { right: 50, left: 110 } as const;
+        const pose = poseArms(sk, {
+            ...h,
+            right: { ...h.right, handTurn: turns.right },
+            left: { ...h.left, handTurn: turns.left },
+        });
+        const drawn = palms(pose);
+        for (const side of ["right", "left"] as const) {
+            const reckoned = (handTurn: number) =>
+                new THREE.Vector3(
+                    ...palmOf(side, { ...h[side], handTurn }),
+                ).normalize();
+            expect(drawn[side].dot(reckoned(turns[side]))).toBeGreaterThan(
+                0.98,
+            );
+            // the other way round is somewhere else entirely
+            expect(drawn[side].dot(reckoned(-turns[side]))).toBeLessThan(0.5);
         }
     });
 

@@ -128,7 +128,11 @@ try {
     fs.mkdirSync(path.dirname(out), { recursive: true });
     await sheet.screenshot({ path: out, fullPage: true });
     console.log(`${out}: ${counts.length} frames, counts ${start} to ${end}`);
-    if (errors.length) console.warn(`page errors: ${errors.join(" | ")}`);
+    if (errors.length) {
+        // the sheet is written, for a look at what the page did draw
+        failed = true;
+        console.error(`the page reported errors: ${errors.join(" | ")}`);
+    }
 } catch (e) {
     failed = true;
     console.error(e.message);

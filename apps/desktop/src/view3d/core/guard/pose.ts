@@ -169,16 +169,34 @@ export function palmOf(side: Side, arm: ArmTargets): Vec3 {
         : cross(arm.fingers, thumb);
 }
 /**
- * The roll `u` of the way from `a` to `b`. A hand's turn goes steadily
- * from the one to the other and never past half a turn from the bend
- * plane, so no bone of the arm jumps on the way; a hand with no turn of
- * its own is where the bend plane leaves it, 0.
+ * A reach's hand turn (`ArmTargets.handTurn`): the one it has, or the one
+ * that puts the hand where its `palm` or `halfTurn` does. Undefined for a
+ * reach that says nothing of its roll.
  */
-function mixRoll(a: Roll, b: Roll, u: number): Roll {
-    const near = u < 0.5 ? a : b;
-    if (a.handTurn === undefined && b.handTurn === undefined) return near;
-    const [from, to] = [a.handTurn ?? 0, b.handTurn ?? 0];
-    return { handTurn: from + (to - from) * u };
+function turnOf(r: Reach, side: Side): number | undefined {
+    const { handTurn, palm, halfTurn } = r.roll;
+    if (handTurn !== undefined) return handTurn;
+    if (palm) return handTurnOf(side, r.wrist, r.fingers, r.out, palm);
+    return halfTurn ? 180 : undefined;
+}
+/** An arm's hand turn, however the arm says its roll (`turnOf`); undefined when it doesn't. */
+export const turnOfArm = (side: Side, arm: ArmTargets): number | undefined =>
+    turnOf(reachOfArm(arm, side), side);
+/**
+ * The roll `u` of the way from reach `a` to `b`. When either says how its
+ * hand is rolled, by a turn or by a palm, both are taken as turns and the
+ * turn goes steadily from the one to the other, from the first instant to
+ * the last and never past half a turn from the bend plane, so no bone of
+ * the arm jumps on the way. A hand that says nothing is where the bend
+ * plane leaves it, 0. The result is a turn alone: `upperArm` and `stick`
+ * mean nothing to a hand on a guard piece, and the guard registry's tests
+ * refuse a position that sets them.
+ */
+function mixRoll(a: Reach, b: Reach, side: Side, u: number): Roll {
+    const [from, to] = [turnOf(a, side), turnOf(b, side)];
+    if (from === undefined && to === undefined)
+        return u < 0.5 ? a.roll : b.roll;
+    return { handTurn: (from ?? 0) + ((to ?? 0) - (from ?? 0)) * u };
 }
 /** Which hands hold the piece `u` of the way from one pose to another: at an end, that end's; between, a hand that holds it at both. */
 function onBetween(a: Pose["on"], b: Pose["on"], u: number): Pose["on"] {
@@ -187,11 +205,11 @@ function onBetween(a: Pose["on"], b: Pose["on"], u: number): Pose["on"] {
     return { right: a.right && b.right, left: a.left && b.left };
 }
 /** The reach `u` of the way from `a` to `b`, in body space. */
-export const mixReach = (a: Reach, b: Reach, u: number): Reach => ({
+export const mixReach = (a: Reach, b: Reach, side: Side, u: number): Reach => ({
     wrist: lerp(a.wrist, b.wrist, u),
     fingers: directionBetween(a.fingers, b.fingers, u),
     out: lerp(a.out, b.out, u),
-    roll: mixRoll(a.roll, b.roll, u),
+    roll: mixRoll(a, b, side, u),
 });
 
 /** The reach `u` of the way from `a` to `b`, each taken in its own piece frame and put back in `frame`. */
@@ -199,6 +217,7 @@ function carriedReach(
     [a, fa]: [Reach, Frame],
     [b, fb]: [Reach, Frame],
     frame: Frame,
+    side: Side,
     u: number,
 ): Reach {
     const fingers = directionBetween(
@@ -213,7 +232,7 @@ function carriedReach(
         ),
         fingers: rotate(frame.q, fingers),
         out: lerp(a.out, b.out, u),
-        roll: mixRoll(a.roll, b.roll, u),
+        roll: mixRoll(a, b, side, u),
     };
 }
 /**
@@ -225,7 +244,7 @@ function carriedReach(
 export function changePose(a: Pose, b: Pose, u: number): Pose {
     const frame = frameBetween(a.frame, b.frame, u);
     const hand = (side: Side) =>
-        carriedReach([a[side], a.frame], [b[side], b.frame], frame, u);
+        carriedReach([a[side], a.frame], [b[side], b.frame], frame, side, u);
     return {
         frame,
         right: hand("right"),
@@ -282,6 +301,7 @@ function handBetween(
     const reach = mixReach(
         reachOfHand(a, frame, side),
         reachOfHand(b, frame, side),
+        side,
         u,
     );
     if (!("on" in a && "on" in b)) return reach;

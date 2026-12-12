@@ -170,9 +170,11 @@ function airPose(
             mixReach(
                 release[side],
                 reachOfHand(air.ready[side], frame, side),
+                side,
                 leave,
             ),
             caught[side],
+            side,
             arrive,
         );
     return {
@@ -257,7 +259,7 @@ function blendPose(blend: Blend, span: [number, number], t: number): Pose {
     const pose = changePose(from, to, u);
     for (const side of ["right", "left"] as const) {
         if (staysInReach(blend, span, side)) continue;
-        pose[side] = mixReach(from[side], to[side], u);
+        pose[side] = mixReach(from[side], to[side], side, u);
         pose.on = { ...pose.on, [side]: false };
     }
     return pose;

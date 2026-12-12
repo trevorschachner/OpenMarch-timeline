@@ -8,6 +8,8 @@ import {
     hold,
 } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
+import type { MoveKey } from "../move";
+import { poseOfKey, turnOfArm } from "../pose";
 import {
     GUARD_FAMILIES,
     guardMoveOf,
@@ -119,5 +121,66 @@ describe("guard moves", () => {
         expect(guardMoveOf("builtin:toss1")).toBeNull();
         expect(guardMoveOf("")).toBeNull();
         expect(guardMoveOf(null)).toBeNull();
+    });
+});
+
+describe("how the registry's hands say their roll", () => {
+    it("no position sets a roll a move can't blend from: use handTurn", () => {
+        for (const [family, { positions }] of Object.entries(GUARD_FAMILIES))
+            for (const [id, h] of [
+                ["up", hold(family as GuardFamilyId, "up")] as const,
+                ...Object.entries(positions),
+            ])
+                for (const side of ["right", "left"] as const) {
+                    const arm = h[side];
+                    const where = `${family} ${id}, ${side} arm`;
+                    // these turn the upper arm off its bend plane, or mean
+                    // nothing on a guard piece; a move blends hand turns only
+                    expect(
+                        arm.upperArm,
+                        `${where}: upperArm isn't for guard positions; say the hand's roll with handTurn`,
+                    ).toBeUndefined();
+                    expect(
+                        arm.halfTurn,
+                        `${where}: halfTurn turns the upper arm too; use handTurn: 180`,
+                    ).toBeUndefined();
+                    expect(
+                        arm.stick,
+                        `${where}: stick isn't for guard positions`,
+                    ).toBeUndefined();
+                    // a palm more than a quarter turn from the bend plane
+                    // makes the arm's own rule turn the upper arm over
+                    if (arm.palm)
+                        expect(
+                            Math.abs(turnOfArm(side, arm)!),
+                            `${where}: its palm is over a quarter turn from the bend plane's; use handTurn`,
+                        ).toBeLessThan(85);
+                }
+    });
+
+    it("no hand turns half a turn or more between two keys in a row that it is on the piece at", () => {
+        // a turn goes straight from key to key, so half a turn apart is
+        // the long way round: the hand would spin through the piece
+        let pairs = 0;
+        for (const { moves } of Object.values(GUARD_FAMILIES))
+            for (const move of Object.values(moves)) {
+                const runs: MoveKey[][] = [[...move.keys]];
+                // the release and the catch are a toss's air apart: the hands let go between
+                if (move.air) runs.push([move.air.catch]);
+                for (const keys of runs)
+                    for (let i = 1; i < keys.length; i++)
+                        for (const side of ["right", "left"] as const) {
+                            const [a, b] = [keys[i - 1], keys[i]];
+                            if (!("on" in a[side] && "on" in b[side])) continue;
+                            const turn = (k: MoveKey) =>
+                                poseOfKey(k)[side].roll.handTurn ?? 0;
+                            expect(
+                                Math.abs(turn(b) - turn(a)),
+                                `${move.id}: the ${side} hand between keys ${i - 1} and ${i}`,
+                            ).toBeLessThan(180);
+                            pairs++;
+                        }
+            }
+        expect(pairs).toBeGreaterThan(4);
     });
 });

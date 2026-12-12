@@ -1,3 +1,20 @@
+/**
+ * What every guard move's and change of position's arms must pass, posed
+ * on the real skeleton sample by sample as the bake poses them. A later
+ * author who trips one of these: here is what they are.
+ *
+ * - No jump: no arm bone turns more than `MAX_TURN` (40 degrees) between
+ *   two samples in a row. The worst honest case today is 34, a hand coming
+ *   back to the flag's pole at the end of a drop spin.
+ * - Thickness: neither the forearm nor the hand is turned more than
+ *   `MAX_TWIST` (100 degrees) about its length from the bone before it.
+ *   The worst honest case today is about 80.
+ * - Thickness also forbids a turned upper arm, outright: its thumb side
+ *   must lie on its bend plane's side at every sample. An arm rolls with
+ *   its forearm and hand (`ArmTargets.handTurn`), never with `upperArm`,
+ *   `halfTurn`, or a `palm` over a quarter turn from the bend plane, all
+ *   of which turn the upper arm over.
+ */
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,6 +37,7 @@ import {
 } from "@/view3d/core/guard/sample";
 import type { Hold } from "@/view3d/core/instruments/holds";
 import { SAMPLES_PER_COUNT } from "@/view3d/render/bakeLayout";
+import { palmOf } from "@/view3d/core/guard/pose";
 import { ARM_BONES, poseArms } from "../armPose";
 
 const root = path.resolve(__dirname, "../../../../assets/om-pose");
@@ -217,5 +235,57 @@ describe("the arms through guard moves and changes of position", () => {
                 left: { ...port.left, halfTurn: true },
             }),
         ).toMatch(/upper arm/);
+    });
+
+    /** `h` with each palm written out, turned `right` and `left` degrees from its bend plane. */
+    const palmWritten = (h: Hold, right: number, left: number): Hold => ({
+        ...h,
+        right: {
+            ...h.right,
+            palm: palmOf("right", { ...h.right, handTurn: right }),
+        },
+        left: {
+            ...h.left,
+            palm: palmOf("left", { ...h.left, handTurn: left }),
+        },
+    });
+
+    it("a move over a palm-written position starts and ends without a jump", async () => {
+        const skeleton = await skeletonOf();
+        const under = palmWritten(holdOf("rifle", "up"), 40, -30);
+        const move = GUARD_FAMILIES.rifle.moves["rifle.toss1"];
+        const ctx = { length: 2, airSeconds: 0.5, from: under, to: under };
+        const { lead, total } = moveSpan(move, 2);
+        const holds: Hold[] = [];
+        for (let i = 0; i <= total * SAMPLES_PER_COUNT; i++)
+            holds.push(
+                sampleMove(move, ctx, i / SAMPLES_PER_COUNT - lead).hold,
+            );
+        // sample 0 is the position as written, with its palms
+        expect(holds[0].right.palm).toBeDefined();
+        expect(holds[1].right.palm).toBeUndefined();
+        expect(firstWrung(skeleton, holds)).toBeNull();
+        expect(worstTurn(skeleton, holds).turn).toBeLessThan(MAX_TURN);
+        // the first step out of it and the last step back into it are small
+        const last = holds.length - 1;
+        expect(worstTurn(skeleton, holds.slice(0, 2)).turn).toBeLessThan(10);
+        expect(
+            worstTurn(skeleton, holds.slice(last - SAMPLES_PER_COUNT - 1)).turn,
+        ).toBeLessThan(10);
+    });
+
+    it("a change between two palm-written positions turns the hands steadily, not all at once halfway", async () => {
+        const skeleton = await skeletonOf();
+        const from = palmWritten(holdOf("rifle", "up"), 40, -30);
+        const to = palmWritten(holdOf("rifle", "rifle.present"), -50, 60);
+        const holds: Hold[] = [];
+        for (let i = 0; i <= SAMPLES_PER_COUNT; i++)
+            holds.push(sampleChange(from, to, i / SAMPLES_PER_COUNT));
+        expect(firstWrung(skeleton, holds)).toBeNull();
+        expect(worstTurn(skeleton, holds).turn).toBeLessThan(MAX_TURN);
+        // halfway the hands are halfway round
+        const mid = holds[SAMPLES_PER_COUNT / 2];
+        expect(mid.right.handTurn).toBeCloseTo(-5, 0);
+        expect(mid.left.handTurn).toBeCloseTo(15, 0);
     });
 });
