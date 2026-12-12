@@ -4,8 +4,13 @@ import { values as flagValues } from "../library/guardFlag";
 import { values as rifleValues } from "../library/guardRifle";
 import { values as sabreValues } from "../library/guardSabre";
 
-/** `CUE_LIBRARY`'s ids as they were before the guard values moved into one file per family. */
-const IDS_BEFORE_SPLIT = [
+/**
+ * `CUE_LIBRARY`'s ids, in order, around the guard families' Position
+ * values. Each family's own ids are pinned in a test of its own
+ * (`guardFlag.test.ts`, `guardRifle.test.ts`, `guardSabre.test.ts`), so a
+ * family that adds a value edits only that file.
+ */
+const IDS_BEFORE_GUARD = [
     "builtin:equipment.flag",
     "builtin:equipment.swingFlag",
     "builtin:equipment.doubleSwingFlag",
@@ -41,17 +46,8 @@ const IDS_BEFORE_SPLIT = [
     "builtin:battery.playing",
     "builtin:battery.sticksIn",
     "builtin:battery.sticksDown",
-    "builtin:flag.set",
-    "builtin:flag.port",
-    "builtin:flag.dropSpin",
-    "builtin:flag.toss1",
-    "builtin:rifle.portArms",
-    "builtin:rifle.present",
-    "builtin:rifle.dropSpin",
-    "builtin:rifle.toss1",
-    "builtin:rifle.toss2",
-    "builtin:sabre.set",
-    "builtin:sabre.toss1",
+];
+const IDS_AFTER_GUARD = [
     "builtin:silk.plain",
     "builtin:look.band",
     "builtin:look.guard",
@@ -71,8 +67,21 @@ const IDS_BEFORE_SPLIT = [
 ];
 
 describe("the cue library", () => {
-    it("keeps the same ids in the same order", () => {
-        expect(CUE_LIBRARY.map((v) => v.id)).toEqual(IDS_BEFORE_SPLIT);
+    it("keeps the same ids in the same order, the guard families' between them: flag, rifle, sabre", () => {
+        const ids = (values: readonly { id: string }[]) =>
+            values.map((v) => v.id);
+        expect(ids(CUE_LIBRARY)).toEqual([
+            ...IDS_BEFORE_GUARD,
+            ...ids(flagValues),
+            ...ids(rifleValues),
+            ...ids(sabreValues),
+            ...IDS_AFTER_GUARD,
+        ]);
+    });
+
+    it("has no id twice", () => {
+        const ids = CUE_LIBRARY.map((v) => v.id);
+        expect(new Set(ids).size).toBe(ids.length);
     });
 
     it("takes each guard family's values from its own file", () => {
