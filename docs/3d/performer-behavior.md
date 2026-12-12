@@ -1,6 +1,6 @@
 # Performer behavior: cues
 
-<!-- cspell:words rebakes playhead lerp lerps texel texels -->
+<!-- cspell:words rebakes playhead lerp lerps texel texels gpos -->
 
 - Status: describes [ADR 0015](../adr/0015-cue-model.md) (accepted
   2026-11-15), the source of truth. Where this file and the ADR disagree,
@@ -29,7 +29,8 @@
 
 **Not built yet:** editors for Position, Facing, Silk, Look and Posture
 (ADR 0015 build order step 4 and on), their lanes, ripples, logistics, and
-animations for battery and guard positions, tosses and kneel.
+animations for battery positions and kneel, and guard moves beyond the four
+first ones (section 4).
 
 The show tells performers what to do, not only where to stand. A designer
 places **cues** on counts for the selected performers; a pure **compile** step
@@ -111,7 +112,9 @@ facing"):
   counts" moves from the click of 5 to the click of 7. Length 1 is a snap
   that ends on the click.
 - A momentary cue "on 1, 3 counts" covers counts 1, 2 and 3, and the lasting
-  value shows again from count 4.
+  value shows again from count 4. A guard toss follows this: a 3-count toss on
+  1 releases on the click of 1, is caught on the click of 3 (half a count
+  earlier if the move says so), and the hold resumes on 4 (guard/README.md).
 - All timing between clicks follows the tempo map, so a 3-count transition at
   a slow tempo takes longer in seconds. Snaps are the exception: fixed time.
 
@@ -285,10 +288,17 @@ can add values of its own, such as a section's equipment.
   an angle, toward a point. 2 counts by default.
 - **Posture:** neutral ("—"), kneel (3 counts by default; shows only on holds).
 
-In the 3D View only the horn holds animate so far. Battery and guard positions
-and tosses keep the hold underneath (`hornChannel.ts`). Guard positions are in
-technique.md; flag port, spin and toss and rifle present and toss are first
-takes to check against video.
+In the 3D View the horn holds animate, and so do the guard positions that
+have a pose (`rifle.portArms`, `rifle.present`) and two guard moves: the
+rifle single toss (`rifle.toss1`) and the flag drop spin (`flag.dropSpin`).
+Changing between holds where one is a guard position plays a blended
+change, and a move plays over the position underneath it. Battery
+positions, the flag and sabre positions (none yet), and every toss or
+spin without a move (rifle drop spin and double toss, flag single toss,
+sabre single toss) keep the hold underneath (`hornChannel.ts`). How moves
+are written and checked is in [guard/README.md](guard/README.md); the rules
+are in technique.md. Rifle present and the rifle single are first takes to
+check against video.
 
 Later additions (out of scope here): sit, lie down, horn flourishes, swing
 flag work, exchanges, battery motion from percussion files.
@@ -517,9 +527,21 @@ from the planner.
   segment changes. Vertex attribute slots (14 of 16 used) stay free.
 - **Transitions are baked rows**, not matrix lerps, so a horn snap doesn't
   shrink bones.
+- **Guard rows are sampled.** A change between two holds where either is a
+  guard position (`gpos:rifle:up>rifle.present`) and a guard move
+  (`work:rifle:rifle.toss1:up>up:L2:a0.5`: family, move, position before
+  and after, the length it plays at, its bucketed seconds in the air) are
+  baked pose by pose from `sampleChange` and `sampleMove`, at
+  `SAMPLES_PER_COUNT` samples a count. A work row plays once, a count a
+  count, from its lead before the release (`hornRows.ts`). Performers who
+  toss alike share a row. The planner (`hornChannel.ts`) emits a move as an
+  event with `work`; `equipmentSpans.ts` keeps it only on a piece of its
+  family.
 - **Props as virtual bones** on the Horn/Equipment channel: held, a prop bone
-  is the hand times a grip offset. A toss, once animated, can move it in body
-  space. No per-frame CPU work.
+  is the hand times a grip offset. A sampled row gives each sample's own
+  grip, which puts the piece where the move has it wherever the right hand
+  is, so a tossed piece moves with the chest in body space and no per-frame
+  CPU work is needed.
 - **Equipment swaps** cut on the cue's count: the piece in the hands changes,
   and Position returns to the new piece's default hold.
 
@@ -580,7 +602,8 @@ ADR 0015's build order, with where it stands:
 
 The 3D runtime work in section 8 (window positions, planner inputs, the
 renderer in the repo, the per-channel bake and the compose pass) is built.
-Animations for battery and guard positions, tosses and kneel are not.
+Animations for battery positions and kneel are not; guard moves have begun
+(`rifle.toss1`, `flag.dropSpin`, guard/README.md).
 
 Owner verdicts on looks go in findings.md, and new technique rules in
 technique.md, as each lands.

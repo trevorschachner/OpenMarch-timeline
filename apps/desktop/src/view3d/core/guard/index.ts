@@ -3,7 +3,8 @@
  * in a file of its own (`flag.ts`, `rifle.ts`, `sabre.ts`). This file joins
  * them into one registry; `holds.ts` also imports the three for its hold
  * tables. Positions are addressed by their Position cue value's id, without
- * the "builtin:" prefix. Pure: no three.js.
+ * the "builtin:" prefix. How to add a position or a move: docs/3d/guard/README.md.
+ * Pure: no three.js.
  */
 import {
     hold,

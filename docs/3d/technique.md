@@ -403,6 +403,20 @@ per height class, loaded only for a show with percussion.
   the hands from the position underneath to the release grips and the
   settle takes them back (`LEFT_FLAT` and `RIGHT_FLAT` in
   `core/guard/rifle.ts`).
+- Rifle present (first take, 2026-12-11): the rifle stands on the body's
+  center line, muzzle up, its top toward the performer, a hand's width in
+  front of the chest. The right hand holds the wrist of the stock near the
+  belly button and the left the fore-end at chest height, each wrapping
+  the rifle from its own side. Not yet checked by the owner. Port arms is
+  the rifle's level carry above.
+- First takes (2026-12-11), to check against video before they are rules:
+  the rifle single turns clockwise as the performer sees it (the right
+  hand pushes the butt down, the muzzle comes up on the performer's left
+  and goes over the top); rifle present as above; the elbows flare out at
+  shoulder height while the hands wait under a tossed rifle and at the
+  catch; the flag drop spin's hands work at the tape where the silk starts
+  and the pole turns about it. Each move's comment in `core/guard/` says
+  what it follows.
 - While a piece is in the air the arms keep their full thickness: no part
   of an arm may wring about its length or flip half a turn on the way from
   one grip to the next (owner, 2026-12-11; checked for every move in
@@ -439,7 +453,14 @@ their channels.
 - **A state lands on its count.** "Horns up on 7" means in position on 7; the
   motion comes before it.
 - **Moves count the same way.** A 3-count toss on 1 releases on 1 and catches
-  on 3, and the hold resumes on 4.
+  on 3, and the hold resumes on 4. A toss of length L releases on its first
+  click and is caught on its last, or half a count earlier if the move says
+  so. The prep comes before the release: a toss with half a count of prep
+  starts half a count before its first click. A longer cue is a higher,
+  slower toss; how high comes from the seconds in the air (2026-12-11,
+  `core/guard/arc.ts`). A spin turns whole loops from its first click, holds
+  its first pose for what is left of the cue, and blends from and to the
+  position underneath in a quarter count at each end.
 - **Facing is the whole performer.** At rest the feet point where the facing
   says. Moving, the upper body holds the facing and the legs do the most
   logical thing: facing the backfield and moving back is a forward march;
