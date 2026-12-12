@@ -8,9 +8,9 @@
 > Before any PR to `OpenMarch/OpenMarch` that carries the 3D View, delete:
 >
 > - `apps/desktop/view3d-web/` (including `public/demos/`, which holds real shows,
->   and `bench/`, the GPU benchmark)
-> - the `view3d-web:dev`, `view3d-web:build`, `view3d-web:deploy` and
->   `view3d-bench` scripts in `apps/desktop/package.json`
+>   `bench/`, the GPU benchmark, and `scrub/`, the guard move scrub page)
+> - the `view3d-web:dev`, `view3d-web:build`, `view3d-web:deploy`,
+>   `view3d-bench` and `view3d-scrub:sheet` scripts in `apps/desktop/package.json`
 
 A static site that runs the 3D View window in a browser, with no Electron. It
 shows a demo show, or any `.dots` file the viewer opens or drops on the page.
@@ -26,6 +26,7 @@ pnpm run view3d-web:dev      # local server with hot reload
 pnpm run view3d-web:build    # static site in view3d-web/dist
 pnpm run view3d-web:deploy   # build, then upload to Cloudflare Pages
 pnpm run view3d-bench        # GPU benchmark and captures (bench/README.md)
+pnpm run view3d-scrub:sheet  # a contact sheet of a guard move (below)
 ```
 
 ## How it works
@@ -51,3 +52,61 @@ mute. A dropped or opened file is read in the browser and never uploaded.
 `public/demos/` holds the demo `.dots` files, listed in `demos.ts`. To add one,
 copy the file there and add an entry. Cloudflare Pages rejects files over
 25 MiB, which includes a show's embedded music.
+
+## Guard move scrub page
+
+`scrub/` is a second page of the same site, at `/scrub/`: one performer of the
+average body plays a color guard move, a position, or a change between two
+positions, at any length and tempo. It is for looking at the moves in
+`src/view3d/core/guard/` while writing them.
+
+```bash
+pnpm run view3d-web:dev
+# then open
+# http://localhost:5173/scrub/?piece=rifle&move=rifle.toss1&from=rifle.portArms&length=2&bpm=120&t=0.5&view=both
+```
+
+The query string holds the whole state, so a link shows one frame:
+
+| Key      | Values                                                                                  |
+| -------- | --------------------------------------------------------------------------------------- |
+| `piece`  | `flag`, `rifle`, `sabre`                                                                |
+| `move`   | a move's id (`rifle.toss1`), or a position (`rifle.present`, `up`)                      |
+| `from`   | the position under a move; with a position in `move`, the position the change starts in |
+| `length` | counts: the move's cue length, or how long the change takes                             |
+| `bpm`    | tempo, which sets how long a toss is in the air                                         |
+| `t`      | counts from the first click (negative in a toss's prep)                                 |
+| `view`   | `both`, `front`, `side` (from the performer's right)                                    |
+| `feet`   | `stand`, `inPlace` (mark time), `forward` (an 8-to-5 step a count)                      |
+| `zoom`   | `fit` (the whole move), `close` (the hands)                                             |
+| `step`   | `0.5` or `0.25`: what the slider steps by                                               |
+
+The pickers list the registry (`GUARD_FAMILIES`), so a new move or position shows
+up without a change here.
+
+How it draws: the window's own path. `useMarcherAssets` and `useMarcherBodies`
+load and bake the Feet clips and the Horn/Equipment rows `hornRowsOf` names for
+the move's event; `hornPlay` says what the channel plays; `MarcherBodies`
+composes and draws the body, the piece and the silk. The page builds the event
+itself (as `hornChannel.ts` does from a Position cue) and sets the Feet clip
+directly, with no drill, planner or cues. Its own parts are the stage in
+`scrub/stage.ts`: two square-on orthographic cameras, a ruler wall with a line
+every foot in place of a venue, no shadows, and the day lighting preset.
+
+The orange line is where a toss's balance point peaks in free fall at the
+tempo, to compare with where the baked row puts it (air times are rounded to a
+quarter second, `AIR_BUCKET_S`). The ticks on the ground are 8-to-5 steps.
+
+### Contact sheets
+
+```bash
+pnpm run view3d-scrub:sheet --move rifle.toss1 --from rifle.portArms --length 2 --bpm 120 --out sheet.png
+```
+
+One PNG: a row of front views over a row of side views, a frame every half
+count from the move's lead to a count after its length, each labeled with its
+count and what the sampler says of it (in the air, which hands are on).
+`--step 0.25` shoots quarter counts, `--start` and `--end` cut the range,
+`--zoom close` frames the hands, `--feet forward` marches, `--tile 600x640`
+sets a frame's size, and `--url` uses a page that is already being served
+instead of serving it for the run. `--move` also takes a position.
