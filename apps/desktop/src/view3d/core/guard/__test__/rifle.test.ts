@@ -5,6 +5,7 @@ import type { Hold } from "../../instruments/holds";
 import type { Vec3 } from "../../instruments/mesh";
 import { airBucket } from "../arc";
 import { guardMoveOf, holdOf } from "../index";
+import { palmOf } from "../pose";
 import { sampleMove, type MoveContext } from "../sample";
 import { checkMove } from "./checkMove";
 
@@ -105,11 +106,12 @@ describe("the rifle single toss", () => {
         );
         expect(middle(h.left)[0]).toBeGreaterThan(pointOn(h, 0.5)[0]);
         expect(middle(h.left)[0]).toBeLessThan(pointOn(h, 0.61)[0]);
-        // under and over
+        // under and over: the palms face up and down as nearly as hands
+        // whose fingers tilt 31 degrees from level can (0.857)
         expect(h.right.wrist[1]).toBeLessThan(h.instrument.origin[1]);
-        expect(h.right.palm![1]).toBeGreaterThan(0.9);
+        expect(palmOf("right", h.right)[1]).toBeGreaterThan(0.85);
         expect(h.left.wrist[1]).toBeGreaterThan(h.instrument.origin[1]);
-        expect(h.left.palm![1]).toBeLessThan(-0.9);
+        expect(palmOf("left", h.left)[1]).toBeLessThan(-0.85);
         expect(h.right.wrist[1]).toBeLessThan(h.right.elbow[1]);
         expect(h.left.wrist[1]).toBeLessThan(h.left.elbow[1]);
     });

@@ -98,6 +98,16 @@ export interface ArmTargets {
      */
     halfTurn?: boolean;
     /**
+     * In place of `palm`: degrees the hand is turned about its fingers
+     * from where the bend plane's rule leaves it (0), right-handed about
+     * the way the fingers point. The forearm turns half as far and the
+     * upper arm keeps the bend plane's turn. For an arm that moves (a
+     * guard move): a turn can go steadily from one pose to the next,
+     * where the rules for `palm` can pick the other way round from one
+     * instant to the next and jump half a turn.
+     */
+    handTurn?: number;
+    /**
      * The stick this hand holds, when it doesn't run along the fingers: a
      * point on it at the hand (its fulcrum) and the way to its tip.
      */

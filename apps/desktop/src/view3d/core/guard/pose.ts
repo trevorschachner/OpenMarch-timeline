@@ -7,6 +7,7 @@ import {
     SHOULDER_L,
     SHOULDER_R,
     add,
+    dot,
     elbowFor,
     mul,
     sub,
@@ -17,6 +18,7 @@ import type { Vec3 } from "../instruments/mesh";
 import {
     across,
     conj,
+    cross,
     frameBetween,
     frameOf,
     instrumentOf,
@@ -117,11 +119,66 @@ export function mixHead(a: Head, b: Head, u: number): Head {
         yaw: mix(p.yaw ?? 0, q.yaw ?? 0),
     };
 }
+/**
+ * How far a hand with its palm facing `palm` is turned about its fingers
+ * from where the arm's bend plane leaves it, degrees
+ * (`ArmTargets.handTurn`), from -180 to 180.
+ */
+function handTurnOf(
+    side: Side,
+    wrist: Vec3,
+    fingers: Vec3,
+    out: Vec3,
+    palm: Vec3,
+): number {
+    const shoulder = SHOULDER[side];
+    const elbow = elbowFor(shoulder, wrist, out);
+    // where the thumb side is left by the bend plane, and where the palm puts it
+    const rest = across(
+        cross(sub(elbow, shoulder), sub(wrist, elbow)),
+        fingers,
+    );
+    // the thumb lies along fingers × palm on the right hand, palm × fingers on the left
+    const thumb =
+        side === "right" ? cross(fingers, palm) : cross(palm, fingers);
+    if (Math.hypot(...rest) < 1e-9 || Math.hypot(...thumb) < 1e-9) return 0;
+    return (
+        (Math.atan2(dot(cross(rest, thumb), fingers), dot(rest, thumb)) * 180) /
+        Math.PI
+    );
+}
+/**
+ * The way the palm of an arm with a `handTurn` faces: what `handTurnOf`
+ * was given, as nearly as a palm square to the fingers can be.
+ */
+export function palmOf(side: Side, arm: ArmTargets): Vec3 {
+    const shoulder = SHOULDER[side];
+    const rest = unit(
+        across(
+            cross(sub(arm.elbow, shoulder), sub(arm.wrist, arm.elbow)),
+            arm.fingers,
+        ),
+    );
+    const a = ((arm.handTurn ?? 0) * Math.PI) / 180;
+    const thumb = add(
+        mul(rest, Math.cos(a)),
+        mul(cross(arm.fingers, rest), Math.sin(a)),
+    );
+    return side === "right"
+        ? cross(thumb, arm.fingers)
+        : cross(arm.fingers, thumb);
+}
+/**
+ * The roll `u` of the way from `a` to `b`. A hand's turn goes steadily
+ * from the one to the other and never past half a turn from the bend
+ * plane, so no bone of the arm jumps on the way; a hand with no turn of
+ * its own is where the bend plane leaves it, 0.
+ */
 function mixRoll(a: Roll, b: Roll, u: number): Roll {
     const near = u < 0.5 ? a : b;
-    return a.palm && b.palm
-        ? { ...near, palm: directionBetween(a.palm, b.palm, u) }
-        : near;
+    if (a.handTurn === undefined && b.handTurn === undefined) return near;
+    const [from, to] = [a.handTurn ?? 0, b.handTurn ?? 0];
+    return { handTurn: from + (to - from) * u };
 }
 /** Which hands hold the piece `u` of the way from one pose to another: at an end, that end's; between, a hand that holds it at both. */
 function onBetween(a: Pose["on"], b: Pose["on"], u: number): Pose["on"] {
@@ -201,11 +258,15 @@ export function reachOfHand(hand: HandKey, frame: Frame, side: Side): Reach {
     const fingers = hand.fingers
         ? unit(hand.fingers)
         : fingersAcross(side, grip, frame);
+    const wrist = sub(grip, mul(fingers, PALM));
     return {
-        wrist: sub(grip, mul(fingers, PALM)),
+        wrist,
         fingers,
         out,
-        roll: hand.palm ? { palm: unit(hand.palm) } : {},
+        // as a turn of the hand, which blends without a jump where a palm can't
+        roll: hand.palm
+            ? { handTurn: handTurnOf(side, wrist, fingers, out, hand.palm) }
+            : {},
     };
 }
 /** A hand `u` of the way from key hand `a` to `b`, the piece at `frame`. */

@@ -285,6 +285,44 @@ describe("the arms' turn about their length (#980)", () => {
         }
     });
 
+    it("turns the hand by a hold's hand turn, the forearm half as far and the upper arm not at all", async () => {
+        const sk = await skeleton();
+        const h = hold("rifle", "up");
+        const turned = (handTurn: number) =>
+            poseArms(sk, {
+                ...h,
+                right: { ...h.right, handTurn },
+                left: { ...h.left, handTurn },
+            });
+        const DEG = 180 / Math.PI;
+        const rest = poseArms(sk, h);
+        // no turn is the bend plane's rule
+        for (const bone of ARM_BONES)
+            expect(
+                turned(0).local.get(bone)!.angleTo(rest.local.get(bone)!) * DEG,
+                bone,
+            ).toBeLessThan(0.1);
+        for (const turn of [-170, -90, 60, 120, 170]) {
+            const pose = turned(turn);
+            for (const side of ["L", "R"]) {
+                const of = (bone: string) =>
+                    pose.local
+                        .get(`DEF-${bone}${side}`)!
+                        .angleTo(rest.local.get(`DEF-${bone}${side}`)!) * DEG;
+                expect(of("upper_arm")).toBeLessThan(0.1);
+                // the fingers lie nearly along the forearm, so the turns add up
+                expect(of("forearm")).toBeCloseTo(Math.abs(turn) / 2, 0);
+            }
+            // the thumb side is that far round from the bend plane's normal
+            expect(
+                Math.acos(alongBend(sk, "R", pose.handR, h.right)) * DEG,
+            ).toBeCloseTo(Math.abs(turn), 0);
+            expect(
+                Math.acos(alongBend(sk, "L", pose.handL, h.left)) * DEG,
+            ).toBeCloseTo(Math.abs(turn), 0);
+        }
+    });
+
     it("shares a palm's turn between the wrist and the forearm", async () => {
         const sk = await skeleton();
         // the forearm's thumb side lies between the upper arm's and the hand's
