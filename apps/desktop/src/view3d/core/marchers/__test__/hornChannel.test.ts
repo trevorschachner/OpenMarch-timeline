@@ -258,11 +258,13 @@ describe("planHornChannel: moves", () => {
             // from the catch on 6, through the settle, to well into the hold
             for (let i = 1; i <= 3 * PER_COUNT; i++) {
                 const now = pieceAt(events, 6 + i / PER_COUNT);
-                for (const [k, p] of now.entries())
+                for (const [k, p] of now.entries()) {
+                    const [x, y, z] = before[k];
                     worst = Math.max(
                         worst,
-                        Math.hypot(...p.map((v, j) => v - before[k][j])),
+                        Math.hypot(p[0] - x, p[1] - y, p[2] - z),
                     );
+                }
                 before = now;
             }
             expect(worst, `${bpm} bpm`).toBeLessThan(0.05);

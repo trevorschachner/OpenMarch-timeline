@@ -157,6 +157,22 @@ export interface HornPlanOptions {
 }
 
 /**
+ * Makes `target`, which takes effect on click `at`, the position move
+ * `event` settles into and its closing hold `after` holds: the target's
+ * own change is absorbed.
+ */
+function settleInto(
+    event: HornEvent,
+    after: HornEvent,
+    target: HoldRef,
+    at: number,
+): void {
+    event.state = target;
+    event.work = { ...event.work!, arrives: at };
+    after.state = target;
+}
+
+/**
  * The channel's events in order, each running until the next one's `from`.
  * A transition or move that would start before the event before it (a
  * cut-short pile-up) starts where that one does. A hold that takes effect
@@ -235,11 +251,7 @@ export function planHornChannel(
         const at = seg.kind === "transition" ? seg.to : seg.from;
         const moving: typeof open = open;
         if (moving && at <= moving.settled && at > moving.event.from) {
-            // the move settles into it: its own change is absorbed
-            const { event } = moving;
-            event.state = target;
-            event.work = { ...event.work!, arrives: at };
-            out[out.length - 1].state = target;
+            settleInto(moving.event, out[out.length - 1], target, at);
             open = null;
             current = target;
             continue;
