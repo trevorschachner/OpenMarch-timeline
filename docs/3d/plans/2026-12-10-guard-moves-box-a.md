@@ -1,3 +1,5 @@
+<!-- cspell:words gpos smoothstep -->
+
 # Guard moves, box A: the move player — implementation plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -12,7 +14,7 @@
 
 ## Global constraints
 
-- Work in `/Users/trevorschachner/Projects/OpenMarch-3d-guard-moves`, branch `3d/guard-moves`. Push to the `fork` remote only. Open no pull request; the owner reviews first.
+- Work in the `OpenMarch-3d-guard-moves` worktree, branch `3d/guard-moves`. Push to the `fork` remote only. Open no pull request; the owner reviews first.
 - `view3d/core/` imports no three.js, React, Electron or database code (ADR 0010 D-1). Vectors are `Vec3` tuples in meters, body space, as in `holds.ts`.
 - No migration, no change to `compile.ts`, no new cue values in box A.
 - No visible change for a performer with no Position cue: winds, battery, flag, swing flags and sabre draw exactly as on `timeline/main`. Rifle port arms is today's level pose.
@@ -34,20 +36,20 @@
 
 ## File structure
 
-| File | Responsibility |
-|---|---|
-| `view3d/core/guard/move.ts` (new) | The `GuardMove` data types |
-| `view3d/core/guard/arc.ts` (new) | Time in the air to rise; the balance point's path |
-| `view3d/core/guard/sample.ts` (new) | `sampleMove`, `sampleChange`, `moveSpan` |
-| `view3d/core/guard/rifle.ts`, `flag.ts`, `sabre.ts` (new) | One family each: its positions (as `Hold`s) and moves |
-| `view3d/core/guard/index.ts` (new) | The registry; the only file that names all three families |
-| `view3d/core/guard/__test__/checkMove.ts` (new) | The checks every move must pass, reused by boxes B, C, D |
-| `view3d/core/instruments/holds.ts` | Export `elbowFor`, `armTo`, shoulders and arm lengths; the guard tables move out |
-| `view3d/core/marchers/hornChannel.ts`, `equipmentSpans.ts` | Events carry a position or a move |
-| `view3d/window/performers/marchers/hornRows.ts` | `work:` and `gpos:` rows |
-| `view3d/render/channelBake.ts` | A row sampled per frame |
-| `packages/core/src/cues/library/` (new folder) | Guard values, one file per family |
-| `apps/desktop/view3d-web/scrub/` (new) | The scrub page |
+| File                                                       | Responsibility                                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `view3d/core/guard/move.ts` (new)                          | The `GuardMove` data types                                                       |
+| `view3d/core/guard/arc.ts` (new)                           | Time in the air to rise; the balance point's path                                |
+| `view3d/core/guard/sample.ts` (new)                        | `sampleMove`, `sampleChange`, `moveSpan`                                         |
+| `view3d/core/guard/rifle.ts`, `flag.ts`, `sabre.ts` (new)  | One family each: its positions (as `Hold`s) and moves                            |
+| `view3d/core/guard/index.ts` (new)                         | The registry; the only file that names all three families                        |
+| `view3d/core/guard/__test__/checkMove.ts` (new)            | The checks every move must pass, reused by boxes B, C, D                         |
+| `view3d/core/instruments/holds.ts`                         | Export `elbowFor`, `armTo`, shoulders and arm lengths; the guard tables move out |
+| `view3d/core/marchers/hornChannel.ts`, `equipmentSpans.ts` | Events carry a position or a move                                                |
+| `view3d/window/performers/marchers/hornRows.ts`            | `work:` and `gpos:` rows                                                         |
+| `view3d/render/channelBake.ts`                             | A row sampled per frame                                                          |
+| `packages/core/src/cues/library/` (new folder)             | Guard values, one file per family                                                |
+| `apps/desktop/view3d-web/scrub/` (new)                     | The scrub page                                                                   |
 
 Paths under `view3d/` are under `apps/desktop/src/`.
 
@@ -56,6 +58,7 @@ Paths under `view3d/` are under `apps/desktop/src/`.
 ### Task 1: Guard positions as their own holds, and the family split
 
 **Files:**
+
 - Create: `view3d/core/guard/index.ts`, `rifle.ts`, `flag.ts`, `sabre.ts`
 - Modify: `view3d/core/instruments/holds.ts` (move `FLAG`, `FLAG_PRESENT`, `SWING*`, `RIFLE*`, `SABRE` and their helpers into the family files; export `elbowFor`, `armTo`, `SHOULDER_L`, `SHOULDER_R`, `UPPER_ARM`, `FOREARM`)
 - Modify: `packages/core/src/cues/library.ts` → values for flag, rifle and sabre move to `packages/core/src/cues/library/guardFlag.ts`, `guardRifle.ts`, `guardSabre.ts`, each exporting `values: readonly CueValue[]`, spread into `CUE_LIBRARY` in the order they have today
@@ -67,11 +70,11 @@ Paths under `view3d/` are under `apps/desktop/src/`.
 // view3d/core/guard/index.ts
 export type GuardFamilyId = "flag" | "rifle" | "sabre";
 export interface GuardFamily {
-    /** Position cue value (no "builtin:" prefix) to its hold, e.g. "rifle.present". */
-    positions: Readonly<Record<string, Hold>>;
-    moves: Readonly<Record<string, GuardMove>>;   // empty until Task 3
-    /** The position a HoldState of "up" means for this family; absent keeps today's table. */
-    defaultPosition?: string;
+  /** Position cue value (no "builtin:" prefix) to its hold, e.g. "rifle.present". */
+  positions: Readonly<Record<string, Hold>>;
+  moves: Readonly<Record<string, GuardMove>>; // empty until Task 3
+  /** The position a HoldState of "up" means for this family; absent keeps today's table. */
+  defaultPosition?: string;
 }
 export const GUARD_FAMILIES: Readonly<Record<GuardFamilyId, GuardFamily>>;
 /** A hold by state, as today, or by guard position id. */
@@ -88,23 +91,25 @@ export function guardPositionOf(value: string | null): HoldRef | null;
 
 ```ts
 it("port arms is today's level pose", () => {
-    expect(holdOf("rifle", "rifle.portArms")).toEqual(hold("rifle", "up"));
+  expect(holdOf("rifle", "rifle.portArms")).toEqual(hold("rifle", "up"));
 });
 it("present stands the rifle up on the center line", () => {
-    const h = holdOf("rifle", "rifle.present");
-    expect(h.instrument.bellAxis[1]).toBeGreaterThan(0.95);   // +Z of the piece points up
-    expect(Math.abs(h.instrument.origin[0])).toBeLessThan(0.05);
-    expect(h.left.wrist[1]).toBeGreaterThan(h.right.wrist[1]);
+  const h = holdOf("rifle", "rifle.present");
+  expect(h.instrument.bellAxis[1]).toBeGreaterThan(0.95); // +Z of the piece points up
+  expect(Math.abs(h.instrument.origin[0])).toBeLessThan(0.05);
+  expect(h.left.wrist[1]).toBeGreaterThan(h.right.wrist[1]);
 });
 it("a position of another family falls back on the family's up", () => {
-    expect(holdOf("flag", "rifle.present")).toEqual(hold("flag", "up"));
+  expect(holdOf("flag", "rifle.present")).toEqual(hold("flag", "up"));
 });
 it("names positions from cue values", () => {
-    expect(guardPositionOf("builtin:rifle.present")).toBe("rifle.present");
-    expect(guardPositionOf("builtin:horn.up")).toBeNull();
-    expect(guardPositionOf("builtin:rifle.toss1")).toBeNull();
+  expect(guardPositionOf("builtin:rifle.present")).toBe("rifle.present");
+  expect(guardPositionOf("builtin:horn.up")).toBeNull();
+  expect(guardPositionOf("builtin:rifle.toss1")).toBeNull();
 });
-it("every hand of every guard position is within reach", () => { /* |wrist - shoulder| <= UPPER_ARM + FOREARM + 1e-3 */ });
+it("every hand of every guard position is within reach", () => {
+  /* |wrist - shoulder| <= UPPER_ARM + FOREARM + 1e-3 */
+});
 ```
 
 - [ ] **Step 2: Run** `pnpm --dir apps/desktop exec vitest run src/view3d/core/guard` — FAIL (module missing)
@@ -117,6 +122,7 @@ it("every hand of every guard position is within reach", () => { /* |wrist - sho
 ### Task 2: The move format, the arc and the sampler
 
 **Files:**
+
 - Create: `view3d/core/guard/move.ts`, `arc.ts`, `sample.ts`, `__test__/arc.test.ts`, `__test__/sample.test.ts`, `__test__/checkMove.ts`
 
 **Interfaces — produces:**
@@ -126,44 +132,45 @@ it("every hand of every guard position is within reach", () => { /* |wrist - sho
 export type Plane = "toaster" | "parallel" | "45";
 /** A hand on the piece (meters along the piece's +Z from its origin) or free in body space. */
 export type HandKey =
-    | { on: number; out?: Vec3; palm?: Vec3 }
-    | { wrist: Vec3; fingers: Vec3; out?: Vec3 };
+  | { on: number; out?: Vec3; palm?: Vec3 }
+  | { wrist: Vec3; fingers: Vec3; out?: Vec3 };
 export interface MoveKey {
-    /** Counts from the move's first click (negative: the prep). */
-    at: number;
-    /** The piece's frame, as Hold["instrument"]. */
-    piece: Hold["instrument"];
-    right: HandKey;
-    left: HandKey;
-    head?: Hold["head"];
+  /** Counts from the move's first click (negative: the prep). */
+  at: number;
+  /** The piece's frame, as Hold["instrument"]. */
+  piece: Hold["instrument"];
+  right: HandKey;
+  left: HandKey;
+  head?: Hold["head"];
 }
 export interface GuardMove {
-    id: string;                       // "rifle.toss1"
-    family: GuardFamilyId;
-    kind: "toss" | "spin";
-    /** Counts of prep before the first click. */
-    lead: number;
-    /** toss: keys from -lead to 0 (the release). spin: one loop's keys from 0 to `loop`. */
-    keys: readonly MoveKey[];
-    /** spin only: counts per loop. */
-    loop?: number;
-    /** toss only */
-    air?: {
-        turns: number;                // whole turns, signed: + is counterclockwise from the performer's view
-        plane: Plane;
-        balance: number;              // meters along +Z from the origin to the balance point
-        catchEarly: 0 | 0.5;          // counts before the last click
-        minLength: number;
-        /** The catch: the piece's frame and hands as it lands. */
-        catch: MoveKey;               // its `at` is ignored
-        /** Hands while the piece is up. */
-        ready: { right: HandKey; left: HandKey; head?: Hold["head"] };
-    };
+  id: string; // "rifle.toss1"
+  family: GuardFamilyId;
+  kind: "toss" | "spin";
+  /** Counts of prep before the first click. */
+  lead: number;
+  /** toss: keys from -lead to 0 (the release). spin: one loop's keys from 0 to `loop`. */
+  keys: readonly MoveKey[];
+  /** spin only: counts per loop. */
+  loop?: number;
+  /** toss only */
+  air?: {
+    turns: number; // whole turns, signed: + is counterclockwise from the performer's view
+    plane: Plane;
+    balance: number; // meters along +Z from the origin to the balance point
+    catchEarly: 0 | 0.5; // counts before the last click
+    minLength: number;
+    /** The catch: the piece's frame and hands as it lands. */
+    catch: MoveKey; // its `at` is ignored
+    /** Hands while the piece is up. */
+    ready: { right: HandKey; left: HandKey; head?: Hold["head"] };
+  };
 }
 
 // arc.ts
 export const G = 9.81;
-export const RISE_MIN = 0.3, RISE_MAX = 6;            // meters
+export const RISE_MIN = 0.3,
+  RISE_MAX = 6; // meters
 export const AIR_BUCKET_S = 0.25;
 /** Seconds in the air, rounded to the bucket (never below one bucket). */
 export function airBucket(seconds: number): number;
@@ -172,22 +179,29 @@ export function riseFor(seconds: number): number;
 
 // sample.ts
 export interface MoveContext {
-    length: number;                   // the cue's length in counts
-    airSeconds: number;               // already bucketed; ignored for a spin
-    from: Hold;                       // the position underneath, before
-    to: Hold;                         // the position underneath, after
+  length: number; // the cue's length in counts
+  airSeconds: number; // already bucketed; ignored for a spin
+  from: Hold; // the position underneath, before
+  to: Hold; // the position underneath, after
 }
 export interface MoveSample {
-    hold: Hold;                       // arms, piece frame, head
-    inAir: boolean;
-    /** Turns per count about the plane's axis at this instant, signed. */
-    turnRate: number;
-    plane: Plane;
+  hold: Hold; // arms, piece frame, head
+  inAir: boolean;
+  /** Turns per count about the plane's axis at this instant, signed. */
+  turnRate: number;
+  plane: Plane;
 }
 /** Counts of row before the first click, and the row's whole length (lead + length + 1 settle count). */
-export function moveSpan(move: GuardMove, length: number): { lead: number; total: number };
+export function moveSpan(
+  move: GuardMove,
+  length: number,
+): { lead: number; total: number };
 /** `t` in counts from the first click, from -lead to length + 1. */
-export function sampleMove(move: GuardMove, ctx: MoveContext, t: number): MoveSample;
+export function sampleMove(
+  move: GuardMove,
+  ctx: MoveContext,
+  t: number,
+): MoveSample;
 /** A change between two positions of one family at `u` (0 to 1): the piece's frame eased, both hands kept on their grip points. */
 export function sampleChange(from: Hold, to: Hold, u: number): Hold;
 ```
@@ -232,6 +246,7 @@ it("a change keeps both hands on the piece", ...);                // sampleChang
 ### Task 3: Two moves — rifle single toss and flag drop spin
 
 **Files:**
+
 - Modify: `view3d/core/guard/rifle.ts` (`moves["rifle.toss1"]`), `flag.ts` (`moves["flag.dropSpin"]`)
 - Test: `view3d/core/guard/__test__/rifle.test.ts`, `flag.test.ts`
 
@@ -267,6 +282,7 @@ it("keeps the hands near the belly button", ...);
 ### Task 4: Events — the channel plays positions and moves
 
 **Files:**
+
 - Modify: `view3d/core/marchers/hornChannel.ts`, `equipmentSpans.ts`, `view3d/window/performers/performerChannel.ts`, `windowHorn.ts`, and the readers the type change reaches (`Performers.tsx`, `marcherMotion.ts`, `field/three/figures/figureLooks.ts`, `bakeFigures.ts`)
 - Test: `view3d/core/marchers/__test__/hornChannel.test.ts`, `equipmentSpans.test.ts`, the `performerChannel` test
 
@@ -274,12 +290,12 @@ it("keeps the hands near the belly button", ...);
 
 ```ts
 export interface HornEvent {
-    from: number;
-    to: number;
-    state: HoldRef;                 // was HoldState
-    fromState: HoldRef | null;
-    /** A move playing from `from` to `to`; `state` is the position underneath it. */
-    work?: { move: string; length: number; airSeconds: number };
+  from: number;
+  to: number;
+  state: HoldRef; // was HoldState
+  fromState: HoldRef | null;
+  /** A move playing from `from` to `to`; `state` is the position underneath it. */
+  work?: { move: string; length: number; airSeconds: number };
 }
 ```
 
@@ -302,6 +318,7 @@ Rules:
 ### Task 5: Bake rows — a row sampled per frame
 
 **Files:**
+
 - Modify: `view3d/render/channelBake.ts`, `view3d/window/performers/marchers/hornRows.ts`, `marcherBodies.ts` or wherever `hornPlay` and `hornRowsOf` are called
 - Test: `view3d/render/__test__/channelBake.test.ts`, `view3d/window/performers/marchers/__test__/hornRows.test.ts`
 
@@ -310,18 +327,29 @@ Rules:
 ```ts
 // channelBake.ts
 export interface HornRowSpec {
-    name: string;
-    from: ArmHold;
-    to?: ArmHold;
-    frames?: number;
-    /** The pose at each point `u` (0 to 1) of the row, in place of `from`/`to`. */
-    at?: (u: number) => ArmHold;
-    propPath?: (u: number) => THREE.Matrix4;     // unchanged
+  name: string;
+  from: ArmHold;
+  to?: ArmHold;
+  frames?: number;
+  /** The pose at each point `u` (0 to 1) of the row, in place of `from`/`to`. */
+  at?: (u: number) => ArmHold;
+  propPath?: (u: number) => THREE.Matrix4; // unchanged
 }
 // hornRows.ts
-export const workRowName: (family: HoldFamily, move: string, from: HoldRef, to: HoldRef, length: number, airSeconds: number) => string;
+export const workRowName: (
+  family: HoldFamily,
+  move: string,
+  from: HoldRef,
+  to: HoldRef,
+  length: number,
+  airSeconds: number,
+) => string;
 //   "work:rifle:rifle.toss1:rifle.portArms>rifle.portArms:L2:a0.5"
-export const changeRowName: (family: HoldFamily, from: HoldRef, to: HoldRef) => string;
+export const changeRowName: (
+  family: HoldFamily,
+  from: HoldRef,
+  to: HoldRef,
+) => string;
 //   "gpos:rifle:rifle.portArms>rifle.present"
 export function armHoldOf(skeleton: THREE.Skeleton, hold: Hold): ArmHold;
 ```
@@ -355,6 +383,7 @@ it("keeps the piece in the hands on a marching clip", ...);
 ### Task 6: The scrub page and contact sheets
 
 **Files:**
+
 - Create: `apps/desktop/view3d-web/scrub/index.html`, `scrub/main.tsx`, `scrub/ScrubPage.tsx`, `scrub/sheet.mjs`
 - Modify: `apps/desktop/view3d-web/vite.config.mts` (second entry), `view3d-web/README.md`, `apps/desktop/package.json` (`"view3d-scrub:sheet": "node view3d-web/scrub/sheet.mjs"`)
 
@@ -373,6 +402,7 @@ What it does: `/scrub/?piece=rifle&move=rifle.toss1&from=rifle.portArms&length=2
 ### Task 7: Docs, checks, handoff
 
 **Files:**
+
 - Modify: `docs/3d/technique.md` (rifle present; the toss and spin timing rules; "first take" marks), `docs/3d/performer-behavior.md` (sections 2.2, 4 and 8.3: what animates now), `hornChannel.ts` and `channelBake.ts` header comments
 - Create: `docs/3d/guard/README.md`: how to add a move (one entry in the family's file, `checkMove`, a contact sheet), for boxes B, C and D
 

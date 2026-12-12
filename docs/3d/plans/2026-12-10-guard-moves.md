@@ -202,11 +202,11 @@ a change of direction.
 
 ### First move set
 
-| Piece | Positions | Spins and work | Tosses |
-|---|---|---|---|
-| Flag | set, port, right shoulder, left shoulder, angle, flat right, flat left, front present, slam right, slam left | drop spin, speed spin, cone, flourish | pop, single, 45, parallel |
-| Rifle | port arms, present, right flat, left flat | drop spin, right spin, left spin | single, double, triple, quad, parallel |
-| Sabre | set, present | drop spin, right spin, flourish | hilt single, hilt double, blade single |
+| Piece | Positions                                                                                                    | Spins and work                        | Tosses                                 |
+| ----- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------- | -------------------------------------- |
+| Flag  | set, port, right shoulder, left shoulder, angle, flat right, flat left, front present, slam right, slam left | drop spin, speed spin, cone, flourish | pop, single, 45, parallel              |
+| Rifle | port arms, present, right flat, left flat                                                                    | drop spin, right spin, left spin      | single, double, triple, quad, parallel |
+| Sabre | set, present                                                                                                 | drop spin, right spin, flourish       | hilt single, hilt double, blade single |
 
 Existing ids keep their names. Each agent may drop a move it can't make read correctly
 and must say so; a wrong move is worse than a missing one.
@@ -226,16 +226,16 @@ depends on) and its own PR to `AlexDumo/OpenMarch-timeline`, with a GIF. Follow
 [WORKER.md](../WORKER.md) for checks, except that these boxes are not phase packages and
 don't use `coord.sh`.
 
-| Box | What | Depends on | Owns |
-|---|---|---|---|
-| A | Move format, sampler, arc, move events, `work:` rows, guard positions as their own holds and on the 2D figures, the scrub page. Proven with rifle port arms, rifle present, rifle single toss and flag drop spin | – | `view3d/core/guard/`, `hornChannel.ts`, `equipmentSpans.ts`, `hornRows.ts`, `channelBake.ts`, `marcherMotion.ts`, `performerChannel.ts`, `Performers.tsx`, `figureLooks.ts`, `bakeFigures.ts`, the splits below, the scrub page |
-| B | The rest of the flag positions and moves, and the flag default | A | the flag move, hold and library files; `docs/3d/guard/flag.md` |
-| C | The rest of the rifle positions and moves | A | the rifle move, hold and library files; `docs/3d/guard/rifle.md` |
-| D | Sabre positions and moves | A | the sabre move, hold and library files; `docs/3d/guard/sabre.md` |
-| E | Silk follows the pole | A | `silkWave.ts`, `silkMotion.ts`, `silkSet.ts`, the silk's inputs in `Performers.tsx` |
-| F | Position lane and commands (#1297) | – | `apps/desktop/src/cues/`, `components/timeline/cues/`, `timeline/timelineLanes.ts`, `shortcuts/definitions.ts`, `menuActions.ts`, `TimelineModePanel.tsx`, locale files, `docs:reference` output |
-| H | Review pass against the videos, fixes, frame budget with a full guard | B to F | – |
-| I | Fold `docs/3d/guard/*.md` into technique.md; performer-behavior.md, user guide, the decision record once agreed | H | docs |
+| Box | What                                                                                                                                                                                                             | Depends on | Owns                                                                                                                                                                                                                            |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A   | Move format, sampler, arc, move events, `work:` rows, guard positions as their own holds and on the 2D figures, the scrub page. Proven with rifle port arms, rifle present, rifle single toss and flag drop spin | –          | `view3d/core/guard/`, `hornChannel.ts`, `equipmentSpans.ts`, `hornRows.ts`, `channelBake.ts`, `marcherMotion.ts`, `performerChannel.ts`, `Performers.tsx`, `figureLooks.ts`, `bakeFigures.ts`, the splits below, the scrub page |
+| B   | The rest of the flag positions and moves, and the flag default                                                                                                                                                   | A          | the flag move, hold and library files; `docs/3d/guard/flag.md`                                                                                                                                                                  |
+| C   | The rest of the rifle positions and moves                                                                                                                                                                        | A          | the rifle move, hold and library files; `docs/3d/guard/rifle.md`                                                                                                                                                                |
+| D   | Sabre positions and moves                                                                                                                                                                                        | A          | the sabre move, hold and library files; `docs/3d/guard/sabre.md`                                                                                                                                                                |
+| E   | Silk follows the pole                                                                                                                                                                                            | A          | `silkWave.ts`, `silkMotion.ts`, `silkSet.ts`, the silk's inputs in `Performers.tsx`                                                                                                                                             |
+| F   | Position lane and commands (#1297)                                                                                                                                                                               | –          | `apps/desktop/src/cues/`, `components/timeline/cues/`, `timeline/timelineLanes.ts`, `shortcuts/definitions.ts`, `menuActions.ts`, `TimelineModePanel.tsx`, locale files, `docs:reference` output                                |
+| H   | Review pass against the videos, fixes, frame budget with a full guard                                                                                                                                            | B to F     | –                                                                                                                                                                                                                               |
+| I   | Fold `docs/3d/guard/*.md` into technique.md; performer-behavior.md, user guide, the decision record once agreed                                                                                                  | H          | docs                                                                                                                                                                                                                            |
 
 So that B, C and D never edit the same file, A does three things before it finishes:
 
