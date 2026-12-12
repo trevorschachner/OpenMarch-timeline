@@ -73,6 +73,7 @@ The query string holds the whole state, so a link shows one frame:
 | `piece`  | `flag`, `rifle`, `sabre`                                                                |
 | `move`   | a move's id (`rifle.toss1`), or a position (`rifle.present`, `up`)                      |
 | `from`   | the position under a move; with a position in `move`, the position the change starts in |
+| `to`     | the position a move settles into, when another arrives as its cue ends; absent: `from`  |
 | `length` | counts: the move's cue length, or how long the change takes                             |
 | `bpm`    | tempo, which sets how long a toss is in the air                                         |
 | `t`      | counts from the first click (negative in a toss's prep)                                 |
@@ -109,4 +110,5 @@ count and what the sampler says of it (in the air, which hands are on).
 `--step 0.25` shoots quarter counts, `--start` and `--end` cut the range,
 `--zoom close` frames the hands, `--feet forward` marches, `--tile 600x640`
 sets a frame's size, and `--url` uses a page that is already being served
-instead of serving it for the run. `--move` also takes a position.
+instead of serving it for the run. `--move` also takes a position, and `--to`
+is the position a move settles into when it is not the one underneath.

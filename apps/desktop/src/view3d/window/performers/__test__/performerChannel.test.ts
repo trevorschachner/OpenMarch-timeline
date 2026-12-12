@@ -66,19 +66,42 @@ describe("performerLook: guard positions and moves", () => {
                 position(5, "rifle.toss1", { length: 4 }),
                 present,
             ]);
+            // the toss settles into present, which arrives on 9: one move, two looks
+            const [work] = look.poses.filter((e) => e.work);
+            expect(work).toMatchObject({
+                from: 4.5,
+                to: 10,
+                fromState: "up",
+                state: "rifle.present",
+            });
             const before = look.events.filter((e) => e.from < 9);
             expect(before.map((e) => look.looks[e.look].hold)).toEqual([
                 "up",
                 "up",
             ]);
-            expect(before.every((e) => e.fromLook === null)).toBe(true);
-            expect(look.events.find((e) => e.from === 9)).toEqual({
-                from: 9,
-                to: 9,
-                look: 1,
-                fromLook: null,
-            });
+            const after = look.events.filter((e) => e.from >= 9);
+            expect(after.map((e) => [e.from, look.looks[e.look].hold])).toEqual(
+                [
+                    [9, "rifle.present"],
+                    [10, "rifle.present"],
+                ],
+            );
+            expect(look.events.every((e) => e.fromLook === null)).toBe(true);
         }
+    });
+
+    it("names the present look from count 7 when present is cued on the count after a toss", () => {
+        const look = lookOf("Rifle", [
+            position(5, "rifle.toss1", { length: 2 }),
+            position(7, "rifle.present"),
+        ]);
+        expect(look.looks.map((l) => l.hold)).toEqual(["up", "rifle.present"]);
+        expect(look.events).toEqual([
+            { from: 0, to: 0, look: 0, fromLook: null },
+            { from: 4.5, to: 7, look: 0, fromLook: null },
+            { from: 7, to: 8, look: 1, fromLook: null },
+            { from: 8, to: 8, look: 1, fromLook: null },
+        ]);
     });
 
     it("plays no flag move for a swing flag that carries no Equipment cue", () => {

@@ -13,7 +13,8 @@
  * |                                       | or from a guard position, hands carried |                              |
  * | `work:rifle:rifle.toss1:up>up:L2:a0.5` | `sampleMove` per sample: a guard move   | once, a count a count, from  |
  * |                                       | of 2 counts, 0.5 s in the air, from its | its lead before the release  |
- * |                                       | lead to the end of its settle count     |                              |
+ * |                                       | lead to the end of its settle count,    |                              |
+ * |                                       | out of `up` and into `up`               |                              |
  *
  * A sampled row (`gpos:`, `work:`) poses both arms and places the piece
  * from one `Hold` per sample (`armHoldOf`): the grip puts the prop bone at
@@ -22,8 +23,11 @@
  * all of it with the chest.
  *
  * A work row's name is everything it depends on: the family, the move, the
- * positions under it before and after, the length it plays at and its
- * bucketed air time. Performers who toss alike share a row.
+ * position under it when it starts and the one it settles into
+ * (`from>to`: an event's `fromState` and `state`, the same unless a
+ * position arrives as the move ends, as in
+ * `work:rifle:rifle.toss1:up>rifle.present:L2:a0.5`), the length it plays
+ * at and its bucketed air time. Performers who toss alike share a row.
  */
 import type * as THREE from "three";
 import type { ArmHold, HornRowSpec } from "@/view3d/render/channelBake";
@@ -88,7 +92,11 @@ const betweenRowName = (family: HoldFamily, from: HoldRef, to: HoldRef) =>
         ? transitionRowName(family, from, to)
         : changeRowName(family, from, to);
 
-/** The row of the move `event` plays; `event.work` must be set. */
+/**
+ * The row of the move `event` plays, from the position under it at its
+ * start (`fromState`) into the one it settles into (`state`);
+ * `event.work` must be set.
+ */
 const workRowOf = (family: HoldFamily, event: HornEvent) =>
     workRowName(
         family,
@@ -133,8 +141,9 @@ interface Rows {
  *   row's end;
  * - a transition or change of position: its row once, stretched from the
  *   event's start to its click;
- * - else its hold row, looping. A move or change whose row isn't baked
- *   (yet), or that has no length, plays the hold too.
+ * - else its hold row, looping. A change whose row isn't baked (yet), or
+ *   that has no length, plays the hold too; a move then plays the hold it
+ *   started from, so a position it settles into never shows early.
  *
  * Null when the hold row isn't baked either: the bones then follow the
  * Feet.
@@ -163,7 +172,8 @@ export function hornPlay(
         const r = rows[betweenRowName(family, event.fromState, event.state)];
         if (r) return once(r, r.counts / (event.to - event.from), event.from);
     }
-    const r = rows[holdRowName(holdId(family, event.state))];
+    const held = event.work ? (event.fromState ?? event.state) : event.state;
+    const r = rows[holdRowName(holdId(family, held))];
     if (!r) return null;
     return {
         row: r.row,
@@ -189,8 +199,12 @@ export function hornRowsOf(
         const f = e.family !== undefined ? e.family : family;
         if (!f) continue;
         out.add(holdRowName(holdId(f, e.state)));
-        if (e.work) out.add(workRowOf(f, e));
-        else if (e.fromState !== null)
+        if (e.work) {
+            out.add(workRowOf(f, e));
+            // what it plays until its row is baked
+            if (e.fromState !== null)
+                out.add(holdRowName(holdId(f, e.fromState)));
+        } else if (e.fromState !== null)
             out.add(betweenRowName(f, e.fromState, e.state));
     }
     return [...out];
@@ -230,7 +244,8 @@ function sampledRow(
 }
 
 /**
- * The spec of a work row: `sampleMove` at each sample, a sample every
+ * The spec of a work row: `sampleMove` at each sample, out of the name's
+ * `from` position and into its `to`, a sample every
  * 1 / `SAMPLES_PER_COUNT` of a count from the move's lead before its
  * release to the end of its settle count. Null for a move that isn't the
  * family's, or a length that isn't one.

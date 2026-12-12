@@ -18,24 +18,35 @@
  *   the click, and never longer than that count;
  * - a momentary move runs from its lead before its click (its release,
  *   which it records) to the end of its settle count (`moveSpan`), over the
- *   position underneath when it starts, which it holds when it ends. Any
- *   event starting inside a move wins from its own start and the move ends
- *   there: a lasting position the compile brings in where the move's cue
- *   ends cuts the move on that count. A move that would start before the
- *   event before it starts where that one does, partway into its row.
+ *   position underneath when it starts (`fromState`), into the position it
+ *   holds when it ends (`state`). A move reaches that position where it has
+ *   settled, `length` counts after its release, and holds it for one more
+ *   count;
+ * - a move settles into the position that arrives at its cue's end: a
+ *   lasting position (or any other hold) that takes effect on a click no
+ *   later than the move settles becomes the move's `state`, with no change
+ *   of its own and no cut, so the piece goes from the catch straight to
+ *   it. Its transition or snap is absorbed. The move records that click
+ *   (`work.arrives`): the look is `fromState` before it and `state` from
+ *   it, never early;
+ * - a change that lands later starts no sooner than the move has settled;
+ *   any other event starting inside a move wins from its own start and the
+ *   move ends there. A move that would start before the event before it
+ *   starts where that one does, partway into its row.
  *
  * The planner doesn't know the performer's piece: it plays every move and
  * position the cues name, and `equipmentSpans.ts` keeps those that fit the
  * piece in hand. There, too, a move cut by a position that is only another
- * name for the hold under it on that piece gets its full length back.
+ * name for the hold it ends in on that piece gets its full length back.
  * Values without an animation yet (battery positions, tosses with no move)
  * keep the hold underneath.
  *
  * What draws each event is a bake row the window names from it
  * (`hornRows.ts`): a hold row looping; for a transition, a row of the two
  * holds blended, played once over the event; for a move, a row sampled
- * from the move at its `work.length` and `work.airSeconds`, played once, a
- * count a count, phased from `work.release`. Pure: no three.js.
+ * from the move between its two positions at its `work.length` and
+ * `work.airSeconds`, played once, a count a count, phased from
+ * `work.release`. Pure: no three.js.
  */
 import type { CueSegment, PerformerCarry } from "@openmarch/core";
 import type { HoldFamily } from "../instruments/holds";
@@ -109,6 +120,12 @@ export interface HornWork {
     length: number;
     /** A toss's seconds in the air, bucketed (`airBucket`); 0 for a spin. */
     airSeconds: number;
+    /**
+     * Count clock of the click where the position the move settles into
+     * (`state`) takes effect, when it isn't the one underneath at its start
+     * (`fromState`): the look changes there. Absent when they are the same.
+     */
+    arrives?: number;
 }
 
 export interface HornEvent {
@@ -119,11 +136,15 @@ export interface HornEvent {
      * where a later event cuts it); equal to `from` for a hold.
      */
     to: number;
-    /** The hold, a transition's target, or the position under a move. */
+    /** The hold, a transition's target, or the position a move settles into. */
     state: HoldRef;
-    /** A transition's start hold, or the position under a move; null for a hold. */
+    /** A transition's start hold, or the position under a move when it starts; null for a hold. */
     fromState: HoldRef | null;
-    /** A move playing from `from` to `to`; `state` is the position underneath it. */
+    /**
+     * A move playing from `from` to `to`, out of `fromState` and into
+     * `state`: the same position unless one arrives as the move ends
+     * (`HornWork.arrives`).
+     */
     work?: HornWork;
 }
 
@@ -138,8 +159,10 @@ export interface HornPlanOptions {
 /**
  * The channel's events in order, each running until the next one's `from`.
  * A transition or move that would start before the event before it (a
- * cut-short pile-up) starts where that one does; an event starting inside
- * a move ends the move there.
+ * cut-short pile-up) starts where that one does. A hold that takes effect
+ * by the time a move has settled is the position the move settles into; a
+ * later change starts no sooner than the move settles; any other event
+ * starting inside a move ends the move there.
  */
 export function planHornChannel(
     segments: readonly CueSegment[],
@@ -154,11 +177,17 @@ export function planHornChannel(
     ];
     /** Whether the last event is the hold a move settles into, at the move's end. */
     let settling = false;
+    /**
+     * The move before that hold, while nothing has come after it: its
+     * event, and the count clock where it has settled into its `state`.
+     */
+    let open: { event: HornEvent; settled: number } | null = null;
     /** Appends `e`; an event starting where the last one does replaces it. */
     const push = (e: HornEvent) => {
         // an event inside a move's settle comes before the hold it ends in
         if (settling && e.from < out[out.length - 1].from) out.pop();
         settling = false;
+        open = null;
         const last = out[out.length - 1];
         const from = Math.max(e.from, last.from);
         if (from === last.from) out.pop();
@@ -188,9 +217,13 @@ export function planHornChannel(
                 fromState: current,
                 work: { move: move.id, release: seg.from, length, airSeconds },
             });
-            // a value the compile brings in where the cue ends cuts the move there
+            const event = out[out.length - 1];
+            // the position it holds from its end, unless another arrives first
             hold(from + total, current);
             settling = true;
+            // a move another event clipped to nothing settles into nothing
+            if (event.work && event.to === from + total)
+                open = { event, settled: seg.from + length };
             continue;
         }
         // The default is the look's hold: the first event, and what comes
@@ -198,6 +231,19 @@ export function planHornChannel(
         // the hold underneath.
         const target = targetOf(seg);
         if (target === null || target === current) continue;
+        /** The click where the value takes effect. */
+        const at = seg.kind === "transition" ? seg.to : seg.from;
+        const moving: typeof open = open;
+        if (moving && at <= moving.settled && at > moving.event.from) {
+            // the move settles into it: its own change is absorbed
+            const { event } = moving;
+            event.state = target;
+            event.work = { ...event.work!, arrives: at };
+            out[out.length - 1].state = target;
+            open = null;
+            current = target;
+            continue;
+        }
         if (seg.kind !== "transition") {
             hold(seg.from, target);
         } else {
@@ -206,6 +252,8 @@ export function planHornChannel(
                 const k = Math.max(Math.ceil(seg.to) - 1, 0);
                 from = seg.to - Math.min(snapSeconds / secondsPerCount(k), 1);
             }
+            // a change doesn't start until the move before it has settled
+            if (moving) from = Math.max(from, moving.settled);
             push({ from, to: seg.to, state: target, fromState: current });
             hold(seg.to, target);
         }

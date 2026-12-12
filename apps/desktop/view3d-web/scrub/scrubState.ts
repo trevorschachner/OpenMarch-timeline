@@ -42,6 +42,11 @@ export interface ScrubState {
     move: string;
     /** The position underneath a move; the position a change starts in. */
     from: HoldRef;
+    /**
+     * The position a move settles into, when another arrives as its cue
+     * ends; null for the one underneath. Ignored for a change of position.
+     */
+    to: HoldRef | null;
     /** Counts: a move's cue length, or how long a change of position takes. */
     length: number;
     bpm: number;
@@ -111,6 +116,9 @@ export function parseState(search: string): ScrubState {
         piece,
         move,
         from: pick(positions, q.get("from"), positions[0]),
+        to: positions.includes(q.get("to") as HoldRef)
+            ? (q.get("to") as HoldRef)
+            : null,
         length: numberOr(q.get("length"), 2, 0.5, 64),
         bpm: numberOr(q.get("bpm"), 120, 30, 300),
         t: numberOr(q.get("t"), 0, -16, 128),
@@ -132,6 +140,7 @@ export function stateSearch(s: ScrubState): string {
         t: String(Math.round(s.t * 1000) / 1000),
         view: s.view,
     });
+    if (s.to !== null) q.set("to", s.to);
     if (s.feet !== "stand") q.set("feet", s.feet);
     if (s.step !== 0.5) q.set("step", String(s.step));
     if (s.zoom !== "fit") q.set("zoom", s.zoom);
@@ -171,18 +180,30 @@ function endsOf(piece: GuardFamilyId, inst: Hold["instrument"]) {
 
 type PlanInput = Pick<
     ScrubState,
-    "piece" | "move" | "from" | "length" | "bpm" | "feet"
+    "piece" | "move" | "from" | "to" | "length" | "bpm" | "feet"
 >;
 
-/** The plan of `move` over position `from`: its event as a Position cue makes it. */
-function movePlan(s: PlanInput, move: GuardMove, from: HoldRef): ScrubPlan {
+/**
+ * The plan of `move` over position `from`, settling into `to`: its event as
+ * a Position cue makes it, with `to` arriving on the click its cue ends.
+ */
+function movePlan(
+    s: PlanInput,
+    move: GuardMove,
+    from: HoldRef,
+    to: HoldRef,
+): ScrubPlan {
     const length = playedLength(move, s.length);
     const { lead, total } = moveSpan(move, length);
     const counts = airCounts(move, length);
     const seconds = (counts * 60) / s.bpm;
     const airSeconds = move.air ? airBucket(seconds) : 0;
-    const under = holdOf(s.piece, from);
-    const ctx = { length, airSeconds, from: under, to: under };
+    const ctx = {
+        length,
+        airSeconds,
+        from: holdOf(s.piece, from),
+        to: holdOf(s.piece, to),
+    };
     let peak: number | null = null;
     if (move.air) {
         const release = balancePoint(
@@ -209,13 +230,14 @@ function movePlan(s: PlanInput, move: GuardMove, from: HoldRef): ScrubPlan {
         event: {
             from: BASE_COUNT - lead,
             to: BASE_COUNT - lead + total,
-            state: from,
+            state: to,
             fromState: from,
             work: {
                 move: move.id,
                 release: BASE_COUNT,
                 length,
                 airSeconds,
+                ...(to === from ? {} : { arrives: BASE_COUNT + length }),
             },
         },
         start: -lead,
@@ -232,7 +254,13 @@ function movePlan(s: PlanInput, move: GuardMove, from: HoldRef): ScrubPlan {
 export function planOf(s: PlanInput): ScrubPlan {
     const from = showRef(s.piece, s.from);
     const move = guardMoveById(s.move);
-    if (move && move.family === s.piece) return movePlan(s, move, from);
+    if (move && move.family === s.piece)
+        return movePlan(
+            s,
+            move,
+            from,
+            s.to === null ? from : showRef(s.piece, s.to),
+        );
     const to = showRef(s.piece, s.move as HoldRef);
     const tops = [
         ...endsOf(s.piece, holdOf(s.piece, from).instrument),

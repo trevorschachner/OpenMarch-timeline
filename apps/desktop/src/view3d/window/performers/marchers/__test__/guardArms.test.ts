@@ -159,7 +159,12 @@ function worstTurn(skeleton: THREE.Skeleton, holds: Hold[]) {
     return worst;
 }
 
-/** Every registered move over every position at three lengths, and every change of position, sampled as they bake. */
+/**
+ * Every registered move over every position at three lengths, and from
+ * every position into every other (a move settles into a position that
+ * arrives as it ends) at one; and every change of position. Sampled as
+ * they bake.
+ */
 function* everyRow(): Generator<{ name: string; holds: Hold[] }> {
     for (const [family, { positions, moves }] of Object.entries(
         GUARD_FAMILIES,
@@ -170,27 +175,32 @@ function* everyRow(): Generator<{ name: string; holds: Hold[] }> {
         ];
         for (const move of Object.values(moves))
             for (const ref of refs)
-                for (const asked of [2, 3, 4]) {
-                    const length = playedLength(move, asked);
-                    const under = holdOf(family, ref);
-                    const ctx = {
-                        length,
-                        airSeconds: airBucket(airCounts(move, length) * 0.5),
-                        from: under,
-                        to: under,
-                    };
-                    const { lead, total } = moveSpan(move, length);
-                    const holds: Hold[] = [];
-                    for (let i = 0; i <= total * SAMPLES_PER_COUNT; i++)
-                        holds.push(
-                            sampleMove(move, ctx, i / SAMPLES_PER_COUNT - lead)
-                                .hold,
-                        );
-                    yield {
-                        name: `${move.id} over ${ref}, ${length} counts (sample 0 is count ${-lead})`,
-                        holds,
-                    };
-                }
+                for (const into of refs)
+                    for (const asked of ref === into ? [2, 3, 4] : [2]) {
+                        const length = playedLength(move, asked);
+                        const ctx = {
+                            length,
+                            airSeconds: airBucket(
+                                airCounts(move, length) * 0.5,
+                            ),
+                            from: holdOf(family, ref),
+                            to: holdOf(family, into),
+                        };
+                        const { lead, total } = moveSpan(move, length);
+                        const holds: Hold[] = [];
+                        for (let i = 0; i <= total * SAMPLES_PER_COUNT; i++)
+                            holds.push(
+                                sampleMove(
+                                    move,
+                                    ctx,
+                                    i / SAMPLES_PER_COUNT - lead,
+                                ).hold,
+                            );
+                        yield {
+                            name: `${move.id} from ${ref} into ${into}, ${length} counts (sample 0 is count ${-lead})`,
+                            holds,
+                        };
+                    }
         for (const from of refs)
             for (const to of refs) {
                 if (from === to) continue;

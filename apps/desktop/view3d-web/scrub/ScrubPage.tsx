@@ -123,6 +123,9 @@ const positionLabel = (ref: HoldRef) =>
         ? `${ref} (default hold)`
         : ref;
 
+/** The "Position after" picker's choice for the position underneath: no `to`. */
+const SAME = "same";
+
 /** What the sampler says of count `t`, for a readout or a sheet's label. */
 function noteAt(plan: ScrubPlan, t: number): string {
     const s = plan.sample(t);
@@ -215,10 +218,11 @@ export function ScrubPage() {
     );
 
     // everything but the count: scrubbing doesn't plan or bake again
-    const { piece, move, from, length, bpm, feet, view, step, zoom, t } = state;
+    const { piece, move, from, to, length, bpm, feet, view, step, zoom, t } =
+        state;
     const plan = useMemo(
-        () => planOf({ piece, move, from, length, bpm, feet }),
-        [piece, move, from, length, bpm, feet],
+        () => planOf({ piece, move, from, to, length, bpm, feet }),
+        [piece, move, from, to, length, bpm, feet],
     );
     const hornRows = useMemo(
         () => hornRowsOf([plan.event], plan.piece),
@@ -393,6 +397,7 @@ export function ScrubPage() {
                                 piece: next,
                                 move: movesOf(next)[0] ?? at[0],
                                 from: at[0],
+                                to: null,
                                 t: 0,
                             });
                         }}
@@ -453,6 +458,31 @@ export function ScrubPage() {
                         </SelectContent>
                     </Select>
                 </Field>
+                {plan.kind === "move" && (
+                    <Field label="Position after">
+                        <Select
+                            value={to ?? SAME}
+                            onValueChange={(v) =>
+                                set({ to: v === SAME ? null : (v as HoldRef) })
+                            }
+                        >
+                            <SelectTriggerButton
+                                label="Position after"
+                                className="w-full px-12"
+                            />
+                            <SelectContent>
+                                <SelectItem value={SAME}>
+                                    the one underneath
+                                </SelectItem>
+                                {positions.map((ref) => (
+                                    <SelectItem key={ref} value={ref}>
+                                        {positionLabel(ref)}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                )}
                 <div className="grid grid-cols-2 gap-8">
                     <NumberField
                         label="Length (counts)"

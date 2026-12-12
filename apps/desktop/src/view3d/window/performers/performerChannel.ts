@@ -11,7 +11,9 @@
  *
  * A pose is a hold: a horn state or a guard position (`HoldRef`). A guard move (a toss or spin)
  * is in the poses, for the 3D View to play, but it is not a look: while it plays, the look is
- * the position underneath, so the 2D figures show the position and nothing new for the move.
+ * the position underneath, so the 2D figures show the position and nothing new for the move. A
+ * move that settles into a position arriving as it ends shows the one underneath until the
+ * click where the new one takes effect (`HornWork.arrives`), and the new one from there.
  *
  * Only what changes the performer's own look belongs here. Where they stand, which way they face
  * and how they're lit move or tint the whole figure, and each view draws those live.
@@ -124,18 +126,35 @@ export function performerLook(
         return index;
     };
     lookOf(0, DEFAULT_HOLD);
-    const events = poses.map((e): LookEvent => {
+    const events = poses.flatMap((e): LookEvent[] => {
         const d = "held" in e ? e.held : 0;
-        // a move shows the position underneath: no look of its own, and nothing to fade from
-        return {
-            from: e.from,
-            to: e.to,
-            look: lookOf(d, e.state),
-            fromLook:
-                !e.work && e.fromState !== null && e.to > e.from
-                    ? lookOf(d, e.fromState)
-                    : null,
-        };
+        if (e.work) {
+            // a move shows a position: no look of its own, and nothing to fade from
+            const shows = (from: number, to: number, hold: HoldRef) => ({
+                from,
+                to,
+                look: lookOf(d, hold),
+                fromLook: null,
+            });
+            const under = e.fromState ?? e.state;
+            const at = e.work.arrives;
+            // the position it settles into shows from the click it takes effect, not before
+            if (at === undefined || at >= e.to)
+                return [shows(e.from, e.to, under)];
+            if (at <= e.from) return [shows(e.from, e.to, e.state)];
+            return [shows(e.from, at, under), shows(at, e.to, e.state)];
+        }
+        return [
+            {
+                from: e.from,
+                to: e.to,
+                look: lookOf(d, e.state),
+                fromLook:
+                    e.fromState !== null && e.to > e.from
+                        ? lookOf(d, e.fromState)
+                        : null,
+            },
+        ];
     });
     return { dresses, poses, looks, events };
 }

@@ -7,6 +7,7 @@
 //     [--zoom fit|close] [--tile 300x460] [--url http://localhost:5173/scrub/] [--software]
 //
 // --move takes a move or a position; a position other than --from shows the change between them.
+// --to is the position a move settles into, when another arrives as its cue ends.
 // --zoom close frames the hands, from the hips to a raised hand, instead of the whole move.
 // --step 0.25 shoots quarter counts; --start and --end (counts from the first click) cut the range.
 // Without --url it serves the page itself for the run. --software draws with SwiftShader.
@@ -42,6 +43,7 @@ const out = path.resolve(opt("out", `${move}-L${length}-${bpm}bpm.png`));
 const zoom = opt("zoom", "fit");
 const query = new URLSearchParams({ piece, move, length, bpm, feet, zoom });
 if (opt("from")) query.set("from", opt("from"));
+if (opt("to")) query.set("to", opt("to"));
 
 let server = null;
 let base = opt("url");
@@ -99,7 +101,7 @@ try {
     const what =
         info.kind === "hold"
             ? `${move}, held`
-            : `${move}, ${info.kind === "move" ? "over" : "from"} ${opt("from", "the default position")}, ${length} counts at ${bpm} bpm`;
+            : `${move}, ${info.kind === "move" ? "over" : "from"} ${opt("from", "the default position")}${info.kind === "move" && opt("to") ? ` into ${opt("to")}` : ""}, ${length} counts at ${bpm} bpm`;
     const title =
         what +
         (feet === "stand" ? "" : `, feet: ${feet}`) +

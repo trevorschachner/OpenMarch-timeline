@@ -16,8 +16,13 @@
  *   (a flag spin for a swing flag) plays nothing. A position that is one
  *   of the piece's horn states (the rifle's port arms is its "up") is
  *   named by that state, so changing to it changes nothing: a move plays
- *   on through a hold that only renames the position under it
+ *   on through a hold that only renames the position it ends in
  *   (`throughSameHold`).
+ * - A move's two positions, the one under it at its start and the one it
+ *   settles into (`HornEvent.work`), are both named as its piece names
+ *   them; when that makes them one hold, nothing arrives. A position that
+ *   arrives on the count the piece is swapped holds on the new piece from
+ *   the swap.
  *
  * Pure: no three.js.
  */
@@ -162,8 +167,10 @@ const moveOf = (e: HornEvent) => (e.work ? guardMoveById(e.work.move) : null);
 
 /**
  * `e` as it plays in `family`: null for a move of another family (or for
- * empty hands), its holds named as `familyRef` names them, and a
- * transition between two names of one hold a hold.
+ * empty hands), its holds named as `familyRef` names them (a move's two
+ * positions both), a transition between two names of one hold a hold, and
+ * a move between two names of one hold a move over that hold, with nothing
+ * arriving.
  */
 function inFamily<E extends HornEvent>(
     e: E,
@@ -176,6 +183,10 @@ function inFamily<E extends HornEvent>(
         e.fromState === null ? null : familyRef(family, e.fromState);
     if (!e.work && fromState !== null && fromState === state)
         return { ...e, to: e.from, state, fromState: null };
+    if (e.work?.arrives !== undefined && fromState === state) {
+        const { arrives: _, ...work } = e.work;
+        return { ...e, state, fromState, work };
+    }
     if (state === e.state && fromState === e.fromState) return e;
     return { ...e, state, fromState };
 }
@@ -187,9 +198,9 @@ const workEnd = (work: NonNullable<HornEvent["work"]>) =>
 /**
  * `events` (in a family's names, `inFamily`) with each move played through
  * the holds inside it that change nothing. The planner, which doesn't know
- * the piece, ends a move where a lasting position comes in; when that
- * position is another name for the hold already under the move (port arms
- * under a rifle toss over "up"), the move keeps its row to the end, or to
+ * the piece, ends a move where a change to another position starts; when
+ * that position is another name for the hold the move ends in (port arms
+ * after a rifle toss over "up"), the move keeps its row to the end, or to
  * the next event that does change something, and the hold starts there.
  */
 function throughSameHold<E extends HornEvent & { held?: number }>(
@@ -245,7 +256,10 @@ export function familyHornEvents(
  * transition or move that would start before its piece is in hand starts
  * on the swap, and a move ends at the next one. A move of another family
  * than the piece's plays nothing, and a move plays through a hold that
- * changes nothing (`throughSameHold`).
+ * changes nothing (`throughSameHold`). The position a move settles into,
+ * when it arrives on the count the move's piece is taken away, holds on
+ * the new piece from that count: the planner starts its hold at the move's
+ * end, which the swap cuts off.
  */
 export function heldHornEvents(
     events: readonly HornEvent[],
@@ -283,7 +297,26 @@ export function heldHornEvents(
             ),
             order: 0,
         })),
-        ...events.map((e) => ({ e: tag(e, spanAt(landsAt(e))), order: 1 })),
+        ...events.flatMap((e) => {
+            const k = spanAt(landsAt(e));
+            const tagged = [{ e: tag(e, k), order: 1 }];
+            const swap = spans[k + 1]?.from;
+            // arriving with the next piece: it holds from the swap
+            if (e.work?.arrives !== undefined && e.work.arrives === swap)
+                tagged.push({
+                    e: tag(
+                        {
+                            from: swap,
+                            to: swap,
+                            state: e.state,
+                            fromState: null,
+                        },
+                        k + 1,
+                    ),
+                    order: 1,
+                });
+            return tagged;
+        }),
     ]
         .filter((x): x is { e: HeldHornEvent; order: number } => x.e !== null)
         .sort((a, b) => a.e.from - b.e.from || a.order - b.order);

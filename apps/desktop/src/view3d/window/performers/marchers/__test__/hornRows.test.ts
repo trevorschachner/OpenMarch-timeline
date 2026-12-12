@@ -180,6 +180,14 @@ describe("row names", () => {
             "hold:rifle:up",
             "work:rifle:rifle.toss1:up>up:L2:a0.5",
         ]);
+        // a move that settles into an arriving position: one row from the one to the other
+        expect(
+            hornRowsOf([toss({ state: "rifle.present" })], "rifle").sort(),
+        ).toEqual([
+            "hold:rifle:rifle.present",
+            "hold:rifle:up",
+            "work:rifle:rifle.toss1:up>rifle.present:L2:a0.5",
+        ]);
         expect(
             hornRowsOf(
                 [
@@ -245,6 +253,41 @@ describe("hornPlay", () => {
                 "hold:rifle:up": rows["hold:rifle:up"],
             }),
         ).toMatchObject({ row: 3, once: false });
+    });
+
+    it("plays a move that settles into another position from its own row, and the hold it left until that bakes", () => {
+        const into = "work:rifle:rifle.toss1:up>rifle.present:L2:a0.5";
+        const arriving = toss({
+            state: "rifle.present",
+            work: { ...toss().work!, arrives: 7 },
+        });
+        expect(
+            hornPlay(arriving, "rifle", {
+                ...rows,
+                [into]: { row: 9, frames: 105, counts: 3.5 },
+            }),
+        ).toMatchObject({ row: 9, once: true, rate: 1, phase: -4.5 });
+        // not the row of the toss that comes back to "up", and not present early
+        expect(hornPlay(arriving, "rifle", rows)).toMatchObject({
+            row: 3,
+            once: false,
+        });
+    });
+
+    it("bakes a move's row out of the position before and into the one after", async () => {
+        const { skeleton } = (await fixture()).mesh;
+        const row = hornRowSpec(
+            "work:rifle:rifle.toss1:up>rifle.present:L2:a0.5",
+            skeleton,
+        )!;
+        const grip = (name: string) =>
+            hornRowSpec(name, skeleton)!.from.grip.elements;
+        const close = (a: THREE.Matrix4, b: ArrayLike<number>) =>
+            a.elements.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
+        close(row.at!(0).grip, grip("hold:rifle:up"));
+        // settled by the cue's last click, two and a half counts into three and a half
+        close(row.at!(2.5 / 3.5).grip, grip("hold:rifle:rifle.present"));
+        close(row.at!(1).grip, grip("hold:rifle:rifle.present"));
     });
 
     it("plays the hold for a move cut down to nothing", () => {

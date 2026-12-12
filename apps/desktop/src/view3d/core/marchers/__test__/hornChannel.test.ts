@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { compileCues, type CueInput } from "@openmarch/core";
+import { guardMoveById, holdOf } from "../../guard";
+import { sampleChange, sampleMove } from "../../guard/sample";
+import type { Hold } from "../../instruments/holds";
 import {
+    hornEventAt,
     hornHoldOf,
     planHornChannel,
     sectionCueCarry,
@@ -169,7 +173,7 @@ describe("planHornChannel: moves", () => {
         ).toEqual(sabre([]));
     });
 
-    it("cuts a toss on the count a lasting position comes in after it", () => {
+    it("settles a toss into the position that arrives where its cue ends", () => {
         // a snap present on 6 inside a 4-count toss on 5: the compile brings it in at 9
         for (const present of [
             cue(2, 6, "builtin:rifle.present", { transition: 0 }),
@@ -180,19 +184,145 @@ describe("planHornChannel: moves", () => {
                 { from: 0, to: 0, state: "up", fromState: null },
                 {
                     from: 4.5,
-                    to: 9,
-                    state: "up",
+                    to: 10,
+                    state: "rifle.present",
                     fromState: "up",
                     work: {
                         move: "rifle.toss1",
                         release: 5,
                         length: 4,
                         airSeconds: 1.5,
+                        arrives: 9,
                     },
                 },
-                { from: 9, to: 9, state: "rifle.present", fromState: null },
+                { from: 10, to: 10, state: "rifle.present", fromState: null },
             ]);
         }
+    });
+
+    it("absorbs the snap of a position cued on the count after a toss", () => {
+        // toss on 5 and 6; present on 7, its default transition a snap from 6.6
+        const events = eventsOf([
+            toss(1, 5),
+            cue(2, 7, "builtin:rifle.present"),
+        ]);
+        expect(events).toEqual([
+            { from: 0, to: 0, state: "up", fromState: null },
+            {
+                from: 4.5,
+                to: 8,
+                state: "rifle.present",
+                fromState: "up",
+                work: {
+                    move: "rifle.toss1",
+                    release: 5,
+                    length: 2,
+                    airSeconds: 0.5,
+                    arrives: 7,
+                },
+            },
+            { from: 8, to: 8, state: "rifle.present", fromState: null },
+        ]);
+        expect(events.some((e) => e.from === 6.6 || e.to === 6.6)).toBe(false);
+    });
+
+    it("carries the piece through count 7 without a jump when a position follows a toss", () => {
+        const PER_COUNT = 60;
+        /** The rifle's origin and a point 1 m along it, as the events pose it at count clock `c`. */
+        const pieceAt = (events: readonly HornEvent[], c: number) => {
+            const e = events[hornEventAt(events, c)];
+            const [from, to] = [
+                holdOf("rifle", e.fromState ?? e.state),
+                holdOf("rifle", e.state),
+            ];
+            let hold: Hold = to;
+            if (e.work && c < e.to)
+                hold = sampleMove(
+                    guardMoveById(e.work.move)!,
+                    { ...e.work, from, to },
+                    c - e.work.release,
+                ).hold;
+            else if (e.fromState !== null && c < e.to)
+                hold = sampleChange(from, to, (c - e.from) / (e.to - e.from));
+            const { origin, bellAxis } = hold.instrument;
+            return [origin, origin.map((v, i) => v + bellAxis[i])];
+        };
+        for (const bpm of [120, 180]) {
+            const events = eventsOf(
+                [toss(1, 5), cue(2, 7, "builtin:rifle.present")],
+                "Rifle",
+                () => 60 / bpm,
+            );
+            let worst = 0;
+            let before = pieceAt(events, 6);
+            // from the catch on 6, through the settle, to well into the hold
+            for (let i = 1; i <= 3 * PER_COUNT; i++) {
+                const now = pieceAt(events, 6 + i / PER_COUNT);
+                for (const [k, p] of now.entries())
+                    worst = Math.max(
+                        worst,
+                        Math.hypot(...p.map((v, j) => v - before[k][j])),
+                    );
+                before = now;
+            }
+            expect(worst, `${bpm} bpm`).toBeLessThan(0.05);
+            // and it is in present on the click of 7
+            expect(pieceAt(events, 7)[0]).toEqual(
+                holdOf("rifle", "rifle.present").instrument.origin,
+            );
+        }
+    });
+
+    it("leaves a position cued two counts after a toss ends an ordinary change", () => {
+        // the toss's cue ends on 7 and its event on 8; present snaps into 9 from 8.6
+        const events = eventsOf([
+            toss(1, 5),
+            cue(2, 9, "builtin:rifle.present"),
+        ]);
+        expect(events).toEqual([
+            ...eventsOf([toss(1, 5)]),
+            { from: 8.6, to: 9, state: "rifle.present", fromState: "up" },
+            { from: 9, to: 9, state: "rifle.present", fromState: null },
+        ]);
+    });
+
+    it("lets a snap in a toss's last count, when the toss has settled, cut it without a jump", () => {
+        // the toss is back in "up" from 7; present snaps into 8 from 7.6
+        const events = eventsOf([
+            toss(1, 5),
+            cue(2, 8, "builtin:rifle.present"),
+        ]);
+        expect(events.slice(1)).toEqual([
+            {
+                from: 4.5,
+                to: 7.6,
+                state: "up",
+                fromState: "up",
+                work: {
+                    move: "rifle.toss1",
+                    release: 5,
+                    length: 2,
+                    airSeconds: 0.5,
+                },
+            },
+            { from: 7.6, to: 8, state: "rifle.present", fromState: "up" },
+            { from: 8, to: 8, state: "rifle.present", fromState: null },
+        ]);
+    });
+
+    it("starts a change that lands after a too-short toss has settled where it settles", () => {
+        // a 1-count toss on 5 plays 2 counts and settles on 7; present's 4-count change into 10
+        // would start on 7 anyway; into 9 it would start on 6, mid-settle, so it starts on 7
+        const events = eventsOf([
+            toss(1, 5, 1),
+            cue(2, 9, "builtin:rifle.present", { transition: 4 }),
+        ]);
+        expect(events.slice(1).map((e) => [e.from, e.to, e.state])).toEqual([
+            [4.5, 7, "up"],
+            [7, 9, "rifle.present"],
+            [9, 9, "rifle.present"],
+        ]);
+        wellFormed(events);
     });
 
     it("records the release of a toss whose prep a transition before it takes", () => {
