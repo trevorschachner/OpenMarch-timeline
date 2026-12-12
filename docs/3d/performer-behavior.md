@@ -29,8 +29,8 @@
 
 **Not built yet:** editors for Position, Facing, Silk, Look and Posture
 (ADR 0015 build order step 4 and on), their lanes, ripples, logistics, and
-animations for battery positions and kneel, and guard moves beyond the four
-first ones (section 4).
+animations for battery positions and kneel, and guard moves beyond the first
+two (section 4).
 
 The show tells performers what to do, not only where to stand. A designer
 places **cues** on counts for the selected performers; a pure **compile** step
@@ -115,6 +115,9 @@ facing"):
   value shows again from count 4. A guard toss follows this: a 3-count toss on
   1 releases on the click of 1, is caught on the click of 3 (half a count
   earlier if the move says so), and the hold resumes on 4 (guard/README.md).
+  A position that takes effect on 4 is the one the toss settles into: the
+  piece goes from the catch straight to it, with no change of its own, and
+  the 2D figures show it from the click of 4, not before.
 - All timing between clicks follows the tempo map, so a 3-count transition at
   a slow tempo takes longer in seconds. Snaps are the exception: fixed time.
 
@@ -292,7 +295,8 @@ In the 3D View the horn holds animate, and so do the guard positions that
 have a pose (`rifle.portArms`, `rifle.present`) and two guard moves: the
 rifle single toss (`rifle.toss1`) and the flag drop spin (`flag.dropSpin`).
 Changing between holds where one is a guard position plays a blended
-change, and a move plays over the position underneath it. Battery
+change, and a move plays over the position underneath it, or out of it and
+into the position that arrives as the move ends. Battery
 positions, the flag and sabre positions (none yet), and every toss or
 spin without a move (rifle drop spin and double toss, flag single toss,
 sabre single toss) keep the hold underneath (`hornChannel.ts`). How moves
@@ -529,10 +533,10 @@ from the planner.
   shrink bones.
 - **Guard rows are sampled.** A change between two holds where either is a
   guard position (`gpos:rifle:up>rifle.present`) and a guard move
-  (`work:rifle:rifle.toss1:up>up:L2:a0.5`: family, move, position before
-  and after, the length it plays at, its bucketed seconds in the air) are
-  baked pose by pose from `sampleChange` and `sampleMove`, at
-  `SAMPLES_PER_COUNT` samples a count. A work row plays once, a count a
+  (`work:rifle:rifle.toss1:up>up:L2:a0.5`: family, move, the position under
+  it when it starts and the one it settles into, the length it plays at, its
+  bucketed seconds in the air) are baked pose by pose from `sampleChange`
+  and `sampleMove`, at `SAMPLES_PER_COUNT` samples a count. A work row plays once, a count a
   count, from its lead before the release (`hornRows.ts`). Performers who
   toss alike share a row. The planner (`hornChannel.ts`) emits a move as an
   event with `work`; `equipmentSpans.ts` keeps it only on a piece of its

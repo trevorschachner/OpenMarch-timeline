@@ -6,9 +6,9 @@
   move data in the show file). It is not in the repo until Alex agrees to it and it gets a number.
 - Issues: #1411 (draw the guard Position cues in 3D), #1297 (Position lane and editor)
 - References: move vocabulary, counts, hand positions, equipment sizes and videos are in
-  `~/Projects/guard-animation-refs/references.md` on the owner's machine. It is not in the
-  repo because it names source media. The rules that matter are copied into
-  [technique.md](../technique.md) as each move is built.
+  a reference pack kept outside the repo (ask the owner). It is not in the repo because it
+  names source media. The rules that matter are copied into
+  [technique.md](../technique.md), in words, as each move is built.
 
 ## Why
 
@@ -234,7 +234,7 @@ don't use `coord.sh`.
 | D   | Sabre positions and moves                                                                                                                                                                                        | A          | the sabre move, hold and library files; `docs/3d/guard/sabre.md`                                                                                                                                                                |
 | E   | Silk follows the pole                                                                                                                                                                                            | A          | `silkWave.ts`, `silkMotion.ts`, `silkSet.ts`, the silk's inputs in `Performers.tsx`                                                                                                                                             |
 | F   | Position lane and commands (#1297)                                                                                                                                                                               | –          | `apps/desktop/src/cues/`, `components/timeline/cues/`, `timeline/timelineLanes.ts`, `shortcuts/definitions.ts`, `menuActions.ts`, `TimelineModePanel.tsx`, locale files, `docs:reference` output                                |
-| H   | Review pass against the videos, fixes, frame budget with a full guard                                                                                                                                            | B to F     | –                                                                                                                                                                                                                               |
+| H   | Review pass against the videos, each match recorded in the reference pack and not in the repo; fixes; frame budget with a full guard                                                                             | B to F     | –                                                                                                                                                                                                                               |
 | I   | Fold `docs/3d/guard/*.md` into technique.md; performer-behavior.md, user guide, the decision record once agreed                                                                                                  | H          | docs                                                                                                                                                                                                                            |
 
 So that B, C and D never edit the same file, A does three things before it finishes:
@@ -254,7 +254,14 @@ center with both hands. B decides what flag set looks like and shows it at revie
 because it changes how every flag performer in every existing show stands.
 
 The move agents work from the written tables in the reference pack. Matching each move to
-video, with the video and time recorded, is H's job with the owner, in a browser.
+video is H's job with the owner, in a browser. The video and time each move was matched
+against are recorded in the reference pack, outside the repo: the repo never names a
+video, a channel or a link. [technique.md](../technique.md) gets the rule in words, dated,
+and marked "first take" until the owner confirms it.
+
+Box F: each new cue length is a new bake row name (`work:…:L<length>:…`), and a new name
+rebuilds the whole bake. So the Position lane commits a length when the drag is released,
+and does not preview lengths through the 3D bake while dragging.
 
 After A, the owner checks the rifle single and the flag drop spin before B to F start.
 
@@ -283,5 +290,6 @@ After A, the owner checks the rifle single and the flag drop spin before B to F 
 
 - Sabre has no count-by-count written source. D works from the listed videos and marks
   each move "first take" in technique.md until the owner or a guard instructor checks it.
-- None of the reference videos has been watched yet. Each move agent records the video
-  and time it matched in technique.md.
+- None of the reference videos has been watched yet. The video and time each move was
+  matched against are recorded in the reference pack, outside the repo; technique.md gets
+  the rule in words, dated, and marked "first take" until the owner confirms it.

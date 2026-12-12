@@ -11,8 +11,8 @@ import type { GuardFamily } from "./index";
 import type { GuardMove, MoveKey } from "./move";
 
 /**
- * The 6 ft flag presented (Star Line and other guard instruction pages, parade
- * photos, 2026-11-10): the left hand covers the butt at the belly button,
+ * The 6 ft flag presented (guard instruction pages and parade photos,
+ * 2026-11-10): the left hand covers the butt at the belly button,
  * the right hand grips the pole 0.6 m up it at about nose height, and the
  * pole leans 25 degrees forward and out to the performer's right, the
  * silk above and ahead of the head.

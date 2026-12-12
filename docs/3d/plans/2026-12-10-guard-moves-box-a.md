@@ -10,7 +10,7 @@
 
 **Tech stack:** TypeScript, three.js (render and window layers only), Vitest, Vite (web preview), Playwright for the contact sheet.
 
-**Spec:** [2026-12-10-guard-moves.md](2026-12-10-guard-moves.md). Read it first. The move vocabulary, counts and hand positions are in `~/Projects/guard-animation-refs/references.md` (outside the repo; never name its videos or channels in the repo).
+**Spec:** [2026-12-10-guard-moves.md](2026-12-10-guard-moves.md). Read it first. The move vocabulary, counts and hand positions are in a reference pack kept outside the repo (ask the owner); never name its videos or channels in the repo.
 
 ## Global constraints
 

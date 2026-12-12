@@ -23,7 +23,9 @@ and no positions or moves yet. Counts and technique rules are in
 | The registry             | `core/guard/index.ts`: `GUARD_FAMILIES` joins the three family files                           |
 | The sampler              | `core/guard/sample.ts` (`sampleMove`, `sampleChange`), with `pose.ts`, `frame.ts` and `arc.ts` |
 | The format's types       | `core/guard/move.ts` (`GuardMove`, `MoveKey`, `HandKey`)                                       |
-| The checks               | `core/guard/__test__/checkMove.ts`                                                             |
+| The checks               | `core/guard/__test__/checkMove.ts` (`checkMove`, `checkChange`)                                |
+| The piece's model        | `core/instruments/guard.ts`: where its origin, ends and landmarks are                          |
+| A family's pinned ids    | `packages/core/src/cues/__test__/guard<Family>.test.ts`                                        |
 
 Everything is pure data and pure functions: no three.js in `core/guard/`.
 
@@ -43,25 +45,29 @@ the state `"up"`, and the channel names it `up`.
 Box B (flag), C (rifle) and D (sabre) each work in their own family's files.
 
 - **A position:** add the `Hold` to `core/guard/<family>.ts` and list it in
-  that file's `positions`. Add `position("<family>.<id>", name, label, FITS)`
-  to `packages/core/src/cues/library/guard<Family>.ts` if the cue value does
-  not exist yet. The flag's `flag.set` and `flag.port` have values and no hold
-  yet.
+  that file's `positions`. Add `position("<family>.<id>", name, label, FLAG)`
+  (the cue file's own constant: `FLAG`, `RIFLE` or `SABRE`) to
+  `packages/core/src/cues/library/guard<Family>.ts` if the cue value does
+  not exist yet. The flag's `flag.set` and `flag.port` and the sabre's
+  `sabre.set` have values and no hold yet.
 - **A move:** add the `GuardMove` to `core/guard/<family>.ts` and list it in
   `moves` under its id. Its cue value must exist. Today these do:
   `flag.dropSpin`, `flag.toss1`, `rifle.dropSpin`, `rifle.toss1`,
   `rifle.toss2`, `sabre.toss1`. A new one is
-  `toss("<family>.<id>", name, label, FITS, 2)` in the family's cue file.
+  `toss("<family>.<id>", name, label, RIFLE, 2)` in the family's cue file.
+- **A new cue value's id:** add it to the family's pinned list in
+  `packages/core/src/cues/__test__/guard<Family>.test.ts`, at the same place
+  as in the cue file. Shows store these ids, so never rename, reorder or
+  remove one. A move or hold for a value that already exists does not touch
+  it.
 - **Its test:** add or extend `core/guard/__test__/<family>.test.ts` (`rifle`
   and `flag` exist; the sabre's does not). It calls `checkMove`.
 
-No shared code file changes. The channel, the bake, the scrub page's pickers
-and the registry tests read `GUARD_FAMILIES`, so a new entry shows up
-everywhere. One shared test file does need a line: a new cue value must be
-added to the pinned list of ids in
-`packages/core/src/cues/__test__/library.test.ts` ("keeps the same ids in the
-same order"), at the place its family's values come in `CUE_LIBRARY`. A move
-for an existing cue value does not touch it.
+No shared file changes, code or test. The channel, the bake, the scrub
+page's pickers and the registry tests read `GUARD_FAMILIES`, so a new entry
+shows up everywhere, and the shared library test
+(`packages/core/src/cues/__test__/library.test.ts`) pins only the ids around
+the guard values and the order of the three families.
 
 ### A move, in outline
 
@@ -87,10 +93,45 @@ export const RIFLE: GuardFamily = {
 `rifle.ts` and `flag.ts` are the working examples. Read their comments: they
 say which grips and frames each move follows.
 
+## The piece's frame and landmarks
+
+A piece is placed by a frame in body space (`Hold["instrument"]`, and a
+key's `piece`): an `origin` and two axes. Body space is meters, as in
+`holds.ts`: +X the performer's left, +Y up, +Z the way they face.
+
+- The piece's **+Z** is `bellAxis`: along the pole, barrel or blade, toward
+  the tip, muzzle or point.
+- The piece's **+Y** is `capsAxis`, squared to +Z (`frameOf` in `frame.ts`
+  takes out whatever part of it lies along the piece): the silk's face, the
+  rifle's top, the blade's flat.
+- +X is what is left, `+Y × +Z`: a flag's silk hangs from the pole toward it.
+
+So "a rifle level across the body, muzzle to the performer's left, top up" is
+`bellAxis: [1, 0, 0]`, `capsAxis: [0, 1, 0]`. A hand's `on` and
+`air.balance` are meters along +Z from the origin; `lift` is along +Y.
+
+Each piece's origin and landmarks are defined by its model in
+`apps/desktop/src/view3d/core/instruments/guard.ts`, and each family file
+names the ones its moves use in an `ON` table (`flag.ts`, `rifle.ts`):
+
+| Piece | Origin                                                          | Along +Z, meters from the origin                                                                                                    |
+| ----- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Flag  | The right hand's grip in the default hold, 0.6 m above the butt | bottom cap -0.6; the tape where the silk starts (`ON.tab`) 0.345; tip 1.23. The pole is 1.83 m (6 ft)                               |
+| Rifle | The wrist of the stock (the neck), where the right hand carries | butt plate -0.3; neck 0; bolt plate 0.045 to 0.205, its middle (`ON.bolt`) 0.125; muzzle 0.61. `RIFLE_STATIONS` has the wood's edge |
+| Sabre | The grip, at the guard                                          | grip to -0.12, pommel -0.14; blade to 0.8, point 0.82. No `ON` table yet: the first sabre move adds it                              |
+
+**Choosing `air.balance`.** A tossed piece turns about its balance point,
+and that point follows the arc. The rifle's is the middle of its bolt plate,
+0.125 (`ON.bolt`). The flag's is not set yet. Estimate it from the model: the
+pole's middle is 0.315 m up from the origin (halfway from -0.6 to 1.23), the
+silk adds weight above that, and a spinning flag is weighted at its ends to
+balance near the tape, so start at `ON.tab` (0.345). The first flag toss
+sets the number; mark it a first take in its comment until the owner has
+seen the toss turn.
+
 ## The move format
 
-Body space, meters, as in `holds.ts`: +X the performer's left, +Y up, +Z the
-way they face.
+Body space and the piece's frame are as above.
 
 **Keys.** A `MoveKey` is `{ at, piece, right, left, head? }`: counts from the
 move's first click (negative in a prep), the piece's frame (`origin`,
@@ -117,7 +158,9 @@ key needs at least one hand on the piece. Keys are strictly in order.
 
 **A toss** (`kind: "toss"`):
 
-- `lead`: counts of prep before the first click. A toss needs one above 0.
+- `lead`: counts of prep before the first click. A toss needs one above 0,
+  and every move's must be under a count: a prep a count or more long can
+  end before a change of piece it releases after, and then plays nothing.
 - `keys`: the prep. The first key is after `-lead` (at `-lead` the piece is
   still in the position before). The last is at 0: the release.
 - `air.turns`: whole turns, signed. In the toaster plane (across the body) a
@@ -142,6 +185,9 @@ key needs at least one hand on the piece. Keys are strictly in order.
   (absent: toaster). `keys` run from 0 to `loop` and the last key is the same
   frame as the first. A cue spins whole loops and holds the first key's pose
   for what is left. A cue shorter than a loop does not spin at all.
+- A spin's `plane` only labels the turn, for the silk and for
+  `MoveSample.turnRate`. It does not turn anything: the keys alone turn the
+  piece, so they must be in the plane they name.
 - Key often enough that the origin does not cut a corner: between keys it
   goes in a straight line. The drop spin keys every quarter count for that
   reason.
@@ -150,11 +196,20 @@ key needs at least one hand on the piece. Keys are strictly in order.
 (from `-lead`), and after the catch it settles into the position after,
 reaching it a count after the catch (one and a half with `catchEarly: 0.5`),
 on the click of count `L + 1`. A spin blends from the position before
-over its first quarter count and into the position after over its last. The
-blend carries each hand with the piece. A hand that cannot stay on the piece
-without leaving the arm's reach lets go, its wrist goes straight to where the
-other pose has it, and it takes the piece again when the blend is over
-(`MoveSample.on` says which hands hold it at each instant).
+over its first quarter count and into the position after over its last.
+
+The position after is usually the position before. It is another one when a
+Position cue brings one in as the move ends (see Timing), so every move must
+work between any two of its family's positions.
+
+A spin's blend carries each hand with the piece. A hand that cannot stay on
+the piece without leaving the arm's reach lets go, its wrist goes straight
+to where the other pose has it, and it takes the piece again when the blend
+is over (`MoveSample.on` says which hands hold it at each instant). That
+rule is for a spin's two blends only. A toss's prep and settle always carry
+the hands with the piece, so a position too far from the toss's release or
+catch grips takes a wrist out of reach and fails `checkMove`: move the
+position or the grips.
 
 ## Timing
 
@@ -173,18 +228,37 @@ A longer cue is a higher, slower toss. The rise comes from the seconds in the
 air at the tempo of the release count, rounded to a quarter second
 (`airBucket`, never below one bucket): the balance point peaks `g t^2 / 8`
 above the straight line from release to catch, kept between 0.3 m and 6 m
-(about 1 ft to 20 ft). At 120 bpm a length-2 rifle single is in the air for
+(about 1 ft to 20 ft). The rise stops growing at 2.21 s, so the buckets stop
+at 2.25 s: every longer toss shares that arc. At 120 bpm a length-2 rifle single is in the air for
 one count, 0.5 s, and rises about 1 ft. Tempos that round alike share one
 baked row.
 
-A cue starting inside a move cuts it from its own start: a position cue that
-lands inside a toss wins from its count. A position that only renames the
-hold under the move (port arms is the rifle's `up`) does not cut it.
+**A move settles into the position that arrives as it ends.** A toss on 5
+for 2 counts covers counts 5 and 6. Cue `rifle.present` on 7 and the toss
+does not come back to the position it left: it goes from the catch straight
+into present and is there on the click of 7. The same happens for a
+position cued inside the move, which the cue compile brings in on the count
+after the move's last. The rule (`hornChannel.ts`): a position that takes
+effect no later than the move has settled (`length` counts after its
+release) is the move's position after. Its own snap or transition is not
+played. The 2D figures show the old position until the click the new one
+takes effect and the new one from it, never early.
+
+A position that lands later is an ordinary change after the move, and
+starts no sooner than the move has settled. A move cued inside another move
+cuts it from its own start. A position that only renames the hold under the
+move (port arms is the rifle's `up`) changes nothing.
+
+For an author this means a move's row is baked for each pair of positions a
+show uses (`work:rifle:rifle.toss1:up>rifle.present:L2:a0.5`), and the move
+has to pass its checks between every two positions of its family, not only
+over each one.
 
 ## What a position may not set
 
 `core/guard/__test__/positions.test.ts` checks every registered position, on
-both arms (the roll rules below also cover each family's `up` hold):
+both arms (the roll rules below also cover each family's `up`, `carry` and
+`trail` holds):
 
 - no `upperArm`, `halfTurn` or `stick`. They turn the upper arm off its bend
   plane or mean nothing on a guard piece. Say the hand's roll with
@@ -203,11 +277,21 @@ The sampler decides whether a position's hand is on the piece by where its
 wrist is: within 0.095 m (`PALM` plus 0.02 m) of the piece's line. A position
 that grips further off reads as not held, and the checks fail loudly.
 
+The same file runs `checkChange` on every change between two of a family's
+holds and positions (`up`, `carry`, `trail` and each position, each way), so
+a new position is checked against all the others without a line of test:
+every wrist stays within reach, a hand that holds the piece at both ends
+stays on it, and the whole piece stays out of the head and the torso on the
+way. It also runs `checkMove` on every registered move over each of those
+holds and to and from `up`, as a floor under the family's own test.
+
 ## What the arms must stay inside
 
-`marchers/__test__/guardArms.test.ts` poses every registered move over every
-position of its family, and every change of position, on the real skeleton,
-sample by sample as the bake poses them. Its header states the limits:
+`apps/desktop/src/view3d/window/performers/marchers/__test__/guardArms.test.ts`
+poses every registered move over every position of its family and from each
+position into each other, and every change of position, on the real
+skeleton, sample by sample as the bake poses them. Its header states the
+limits:
 
 - **No jump:** no arm bone turns more than 40 degrees between two samples in
   a row. The worst case today is 34, a hand coming back to the flag's pole at
@@ -234,24 +318,46 @@ An arm rolls with `handTurn`, never with `upperArm`, `halfTurn` or a far
 
    It plays the move at several lengths and at 0.25, 0.5 and 1.0 s a count,
    60 samples a count, and throws on the first sample that breaks a rule,
-   naming the move, length, tempo and count. It checks the keys (order,
-   release at 0, whole turns, the catch's distance, a spin's closed loop);
-   that it starts in `from` and ends in `to`; that a toss is released on a
-   click and caught on a click or an "and"; that the wrists reach their
-   shoulders and each hand the sampler calls on is within a palm's length of
-   the piece; that the balance point stays out of the head and torso; that
-   nothing jumps (0.12 m, or 40 degrees of piece turn, between samples on
-   the ground); and that the air follows the arc and turns `turns` times.
+   naming the move, length, tempo and count (`t`, counts after the first
+   click). It checks:
+   - the keys: order, a lead under a count, release at 0, whole turns, the
+     catch's distance from the release, a spin's closed loop;
+   - that it starts in `from` and ends in `to`;
+   - that a toss is released on a click and caught on a click or an "and";
+   - that the wrists reach their shoulders, that at least one hand is on
+     the piece whenever it is not in the air and none while it is, and that
+     each hand the sampler calls on has its wrist within `PALM + SLACK`
+     (0.095 m) of the piece, end to end: past the butt or the tip counts as
+     off;
+   - that the whole piece, a point every 0.1 m from end to end, stays out
+     of the head (a 0.14 m sphere at 1.62 m) and the torso (a box 0.34 m
+     wide and 0.22 m deep from 0.95 m to 1.5 m up), in the hand and in the
+     air;
+   - that nothing goes faster between two samples than about one and a half
+     times today's fastest move: 0.075 m for a wrist, and in the hand
+     0.13 m for the piece's origin and 17 degrees of turn;
+   - that nothing jumps: no step is more than 0.01 m, or 1.5 degrees, above
+     the steps on both sides of it;
+   - that the air follows the arc and turns `turns` times.
+
+   The speed limits and what was measured are beside the constants in
+   `checkMove.ts`. If a move trips one for a reason that is not a defect,
+   say so in the pull request and raise it there, with the new measurement
+   in the comment; do not work around it in the move.
 
    `lengths` defaults to the toss's `minLength`, one more and 6; for a spin
    1, 2, 3 and 6. Pass the lengths a cue will use: the value's
    `defaultLength` (2) and a length that is not a whole number of loops.
-   Check from and to every position the family has (the rifle's test checks
-   port arms and present each way).
+   Check over every position the family has, and from each into each other
+   (the rifle's test checks port arms and present each way): a move settles
+   into whatever position arrives as it ends.
+
+   A new position needs no call of its own: the registry test runs
+   `checkChange(from, to)` on every pair (above).
 
 2. **The registry tests** run on a new entry without any change: that every
    move is filed under its own id and family, that every move and position
-   has a bake row, and the arm limits above. Run them with
+   has a bake row, the change and move checks above, and the arm limits. Run them with
    `pnpm --dir apps/desktop exec vitest run src/view3d`.
 
 3. **The scrub page** shows it. From `apps/desktop`:
@@ -261,9 +367,10 @@ An arm rolls with `handTurn`, never with `upperArm`, `halfTurn` or a far
    # http://localhost:5173/scrub/?piece=rifle&move=rifle.toss1&from=rifle.portArms&length=2&bpm=120&t=0.5&view=both
    ```
 
-   The query string holds the whole state (`piece`, `move`, `from`, `length`,
-   `bpm`, `t`, `view`, `feet`, `zoom`, `step`), so a link is one frame.
-   `move` takes a move or a position. The pickers list `GUARD_FAMILIES`.
+   The query string holds the whole state (`piece`, `move`, `from`, `to`,
+   `length`, `bpm`, `t`, `view`, `feet`, `zoom`, `step`), so a link is one
+   frame. `move` takes a move or a position. `to` is the position a move
+   settles into when it is not the one underneath (`from`). The pickers list `GUARD_FAMILIES`.
    The page draws through the window's own bake and playback. Details are in
    `apps/desktop/view3d-web/README.md`.
 
@@ -275,8 +382,11 @@ An arm rolls with `handTurn`, never with `upperArm`, `halfTurn` or a far
    ```
 
    Give `--out` an absolute path: it resolves from the directory you run in.
-   Useful flags: `--step 0.25`, `--zoom close` (the hands), `--feet forward`
-   (marching), `--start`, `--end`, `--tile 600x640`. Open the sheet and look
+   Useful flags: `--to rifle.present` (the position the move settles into),
+   `--step 0.25`, `--zoom close` (the hands), `--feet forward` (marching),
+   `--start`, `--end`, `--tile 600x640`. The command drives Playwright's
+   Chromium. If it says the browser is missing, install it once:
+   `pnpm --dir apps/desktop exec playwright install chromium`. Open the sheet and look
    at it: at the release, the catch, and quarter counts through the air and
    the blends. Sheets go in `.scratch/guard-moves/sheets/` at the worktree's
    root. They are not committed: check `git status` before you commit. Attach the ones that show the move to its pull request.
@@ -298,14 +408,21 @@ it so in a comment on the move and with a dated line in
 - **`ON.tab` (0.345 m, `flag.ts`) assumes the default silk header.** Another
   silk shape moves the tape the drop spin turns about.
 - **The silk is rigid** until the silk work lands. The silk reaches the
-  ground at counts 1.5 and 3.5 of the drop spin.
+  ground at `t` = 1.5 and 3.5 of the drop spin: counts after the first click,
+  as the scrub page and `checkMove` number them, which staff count as the
+  "and" of 2 and of 4.
 - **The head tips 25 degrees during a toss** in `ready`, an absolute pitch.
   The default is 15.
 - **A hold's `on` is a guess** from the wrist's place (see above).
 - **First takes the owner has not confirmed:** the rifle single turns
-  clockwise from the performer's view; `rifle.present` (center line, nose
-  height); the elbows flared at shoulder height while the hands wait and at
-  the catch.
+  clockwise from the performer's view; `rifle.present` (center line, hands
+  at belly and chest, muzzle at about nose height); the elbows flared at
+  shoulder height while the hands wait and at the catch.
+- **A second move right behind a move still cuts it.** A toss cued on the
+  count after a toss starts its prep half a count early, inside the first
+  one's settle, and the first ends there, not yet in its position.
+- **A position's own transition is not played when it arrives as a move
+  ends.** The move's settle takes its place, a count long.
 - **Cue values with no move yet:** `flag.toss1`, `rifle.dropSpin`,
   `rifle.toss2` and `sabre.toss1` are cues that keep the hold underneath
   until their move is registered. [technique.md](../technique.md) has the
