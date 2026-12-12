@@ -188,8 +188,9 @@ const dropSpinKey = (
  * silk-down it is overhead and the tip just off the ground. Both hands
  * work at the tab and pass the pole between them: the right turns it down
  * while the left lets go, the left takes it next to the right as it comes
- * to silk-down and brings it up while the right lets go. Nothing slides through a hand; the hands travel along the pole
- * only in the blend from and to the position underneath.
+ * to silk-down and brings it up while the right lets go. Nothing slides
+ * through a hand; the hands travel along the pole only in the blend from
+ * and to the position underneath.
  *
  * A key every quarter count: between keys the pole's origin goes in a
  * straight line, and with keys a quarter turn apart the tab would dip

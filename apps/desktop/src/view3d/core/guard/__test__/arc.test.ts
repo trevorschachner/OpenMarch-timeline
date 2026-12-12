@@ -29,6 +29,19 @@ describe("the toss arc", () => {
         expect(airBucket(1.4)).toBe(1.5);
     });
 
+    it("caps the bucket where the rise is capped, so longer tosses share a row", () => {
+        // the rise reaches its most at 2.21 s: the first bucket there is 2.25 s
+        const top = airBucket(100);
+        expect(top).toBe(2.25);
+        expect(riseFor(top)).toBe(RISE_MAX);
+        expect(riseFor(top - AIR_BUCKET_S)).toBeLessThan(RISE_MAX);
+        for (const seconds of [2.2, 2.25, 2.4, 3, 7.5])
+            expect(airBucket(seconds)).toBe(top);
+        // under the cap nothing changes
+        expect(airBucket(2.1)).toBe(2);
+        expect(airBucket(1.9)).toBe(2);
+    });
+
     it("carries the balance point from release to catch over the rise", () => {
         const release: [number, number, number] = [0, 1.3, 0.3];
         const caught: [number, number, number] = [0.2, 1.1, 0.4];
