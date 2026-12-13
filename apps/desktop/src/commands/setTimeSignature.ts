@@ -6,7 +6,8 @@ import { queryClient } from "@/global/queryClient";
 import { beatKeys } from "@/hooks/queries/useBeats";
 import { measureKeys } from "@/hooks/queries/useMeasures";
 import { invalidatePageQueries } from "@/hooks/queries/usePages";
-import { meterLabel, parseMeter, type Meter } from "@/tempo/meters";
+import { meterLabel, parseMeter, readMeters, type Meter } from "@/tempo/meters";
+import { unevenCounts, unitsOf } from "@/tempo/setTempoPlan";
 import {
     meterScope,
     planMeter,
@@ -25,7 +26,7 @@ import type { CommandDefinition } from "./types";
  * measure until the next written time signature, or for that measure only, as one undo step. It
  * is the band's own plan (`meterScope`, `planMeter`) and write (`writeMeterInTransaction`) over
  * the show as the band reads it (`readTempo`, shared with Set the tempo): the quarter-note tempo
- * stays, holds keep their length, and setting a measure back to the time signature before it
+ * stays, holds and counts tapped or fitted to the music keep their length, and setting a measure back to the time signature before it
  * clears it.
  */
 
@@ -142,6 +143,11 @@ function planOf(
         start: measure.start,
         meter,
         only: p.only_this_measure === true,
+        // tapped or fitted counts stay on the music (#1558)
+        keepLengths: unevenCounts(
+            data,
+            unitsOf(data.measures, readMeters(data.measures)),
+        ),
     });
     return {
         plan,

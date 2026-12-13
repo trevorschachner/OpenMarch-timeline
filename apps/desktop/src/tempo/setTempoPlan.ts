@@ -3,7 +3,12 @@
  * does (`TempoBand`'s `setTempo`) and what an agent's `set_tempo` does, so both make the same edit.
  */
 import { rampLengths, retime, type TempoEditResult } from "./tempoMath";
-import { changesFrom, laneTempos, typedChanges } from "./tempoShape";
+import {
+    changesFrom,
+    laneTempos,
+    stretchesOf,
+    typedChanges,
+} from "./tempoShape";
 import type { MeasureMeter } from "./meters";
 
 /**
@@ -44,6 +49,41 @@ export function laneChangesOf(
                   data.durations.length,
               ),
           );
+}
+
+/**
+ * The counts tapped along to the music or fitted to it: the lane's uneven stretches, which follow
+ * no tempo a person typed. Setting a time signature keeps their lengths (`planMeter`'s
+ * `keepLengths`, #1558), so they stay on the music.
+ */
+export function unevenCounts(
+    data: {
+        readonly durations: readonly number[];
+        readonly holds: ReadonlySet<number>;
+        readonly changes: ReadonlySet<number>;
+    },
+    units: readonly number[],
+): Set<number> {
+    const bpms = laneTempos(
+        data.durations,
+        units,
+        data.holds,
+        data.durations.length,
+    );
+    const stretches = stretchesOf(
+        bpms,
+        laneChangesOf(data, units),
+        bpms.length,
+    );
+    const uneven = (i: number) => stretches[i]?.shape.kind === "uneven";
+    const out = new Set<number>();
+    stretches.forEach((s, i) => {
+        // a single count reads as steady on its own; beside an uneven stretch (the last tap of
+        // a take, read off from the rest) it's one of them
+        const single = s.to - s.from === 1 && (uneven(i - 1) || uneven(i + 1));
+        if (uneven(i) || single) for (let b = s.from; b < s.to; b++) out.add(b);
+    });
+    return out;
 }
 
 /**

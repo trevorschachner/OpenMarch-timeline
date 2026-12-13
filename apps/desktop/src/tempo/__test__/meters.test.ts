@@ -12,6 +12,7 @@ import { planMeter } from "../meterPlan";
 import { readMeters } from "../meters";
 import { parseMeter as parse } from "../meters";
 import { startsOf } from "../tempoMath";
+import { unevenCounts } from "../setTempoPlan";
 
 describe("meters", () => {
     it("counts the usual meters the usual way", () => {
@@ -585,6 +586,84 @@ describe("planMeter: any time signature set and set back", () => {
         expect(show(asStored(back))).toBe(show(start));
         expect(back.result.durations.map((d) => +d.toFixed(9))).toEqual(
             durations,
+        );
+    });
+});
+
+describe("planMeter: tapped counts keep their lengths (#1558)", () => {
+    // 16 counts tapped along to a recording in 4/4: each lands where the music's count is, so
+    // none is exactly 0.5 s and no two neighbors match
+    const tapped = [
+        0, 0.51, 0.49, 0.5, 0.52, 0.48, 0.505, 0.495, 0.5, 0.51, 0.49, 0.52,
+        0.5, 0.48, 0.5, 0.51, 0.49,
+    ];
+    const fourFour = stored([
+        [1, "4/4"],
+        [5, ""],
+        [9, ""],
+        [13, ""],
+    ]);
+    const keep = (durations: readonly number[]) =>
+        unevenCounts({ durations, holds: new Set(), changes: new Set() }, []);
+
+    it("reads the tapped counts as the counts to keep", () => {
+        expect([...keep(tapped)].sort((a, b) => a - b)).toEqual(
+            Array.from({ length: 16 }, (_, i) => i + 1),
+        );
+    });
+
+    it("6/8 counted in 2 on tapped counts leaves every count where it was", () => {
+        const there = planMeter({
+            durations: tapped,
+            measures: fourFour,
+            beatCount: 17,
+            start: 1,
+            meter: parse("6/8")!,
+            keepLengths: keep(tapped),
+        });
+        expect(show(asStored(there))).toBe(
+            "1:6/8 3:- 5:- 7:- 9:- 11:- 13:- 15:-",
+        );
+        // not 1.5 times as long: the taps are the music's counts
+        expect(there.result.durations).toEqual(tapped);
+        const back = planMeter({
+            durations: there.result.durations,
+            measures: asStored(there),
+            beatCount: 17,
+            start: 1,
+            meter: parse("4/4")!,
+            keepLengths: keep(there.result.durations),
+        });
+        expect(show(asStored(back))).toBe(show(fourFour));
+        expect(back.result.durations).toEqual(tapped);
+    });
+
+    it("typed counts after the tapped ones still keep their tempo", () => {
+        // the tapped counts, then two measures typed at ♩=120 from a tempo change at 17
+        const durations = [...tapped, ...Array<number>(8).fill(0.5)];
+        const changes = new Set([17]);
+        const plan = planMeter({
+            durations,
+            measures: stored([
+                [1, "4/4"],
+                [5, ""],
+                [9, ""],
+                [13, ""],
+                [17, ""],
+                [21, ""],
+            ]),
+            beatCount: 25,
+            start: 1,
+            meter: parse("6/8")!,
+            keepLengths: unevenCounts(
+                { durations, holds: new Set(), changes },
+                [],
+            ),
+        });
+        expect(plan.result.durations.slice(0, 17)).toEqual(tapped);
+        // a typed count now holds three eighths at ♩=120
+        expect(plan.result.durations.slice(17)).toEqual(
+            Array<number>(8).fill(0.75),
         );
     });
 });

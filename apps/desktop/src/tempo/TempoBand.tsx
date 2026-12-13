@@ -103,7 +103,12 @@ import {
     type MeasureMeter,
 } from "./meters";
 import { meterScope, planMeter, writeMeter } from "./meterWrites";
-import { laneChangesOf, planSetTempo, unitsOf } from "./setTempoPlan";
+import {
+    laneChangesOf,
+    planSetTempo,
+    unevenCounts,
+    unitsOf,
+} from "./setTempoPlan";
 import { createLabelPlacer, textWidth, type LabelBox } from "./bandLayout";
 import { useTempoModeStore } from "./tempoModeStore";
 import { dialogHasKeys } from "./tempoShortcuts";
@@ -2803,6 +2808,8 @@ function TempoLanes({ geometry }: { geometry: TimelineBandGeometry }) {
             start,
             meter,
             only,
+            // counts tapped or fitted to the music stay on it (#1558)
+            keepLengths: unevenCounts(data, units),
         });
         const by = plan.shift;
         // Each note is a sentence of its own, after what was set

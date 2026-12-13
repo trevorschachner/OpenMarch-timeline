@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { describeDbTests, schema, type DbConnection } from "@/test/base";
 import { getCurrentUndoGroup, performUndo } from "@/db-functions/history";
 import { resetHistorySteps } from "@/db-functions/historySteps";
+import { updateBeats } from "@/db-functions/beat";
 import {
     getWorkspaceSettingsParsed,
     updateWorkspaceSettingsParsed,
@@ -15,7 +16,8 @@ import { useEditorModeStore } from "@/stores/EditorModeStore";
 import { useIsPlayingStore } from "@/stores/IsPlayingStore";
 import { usePreviewModeStore } from "@/stores/PreviewModeStore";
 import { meterScope, planMeter, writeMeter } from "@/tempo/meterWrites";
-import { parseMeter } from "@/tempo/meters";
+import { parseMeter, readMeters } from "@/tempo/meters";
+import { unevenCounts, unitsOf } from "@/tempo/setTempoPlan";
 import { readTempo } from "../setTempo";
 import { setTimeSignatureCommand } from "../setTimeSignature";
 import { runCommand } from "../runCommand";
@@ -94,6 +96,10 @@ async function personSets(
             start,
             meter: parseMeter(signature)!,
             only,
+            keepLengths: unevenCounts(
+                data,
+                unitsOf(data.measures, readMeters(data.measures)),
+            ),
         }),
         before: data.durations,
         storeThrough: scope.storeThrough,
@@ -216,6 +222,10 @@ describeDbTests("set_time_signature", (it) => {
             start,
             meter: parseMeter("7/8 3+2+2")!,
             only: true,
+            keepLengths: unevenCounts(
+                data,
+                unitsOf(data.measures, readMeters(data.measures)),
+            ),
         });
         await writeMeter({
             plan,
@@ -223,6 +233,54 @@ describeDbTests("set_time_signature", (it) => {
             storeThrough: scope.storeThrough,
         });
         expect(await stored(db)).toBe(byCommand);
+    });
+
+    it("6/8 counted in 2 on tapped counts leaves them on the music (#1558)", async ({
+        db,
+        marchersAndPages: _,
+    }) => {
+        // the first 16 counts tapped along to a recording: no two the same
+        const jitter = [
+            0.51, 0.49, 0.5, 0.52, 0.48, 0.505, 0.495, 0.5, 0.51, 0.49, 0.52,
+            0.5, 0.48, 0.5, 0.51, 0.49,
+        ];
+        const beats = await db
+            .select({ id: schema.beats.id })
+            .from(schema.beats)
+            .orderBy(schema.beats.position);
+        await updateBeats({
+            db,
+            modifiedBeats: jitter.map((duration, i) => ({
+                id: beats[i + 1]!.id,
+                duration,
+            })),
+        });
+        const lengths = async () =>
+            (
+                await db
+                    .select({ duration: schema.beats.duration })
+                    .from(schema.beats)
+                    .orderBy(schema.beats.position)
+            ).map((b) => b.duration);
+        const tapped = await lengths();
+        const before = await stored(db);
+
+        const result = await bothWays(db, {
+            measure: 1,
+            time_signature: "6/8",
+        });
+        expect(result).toMatchObject({ ok: true });
+        const after = await lengths();
+        // each tapped count is as long as it was, not half as long again
+        expect(after.slice(1, 17)).toEqual(tapped.slice(1, 17));
+        expect((await measuresNow(db))[0]).toMatchObject({
+            number: 1,
+            counts: 2,
+            meter: "6/8",
+        });
+
+        await performUndo(db);
+        expect(await stored(db)).toBe(before);
     });
 
     it("a dry run says what it would do and writes nothing", async ({

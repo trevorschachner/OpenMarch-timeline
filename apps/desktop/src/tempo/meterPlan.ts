@@ -88,6 +88,10 @@ function unitsOf(
  * count that now holds a different number of eighths changes length (the 3 of 7/8 2+2+3 is half
  * as long again). Holds keep theirs, and the counts after move with the edit (see `keepTempo`).
  *
+ * Counts in `keepLengths` keep their length too (#1558): counts tapped along to the music or
+ * fitted to it are where the music's counts are, whatever the time signature, so 6/8 counted in 2
+ * on them changes how they're grouped and read, not where they fall (`unevenCounts`).
+ *
  * @param measures the stored measures, in order, with the time signatures written on them
  *   (`readMeters` reads older shows' measure lengths as written ones; the plan writes them in)
  * @param beatCount stored counts
@@ -100,9 +104,12 @@ export function planMeter({
     start,
     meter,
     only = false,
+    keepLengths,
 }: {
     durations: readonly number[];
     holds?: ReadonlySet<number>;
+    /** Counts that keep their length, as holds do: tapped or fitted to the music */
+    keepLengths?: ReadonlySet<number>;
     measures: readonly {
         start: number;
         meter?: string | null;
@@ -209,27 +216,30 @@ export function planMeter({
         measures: after,
         short,
         shift,
-        result: keepTempo(durations, start, oldUnits, newUnits, holds),
+        result: keepTempo(durations, start, oldUnits, newUnits, (b) =>
+            Boolean(holds?.has(b) || keepLengths?.has(b)),
+        ),
     };
 }
 
 /**
- * The counts from `from` on at their own tempo, each scaled by its new eighths over its old (holds
- * keep their length); the counts after move with them. Counts the meter doesn't change keep their
- * exact length, and nothing is clamped, so setting the old time signature back is exact.
+ * The counts from `from` on at their own tempo, each scaled by its new eighths over its old (`kept`
+ * ones, holds and counts on the music, keep their length); the counts after move with them. Counts
+ * the meter doesn't change keep their exact length, and nothing is clamped, so setting the old
+ * time signature back is exact.
  */
 function keepTempo(
     durations: readonly number[],
     from: number,
     oldUnits: readonly (number | undefined)[],
     newUnits: readonly (number | undefined)[],
-    holds: ReadonlySet<number> | undefined,
+    kept: (b: number) => boolean,
 ): TempoEditResult {
     const was = (b: number) => oldUnits[b] ?? 2;
     const now = (b: number) => newUnits[b] ?? 2;
     const next = [...durations];
     for (let b = from; b < durations.length; b++)
-        if (!holds?.has(b) && was(b) !== now(b))
+        if (!kept(b) && was(b) !== now(b))
             next[b] = (durations[b]! * now(b)) / was(b);
     return { durations: next };
 }
