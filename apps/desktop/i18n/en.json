@@ -411,7 +411,9 @@
             "togglePositionLane": "Show or hide the Position lane",
             "tossNumber": "Set toss number…",
             "naturalLength": "Set cue to its natural length",
-            "changeOver": "Set how long the position change takes…"
+            "changeOver": "Set how long the position change takes…",
+            "ripple": "Ripple…",
+            "rippleKeywords": "ripple wave stagger cascade follow domino one after another"
         },
         "path": {
             "record": "Record path",
@@ -5601,7 +5603,8 @@
             "momentaryOnly": "A toss or spin always has a length",
             "noneFit": "This cue doesn't fit the selected performers there: they hold something else, or have no room for it",
             "tooShort": "It needs at least {count, plural, one {# count} other {# counts}} to play whole",
-            "alreadyCaught": "Already here after the catch"
+            "alreadyCaught": "Already here after the catch",
+            "rippleOne": "Only one performer is in this cue"
         },
         "facing": {
             "front": "Front",
@@ -5811,6 +5814,35 @@
                 "bladeToss": "Blade",
                 "flourish": "Flourish"
             }
+        },
+        "ripple": {
+            "title": "Ripple through {count, plural, one {# performer} other {# performers}} from {where}",
+            "whole": "The whole ripple ({count} cues)",
+            "order": "Order",
+            "orders": {
+                "leftToRight": "Left to right",
+                "rightToLeft": "Right to left",
+                "frontToBack": "Front to back",
+                "backToFront": "Back to front",
+                "centerOut": "From the center out",
+                "outsideIn": "From the outside in",
+                "drillNumber": "By drill number",
+                "reverseDrillNumber": "By drill number, reversed",
+                "alternating": "Alternating"
+            },
+            "gap": "Counts between each",
+            "groupSize": "Performers together",
+            "summary": "{steps, plural, one {# step} other {# steps}} over {count, plural, one {# count} other {# counts}}",
+            "more": "and {count} more",
+            "afterEnd": "{names} would start after the show ends ({count, plural, one {# step} other {# steps}}): use a smaller gap or more performers together",
+            "pastEnd": "{names}: runs past the end of the show",
+            "overlap": "{names}: runs over another Position cue",
+            "wrongEquipment": "{names}: hold other equipment then, so it does nothing for them",
+            "tooShort": "{names}: too short to play whole there",
+            "notPlayed": "{names}: not played, with no room to prepare",
+            "marked": "The timeline marks these once the ripple is made.",
+            "cancel": "Cancel",
+            "commit": "Ripple"
         }
     },
     "coordinates": {

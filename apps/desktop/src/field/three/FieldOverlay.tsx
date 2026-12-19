@@ -69,6 +69,7 @@ import {
     AgentHighlightBadge,
     AgentHighlightRings,
 } from "./AgentHighlightOverlay";
+import { RippleOrderMarks } from "./RippleOrderMarks";
 import HeldRolesChip, { HeldRolesChipBelowTip } from "./HeldRolesChip";
 import { useFieldUnderlayStore } from "@/field/editor/fieldUnderlayStore";
 import { useSelectionCoverStore } from "@/field/editor/selectionCoverStore";
@@ -363,6 +364,7 @@ export default function FieldOverlay({
                 )}
                 {propTool && <PropToolPreview tool={propTool} theme={theme} />}
                 <AgentHighlightRings marchers={marchers} items={items} />
+                <RippleOrderMarks marchers={marchers} />
                 <SplitMark />
             </svg>
             <AgentHighlightBadge marchers={marchers} items={items} />

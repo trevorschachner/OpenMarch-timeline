@@ -94,6 +94,8 @@ import {
 } from "@/cues/position";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { PositionValueMenu, TossNumberField } from "./PositionCueMenu";
+import { RipplePopover } from "./RipplePopover";
+import { useRippleStore } from "@/cues/rippleStore";
 import { withEquipmentSet } from "@/cues/equipment";
 import { compileShowCues } from "@/cues/showCues";
 import type { CueEdit } from "@/hooks/queries/useCues";
@@ -267,10 +269,29 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
         () => (show ? laneOf("equipment", show, () => []) : null),
         [show],
     );
-    const position = useMemo(
-        () => (show ? laneOf("position", show, () => []) : null),
-        [show],
-    );
+    // While Ripple is open, the lane as the ripple would leave it: the staircase it makes
+    const rippleAfter = useRippleStore((s) => s.after);
+    const position = useMemo(() => {
+        if (!show) return null;
+        if (!rippleAfter || !beats) return laneOf("position", show, () => []);
+        const compiled = compileShowCues(
+            show.marchers,
+            beats,
+            rippleAfter,
+            show.values,
+            show.propIds,
+        );
+        return laneOf(
+            "position",
+            {
+                compiled: compiled.compiled,
+                cues: rippleAfter,
+                usual: compiled.usual,
+                countOfBeat: compiled.countOfBeat,
+            },
+            () => [],
+        );
+    }, [show, rippleAfter, beats]);
     const visible = useMemo(
         () =>
             show ? laneOf("visible", show, () => facingMarcherIds(show)) : null,
@@ -550,6 +571,24 @@ export function EquipmentLaneView({
             value: cueValueName(cue, cue.value),
             where: where ? translateTimelineText(where) : "",
         });
+    };
+
+    // Ripple's popover opens under the cue's bar, or under the ripple's first step as it's drawn
+    const rippleCueId = useRippleStore((s) => s.cueId);
+    const rippleAnchor = (cueId: number) => {
+        const targets = [-1, cueId];
+        for (const target of targets) {
+            const index = rows.findIndex((r) =>
+                r.pieces.some((p) => p.cueId === target),
+            );
+            if (index < 0) continue;
+            const piece = rows[index]!.pieces.find((p) => p.cueId === target)!;
+            return {
+                x: xOf(piece.from),
+                y: folded ? HEADER : HEADER + index * ROW,
+            };
+        }
+        return { x: 0, y: HEADER };
     };
 
     const openMenu = (cueId: number, clientX: number, clientY: number) => {
@@ -936,6 +975,26 @@ export function EquipmentLaneView({
                     </EquipmentRow>
                 ))
             )}
+            {kind === "position" &&
+                rippleCueId !== null &&
+                show &&
+                show.cues.some((c) => c.id === rippleCueId) && (
+                    <RipplePopover
+                        key={rippleCueId}
+                        cueId={rippleCueId}
+                        show={show}
+                        beats={beats}
+                        anchor={rippleAnchor(rippleCueId)}
+                        whereOf={(count) => {
+                            const where = beatWhere(
+                                countToSpecBeat(count, show.beatIds, specOf),
+                                pageBoxes,
+                            );
+                            return where ? translateTimelineText(where) : "";
+                        }}
+                        onClose={() => useRippleStore.getState().close()}
+                    />
+                )}
             {menu && show && (
                 <CueMenuView
                     kind={kind}
@@ -1388,6 +1447,7 @@ const CUE_MENU_ACTIONS: readonly ActionId[] = [
     "cueTossNumber",
     "cueNaturalLength",
     "cueChangeOver",
+    "cueRipple",
     "cueAddSelected",
     "cueRemoveSelected",
     "cueMoveToPlayhead",
@@ -1542,6 +1602,7 @@ function CueMenuView({
                         <>
                             <PositionValueMenu cue={position} show={show} />
                             <TossNumberField key={position.id} cue={position} />
+                            {item("cueRipple")}
                             <DropdownMenu.Separator
                                 className={MENU_SEPARATOR_CLASS}
                             />

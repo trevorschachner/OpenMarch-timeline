@@ -722,6 +722,11 @@
         "category": "batchEdit",
         "bindings": []
     },
+    "cueRipple": {
+        "label": "Ripple…",
+        "category": "batchEdit",
+        "bindings": []
+    },
     "cueChangeOver": {
         "label": "Set how long the position change takes…",
         "category": "batchEdit",

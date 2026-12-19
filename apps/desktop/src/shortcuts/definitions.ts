@@ -986,6 +986,15 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    // The picked Position cue passed through its performers one step after another (a ripple, a
+    // wave): the Ripple popover asks the order, the gap and the group size. Unbound
+    cueRipple: {
+        labelKey: "actions.cues.ripple",
+        keywordsKey: "actions.cues.rippleKeywords",
+        category: "batchEdit",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     // How many counts a position's change takes, leading into its cue's count (0 is at once).
     // Unbound
     cueChangeOver: {

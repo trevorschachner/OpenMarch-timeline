@@ -6,6 +6,9 @@ import {
 import { showPropsPanel } from "@/components/items/openProps";
 import { parseShowAssetRef } from "@/showAssets/ref";
 import { publishCueCommands } from "@/cues/latestCueCommands";
+import { rippleWave } from "@/cues/ripple";
+import { useRippleStore } from "@/cues/rippleStore";
+import { requestLaneReveal } from "@/timeline/laneReveal";
 import { useIsPlaying } from "@/context/IsPlayingContext";
 import tolgee from "@/global/singletons/Tolgee";
 import { useIsBasicMode } from "@/stores/EditorModeStore";
@@ -586,6 +589,28 @@ export function useCueActionHandlers() {
             positionWhy ??
             (natural === null ? tolgee.t("cues.reason.noNatural") : undefined),
     });
+    // Ripple: a cue for more than one performer, or one step of a ripple made before
+    const ripplesWith = positionCue
+        ? rippleWave(commands.show?.cues ?? [], positionCue.id, (beatId) =>
+              commands.show?.countOfBeat.get(beatId),
+          ).flatMap((c) => c.marcherIds)
+        : [];
+    const canRipple = new Set(ripplesWith).size > 1;
+    useActionHandler(
+        "cueRipple",
+        () => {
+            if (!positionCue) return;
+            setLaneShown("position", true);
+            requestLaneReveal("position");
+            useRippleStore.getState().open(positionCue.id);
+        },
+        {
+            enabled: editable && canRipple,
+            disabledReason:
+                positionWhy ??
+                (canRipple ? undefined : tolgee.t("cues.reason.rippleOne")),
+        },
+    );
     const changes =
         positionCue !== null &&
         cueLibraryValue(positionCue.value)?.defaultTransition !== undefined;

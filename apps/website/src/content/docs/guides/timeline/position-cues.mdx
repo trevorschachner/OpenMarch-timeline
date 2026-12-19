@@ -142,9 +142,32 @@ Each change is one step of undo (<Kbd action="performUndo" />). Pause the show f
 
 To hide the lane or bring it back, use the <Ui k="cues.lane.lanes" /> button ([Lanes](/guides/timeline/how-the-timeline-works/#lanes)) or <Ui k="actions.cues.togglePositionLane" /> in the command palette. The cues still play while it's hidden.
 
+## Ripple a move through the guard
+
+A ripple passes one move down the form, one marcher or group after another: a carve that travels down a line of flags, a toss that rolls from one end of the rifle line to the other. It's the same cue for everyone, started a few counts apart.
+
+<Steps>
+
+1. Set the move for everyone who does it, as one cue.
+2. Right-click its bar and choose <Ui k="actions.cues.ripple" />. With the bar picked, you can also run it from the command palette.
+3. Choose the <Ui k="cues.ripple.order" plain />, the <Ui k="cues.ripple.gap" plain />, and how many go together.
+4. Choose <Ui k="cues.ripple.commit" plain />.
+
+</Steps>
+
+While the panel is open, the field numbers each marcher by when they go, and the lane draws the cues the ripple will make. Each step becomes a cue of its own, so the lane shows a staircase. Marchers in the same step share a row, so pairs or threes take fewer rows.
+
+- Order goes by where the marchers stand on the cue's count: left to right or right to left as the audience sees it, front to back, back to front, from the center out, from the outside in, or by drill number. Marchers standing level with each other go together: left to right through a block, each file goes as one. Alternating sends every other marcher first, all together, then the rest.
+- The gap is in whole counts, so every step starts on a beat and every toss is caught on one.
+- Short gaps read best: a four-count carve started one count apart travels down the line even in a small view. To finish the phrase, set one more cue for everyone together right after the last step.
+
+Before you commit, the panel says which steps run past the end of the show, run over another position cue, or would be marked once they're made (too short, not played, wrong equipment). It names the marchers. If a step would start after the show ends, the button stays off until a smaller gap or bigger groups fit. No marcher is ever left out.
+
+The ripple is one step of undo. To change it, right-click any of its bars and choose <Ui k="actions.cues.ripple" /> again. With "The whole ripple" checked, the whole ripple is made again in the new order or gap.
+
 ## On a tablet
 
-Press and hold a marcher for the <Ui k="field.menu.position" plain /> submenu, and press and hold a bar for its menu, which also says why a bar is marked. Tap a bar to pick it: its ends then take a finger, as a picked move's do.
+Press and hold a marcher for the <Ui k="field.menu.position" plain /> submenu, and press and hold a bar for its menu, which also says why a bar is marked and opens <Ui k="actions.cues.ripple" />. Tap a bar to pick it: its ends then take a finger, as a picked move's do.
 
 ## Related
 
