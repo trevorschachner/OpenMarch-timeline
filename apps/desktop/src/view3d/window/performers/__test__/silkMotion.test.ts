@@ -19,6 +19,7 @@ import {
 import { stageAssets } from "./silkStageAssets";
 import {
     FRAME,
+    armIn,
     flyWay,
     gridOf,
     measure,
@@ -101,10 +102,11 @@ const FAST_POLE: Record<string, number> = {
 };
 
 /**
- * A toss comes down over the hand raised to catch it, and the cloth catches
- * on it: for how many frames its fingers are through the cloth.
+ * A 45 toss from the left angle comes down over the hand raised to catch it,
+ * and for one frame the cloth falls past a finger: frames allowed, by
+ * position and move.
  */
-const ON_ARM: Record<string, number> = { toss45: 9, triple: 1 };
+const ON_ARM: Record<string, number> = { "leftAngle toss45": 1 };
 
 /** Every part of `name` from `start` along `path` that turns faster than its bar, or has cloth in the body. */
 function faults(name: string, start: string, path: StageOptions["path"]) {
@@ -130,7 +132,7 @@ function faults(name: string, start: string, path: StageOptions["path"]) {
             out.push(`${where}: ${m.turn.toFixed(1)} at ${m.turnAt}`);
         // (a point or two for a frame where the neck meets the shoulders)
         if (m.inside > 3) out.push(`${where}: ${m.inside} in the body`);
-        if (m.arm > (ON_ARM[name] ?? 0))
+        if (m.arm > (ON_ARM[`${start} ${name}`] ?? 0))
             out.push(`${where}: an arm through it ${m.arm} frames`);
         if (m.longest > 1.12)
             out.push(`${where}: drawn out to ${m.longest.toFixed(2)}`);
@@ -625,6 +627,42 @@ describe("a silk", () => {
             }
         }
     });
+
+    it("comes down around the hand raised to catch a toss, never through an arm", () => {
+        const out: string[] = [];
+        // a 45 toss stretched to four counts, a double over three, and the
+        // natural single of each, standing and marching; (the double's hand
+        // sweeps past the top of the sleeve faster than the cloth pinned
+        // there can leave, for a frame)
+        for (const [value, turns, counts, allowed] of [
+            ["toss45", 1, 4, 0],
+            ["toss45", 1, 2, 0],
+            ["toss", 2, 3, 1],
+            ["toss", 1, 2, 0],
+            ["toss", 3, 4, 0],
+        ] as const)
+            for (const z of [0, STEP]) {
+                const stage = stageOf({
+                    cues: [
+                        { from: 8, to: 8 + counts, value, settings: { turns } },
+                    ],
+                    path: (k) => [0, z * k],
+                });
+                const through: string[] = [];
+                for (let c = 6.5; c <= 9 + counts; c += FRAME) {
+                    stage.set(c);
+                    const silk = stage.silk();
+                    // (a finer sheet than the sweeps': between their points too)
+                    if (armIn(gridOf(silk, 16), silk))
+                        through.push((c - 8).toFixed(2));
+                }
+                if (through.length > allowed)
+                    out.push(
+                        `${value} ${turns} over ${counts}, ${z} m a count: ${through.join(", ")}`,
+                    );
+            }
+        expect(out).toEqual([]);
+    }, 120000);
 
     it("doesn't take an arm through it as a carve comes out of the overhead flat", () => {
         for (const path of [undefined, forward]) {

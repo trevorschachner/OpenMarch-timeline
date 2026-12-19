@@ -763,8 +763,11 @@ How it is built:
   (upper arm, forearm and hand, round along the bones they are posed with). It loses the
   speed it came in with and goes around on the side it comes from. An arm is thin, so
   each remembers which side of it the cloth is on. A hand that holds the pole is no
-  obstacle: the cloth starts there. The surface is then kept out vertex by vertex. A
-  hoist the pole carries through the performer stays on its pole.
+  obstacle: the cloth starts there. Once the strips are drawn back together, each free
+  hand pushes the cloth off again, to its side, so a hand raised into a falling silk
+  never ends up between two strips (about 5% more work a silk). The surface is then
+  kept out vertex by vertex. A hoist the pole carries through the performer stays on its
+  pole.
 - **The ground.** The cloth lies out along the ground at its whole length, the way it
   was going, loses its speed there and drags. The surface bends up from it and stays
   0.9 in above, so nothing is cut off at a floor. The 6 ft flag's pole is 3 ft 11 in up
@@ -839,9 +842,10 @@ How it is built:
   more than a tenth.
 - **Known gaps:**
   - At flat right the swing dies in the turf: no swing past shows.
-  - A 45 toss comes down over the hand raised to catch it, and its fingers show through
-    the cloth for up to 9 frames. Its performer stepping off under it, on the count
-    halfway, it is drawn out 13% for a moment.
+  - A 45 toss out of the left angle, marching, falls past the raised hand's fingers for
+    a frame; a double over three counts does at the top of the sleeve as the hand sweeps
+    past it. Its performer stepping off under a 45 toss, on the count halfway, it is
+    drawn out 13% for a moment.
   - A flutter out of the front angle narrows to 26% from the front for a moment.
   - The cloth is pushed away from the performer well before it reaches them, so it
     seldom drapes over them unless the pole brings it there.

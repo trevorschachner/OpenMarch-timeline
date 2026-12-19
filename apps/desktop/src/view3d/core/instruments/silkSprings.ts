@@ -467,6 +467,16 @@ function limbsOf(
     }
 }
 
+/** Whether {@link OFF}'s point is farther than the root of `near` from the middle of limb `l` of `limbs` ({@link limbsOf}). */
+function far(limbs: Float64Array, l: number, near: number): boolean {
+    return (
+        sq(OFF.x - limbs[l + 5]) +
+            sq(OFF.y - limbs[l + 6]) +
+            sq(OFF.z - limbs[l + 7]) >
+        near
+    );
+}
+
 /** Half the way from `a` to {@link OFF}'s point. */
 function halfOf(ax: number, ay: number, az: number): number {
     return 0.5 * Math.sqrt(sq(OFF.x - ax) + sq(OFF.y - ay) + sq(OFF.z - az));
@@ -488,6 +498,8 @@ function offArms(
     limbs: Float64Array,
     above: number,
     below: number,
+    /** Only the hands. */
+    hands = false,
 ): void {
     const { past: PAST } = SILK_LIMBS;
     const most = Math.max(above, below);
@@ -495,7 +507,7 @@ function offArms(
     for (let i = 0; i < 6; i++) {
         const l = i * LIMB;
         const r = limbs[l + 9];
-        if (r === 0) continue;
+        if (r === 0 || (hands && i % 3 !== 2)) continue;
         const nx = limbs[l];
         const ny = limbs[l + 1];
         const nz = limbs[l + 2];
@@ -1571,8 +1583,98 @@ export class SilkSprings {
                 state[i + 7] = ay + (whole * ey) / e;
                 state[i + 8] = az + (whole * ez) / e;
             }
+            // and that tightening never draws one back into a hand: cloth
+            // there has only the hand's side to go to
+            if (arms) this.offHandsAfter(k, state, to, oB, cB, sB, H, whole, h);
         }
         if (arms) this.sideOf(cloth, to, oB, state);
+    }
+
+    /**
+     * Takes segment `k` of each strip of `state` back off the free hands, after
+     * the strips have been drawn together: a hand reaching up into falling
+     * cloth would otherwise end up between two strips, or in one. Only to
+     * the hand's side of the cloth, as fast as cloth slides around it.
+     */
+    private offHandsAfter(
+        k: number,
+        state: Float64Array,
+        to: Float64Array,
+        oB: number,
+        cB: number,
+        sB: number,
+        H: number,
+        whole: number,
+        h: number,
+    ): void {
+        const { rows, segments } = this.net;
+        const { limbs } = this;
+        const apart = (H / (rows - 1)) * 1.03;
+        // (how near a hand's middle a strip's end has to be for its segment to reach it)
+        const reach = whole + apart / 2 + SILK_LIMBS.past;
+        const L = 2 * LIMB;
+        const R = 5 * LIMB;
+        const nearL =
+            limbs[L + 9] > 0 ? sq(reach + limbs[L + 8] + limbs[L + 9]) : -1;
+        const nearR =
+            limbs[R + 9] > 0 ? sq(reach + limbs[R + 8] + limbs[R + 9]) : -1;
+        if (nearL < 0 && nearR < 0) return;
+        const bTx = cB * to[oB] + sB * to[oB + 2];
+        const bTy = to[oB + 1];
+        const bTz = -sB * to[oB] + cB * to[oB + 2];
+        const bYx = cB * to[oB + 3] + sB * to[oB + 5];
+        const bYy = to[oB + 4];
+        const bYz = -sB * to[oB + 3] + cB * to[oB + 5];
+        for (let r = 0; r < rows; r++) {
+            const i = (r * segments + k) * 9;
+            const down = (r / (rows - 1)) * H;
+            const ax = k ? state[i - 3] : bTx - down * bYx;
+            const ay = k ? state[i - 2] : bTy - down * bYy;
+            const az = k ? state[i - 1] : bTz - down * bYz;
+            let x = state[i + 6];
+            let y = state[i + 7];
+            let z = state[i + 8];
+            OFF.x = cB * x - sB * z;
+            OFF.y = y;
+            OFF.z = sB * x + cB * z;
+            if (far(limbs, L, nearL) && far(limbs, R, nearR)) continue;
+            OFF.by = 0;
+            offArms(
+                cB * ax - sB * az,
+                ay,
+                sB * ax + cB * az,
+                to,
+                oB,
+                this.limbs,
+                r > 0 ? apart / 2 : 0,
+                r < rows - 1 ? apart / 2 : 0,
+                true,
+            );
+            if (!(OFF.by > 0)) continue;
+            const part = Math.min(1, (SILK_SPRINGS.yields * h) / OFF.by);
+            x += part * (cB * OFF.x + sB * OFF.z - x);
+            y += part * (OFF.y - y);
+            z += part * (-sB * OFF.x + cB * OFF.z - z);
+            this.stop(
+                state,
+                i,
+                cB * OFF.nx + sB * OFF.nz,
+                OFF.ny,
+                -sB * OFF.nx + cB * OFF.nz,
+            );
+            const ex = x - ax;
+            const ey = y - ay;
+            const ez = z - az;
+            const e = Math.sqrt(ex * ex + ey * ey + ez * ez);
+            if (e < 1e-6) continue;
+            const l = Math.min(e, whole) / e;
+            state[i] = ex / e;
+            state[i + 1] = ey / e;
+            state[i + 2] = ez / e;
+            state[i + 6] = ax + l * ex;
+            state[i + 7] = ay + l * ey;
+            state[i + 8] = az + l * ez;
+        }
     }
 
     /** Which hands hold the pole read at `o` of `to`, into {@link free}. */
