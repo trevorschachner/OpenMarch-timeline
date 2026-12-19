@@ -8,6 +8,8 @@ covers:
   - apps/desktop/src/cues/useCueCommands.ts
   - apps/desktop/src/components/timeline/cues/EquipmentLane.tsx
   - apps/desktop/src/components/timeline/cues/PositionCueMenu.tsx
+  - apps/desktop/src/components/timeline/cues/PositionFixMenu.tsx
+  - apps/desktop/src/cues/positionFix.ts
   - apps/desktop/src/components/timeline/cues/cueLaneParts.tsx
   - apps/desktop/src/field/three/FieldContextMenu.tsx
   - packages/core/src/cues/library
@@ -19,6 +21,7 @@ covers:
   - i18n:cues.lane
   - i18n:cues.position
   - i18n:cues.notice
+  - i18n:cues.fix
   - i18n:field.menu.position
 sidebar:
   order: 10
@@ -121,8 +124,24 @@ For a position, the menu has <Ui k="cues.lane.changeTakes" /> instead: how many 
 Point at a marked bar, or open its menu, to read why it's marked.
 
 - Too short: a filled bar with a heavy edge, such as the Drop spin in the picture. It plays, but doesn't have the counts to play whole. Drag its end later, or choose its natural length from the menu. If the next cue is in the way, move that one first.
+- No time to prepare: also a filled bar with a heavy edge, on a toss thrown right on a catch or on a spin's last count. It plays, but straight from the position the marchers are in, with no dip before the release. A toss needs a count before it.
 - Not played: a hollow, dashed bar with its name struck through, such as the Parallel 1 in the picture. There's no time to prepare it after what comes before. Move it later, or end the spin or toss before it sooner.
 - Wrong equipment: also hollow and struck through. The marchers hold something else on that count, so the cue fits none of them: a rifle toss after they've switched to flags, for example. Move it, delete it, or change what they hold.
+
+### Fix it from its menu
+
+A bar that's too short, has no time to prepare, or isn't played has <Ui k="cues.fix.heading" /> in its menu. Each fix says what it will change, and each is one step of undo.
+
+- Start it later: moves the cue later by the counts its preparation needs. A toss keeps its length, so its catch moves later too.
+- End the move before it sooner: the spin or figure right before it ends early enough to leave the time. A toss before it is never shortened, because its catch would move.
+- Throw it as a lower number: for a toss, thrown later and caught on the same count, with fewer turns in the air. It's offered only where a lower number fits.
+- Lengthen it: for a bar that's too short, the shortest length that plays whole.
+
+A fix is offered only when it clears the mark and leaves no new one. When no fix fits, because the next cue is in the way, the menu says so.
+
+When some of the bar's marchers are in another row, the menu asks who to fix: the marchers in the row you opened it on, or everyone in the cue with that mark. Marchers it doesn't fix keep the cue as it was.
+
+For a step of a [ripple](#ripple-a-move-through-the-guard), the menu also offers to fix all its marked steps at once, each by as much as it needs.
 
 ## Change, move or delete a cue
 

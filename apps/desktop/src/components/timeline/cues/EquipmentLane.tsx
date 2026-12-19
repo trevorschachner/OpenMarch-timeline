@@ -94,6 +94,7 @@ import {
 } from "@/cues/position";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { PositionValueMenu, TossNumberField } from "./PositionCueMenu";
+import { PositionFixMenu } from "./PositionFixMenu";
 import { RipplePopover } from "./RipplePopover";
 import { useRippleStore } from "@/cues/rippleStore";
 import { withEquipmentSet } from "@/cues/equipment";
@@ -151,6 +152,7 @@ import {
     SUMMARY,
     barName,
     isTightName,
+    pieceFixable,
     pieceProblem,
     useLongPressMenu,
     useRowNameWidth,
@@ -379,7 +381,13 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
     ]);
 }
 
-type CueMenu = { x: number; y: number; cueId: number };
+/** An open cue menu: where, for which cue, and the performers of the row it was opened on */
+type CueMenu = {
+    x: number;
+    y: number;
+    cueId: number;
+    rowIds?: readonly number[];
+};
 /** A cue being dragged: moved by `delta` beats, or its length changed by `delta` counts. */
 /**
  * A cue being dragged: its body (`move`), or its start or end edge, and how far each end of its bar
@@ -547,8 +555,12 @@ export function EquipmentLaneView({
         return where ? translateTimelineText(where) : null;
     };
     /** Why a menu's cue doesn't play whole, or null: a finger has no tooltip to read it in */
-    const menuProblem = (cueId: number) => {
-        for (const row of rows)
+    const menuProblem = (cueId: number, rowIds?: readonly number[]) => {
+        // the row it was opened on first: its own mark
+        const first = rowIds
+            ? rows.filter((r) => r.marcherIds.join() === rowIds.join())
+            : [];
+        for (const row of [...first, ...rows])
             for (const piece of row.pieces) {
                 const problem =
                     piece.cueId === cueId ? pieceProblem(piece, t) : null;
@@ -591,11 +603,30 @@ export function EquipmentLaneView({
         return { x: 0, y: HEADER };
     };
 
-    const openMenu = (cueId: number, clientX: number, clientY: number) => {
+    const openMenu = (
+        cueId: number,
+        clientX: number,
+        clientY: number,
+        rowIds?: readonly number[],
+    ) => {
         const rect = rootRef.current?.getBoundingClientRect();
         if (!rect) return;
         pick(cueId);
-        setMenu({ x: clientX - rect.left, y: clientY - rect.top, cueId });
+        setMenu({
+            x: clientX - rect.left,
+            y: clientY - rect.top,
+            cueId,
+            rowIds,
+        });
+    };
+    /** Where a count is, in words ("Page 2 count 4") */
+    const whereOfCount = (count: number) => {
+        if (!show) return "";
+        const where = beatWhere(
+            countToSpecBeat(count, show.beatIds, specOf),
+            pageBoxes,
+        );
+        return where ? translateTimelineText(where) : "";
     };
 
     /**
@@ -966,7 +997,12 @@ export function EquipmentLaneView({
                                         }}
                                         onMenu={(x, y) =>
                                             piece.cueId !== null &&
-                                            openMenu(piece.cueId, x, y)
+                                            openMenu(
+                                                piece.cueId,
+                                                x,
+                                                y,
+                                                row.marcherIds,
+                                            )
                                         }
                                     />
                                 );
@@ -985,13 +1021,7 @@ export function EquipmentLaneView({
                         show={show}
                         beats={beats}
                         anchor={rippleAnchor(rippleCueId)}
-                        whereOf={(count) => {
-                            const where = beatWhere(
-                                countToSpecBeat(count, show.beatIds, specOf),
-                                pageBoxes,
-                            );
-                            return where ? translateTimelineText(where) : "";
-                        }}
+                        whereOf={whereOfCount}
                         onClose={() => useRippleStore.getState().close()}
                     />
                 )}
@@ -1004,7 +1034,16 @@ export function EquipmentLaneView({
                     beats={beats}
                     heading={cueHeading(menu.cueId)}
                     where={menuWhere(menu.cueId)}
-                    problem={menuProblem(menu.cueId)}
+                    problem={menuProblem(menu.cueId, menu.rowIds)}
+                    whereOf={whereOfCount}
+                    valueName={(value, number) =>
+                        number === undefined
+                            ? valueName(value)
+                            : t("cues.lane.tossName", {
+                                  name: valueName(value),
+                                  number,
+                              })
+                    }
                     onClose={() => setMenu(null)}
                 />
             )}
@@ -1158,8 +1197,10 @@ function Piece({
     // before they lose a letter, and are cut off rather than ending in "…", which would take two
     const tight =
         shortName !== undefined && isTightName(shown, drawnWidth - push);
-    /** Too short to turn, but played: a warning's edge, which is part of its padding */
-    const warned = piece.short !== undefined && !piece.unfit;
+    /** Too short to turn, or thrown with no prep, but played: a warning's edge, part of its padding */
+    const warned =
+        (piece.short !== undefined || piece.rushed !== undefined) &&
+        !piece.unfit;
     /** A note about the piece, after its name where the bar doesn't show the whole of it */
     const noted = (note: string) =>
         shown === name ? note : t("cues.lane.nameAndNote", { name, note });
@@ -1233,9 +1274,14 @@ function Piece({
             data-caught={piece.caught ? "" : undefined}
             data-unprepared={piece.prep !== undefined ? "" : undefined}
             data-short={piece.short !== undefined ? "" : undefined}
+            data-rushed={piece.rushed !== undefined ? "" : undefined}
             title={
                 problem
-                    ? noted(problem)
+                    ? noted(
+                          pieceFixable(piece)
+                              ? t("cues.fix.hint", { problem })
+                              : problem,
+                      )
                     : piece.caught
                       ? noted(t("cues.lane.caught"))
                       : isCue && lockedReason
@@ -1474,6 +1520,8 @@ function CueMenuView({
     heading,
     where,
     problem,
+    whereOf,
+    valueName,
     onClose,
 }: {
     /** The lane it opened in: a Position cue's menu also changes its value, number and change */
@@ -1483,13 +1531,17 @@ function CueMenuView({
     menu: CueMenu;
     show: EditorCues;
     /** The show's beats, for a toss's natural length at the tempo on its counts */
-    beats: readonly { id: number; duration: number }[];
+    beats: readonly { id: number; position: number; duration: number }[];
     /** What the cue sets and for whom ("Flag · Rifles"), so it's plain which cue it is */
     heading: string;
     /** "Page 3 count 1" */
     where: string | null;
     /** Why it doesn't play whole here ("Too short here: …"), or null */
     problem: string | null;
+    /** Where a count is, in words, for what a fix does */
+    whereOf: (count: number) => string;
+    /** A Position value's name, a toss with its number */
+    valueName: (value: string, number?: number) => string;
     onClose: () => void;
 }) {
     const { t } = useTranslate();
@@ -1584,6 +1636,16 @@ function CueMenuView({
                         >
                             {problem}
                         </DropdownMenu.Label>
+                    )}
+                    {position && problem && (
+                        <PositionFixMenu
+                            cue={position}
+                            show={show}
+                            beats={beats}
+                            rowIds={menu.rowIds}
+                            whereOf={whereOf}
+                            valueName={valueName}
+                        />
                     )}
                     {item("cueAddSelected")}
                     {item("cueRemoveSelected")}

@@ -20,7 +20,7 @@ import { currentCueValueId } from "@openmarch/core";
 import type { DatabaseCue, NewCueArgs } from "@/db-functions/cues";
 import { turnCounts } from "./cueEdges";
 import { emptyPlan, type EquipmentSet } from "./equipment";
-import { shortCues, unpreparedCues, whoFits } from "./position";
+import { rushedCues, shortCues, unpreparedCues, whoFits } from "./position";
 import type { CompiledCues } from "@openmarch/core";
 
 /** The orders a ripple can go in */
@@ -399,7 +399,7 @@ export function cuesAfterRipple(
     ];
 }
 
-/** What the lane would mark on a ripple's step once it is made: the lane's own three marks */
+/** What the lane would mark on a ripple's step once it is made: the lane's own marks */
 export interface RippleMarks {
     /** Its performers holding something else on its count: the move does nothing for them */
     readonly wrongEquipment: readonly number[];
@@ -407,6 +407,8 @@ export interface RippleMarks {
     readonly tooShort: readonly number[];
     /** Its performers whose move the 3D View leaves out, with no room to prepare */
     readonly notPlayed: readonly number[];
+    /** Its performers whose toss the 3D View throws with no time to prepare */
+    readonly rushed: readonly number[];
 }
 
 /**
@@ -435,6 +437,9 @@ export function rippleMarks(
             ),
             notPlayed: p.marcherIds.filter(
                 (m) => fits.has(m) && unpreparedCues(compiled, m).has(id),
+            ),
+            rushed: p.marcherIds.filter(
+                (m) => fits.has(m) && rushedCues(compiled, m).has(id),
             ),
         };
     });

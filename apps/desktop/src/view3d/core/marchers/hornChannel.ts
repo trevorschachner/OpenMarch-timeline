@@ -41,6 +41,10 @@
  *   move before plays whole, the move with the least prep is left out,
  *   the hold underneath stays, and the plan lists it
  *   (`HornPlan.unplayed`);
+ * - a toss with less than a count of prep since the performer came to rest
+ *   (`RUSHED_PREP`; thrown right on a catch, or on a spin's last click) is
+ *   thrown all the same, from the position itself: the plan lists it
+ *   (`HornPlan.rushed`);
  * - a spin that plays for less than one whole loop, whatever the reason
  *   (its cue is shorter than that, or an event cuts it), stands in its
  *   first key without turning, or turns too little to show from a far
@@ -288,11 +292,47 @@ export interface ShortMove {
     has: number;
 }
 
-/** A channel's events, the moves that didn't fit, and the spins too short to turn. */
+/**
+ * A toss the plan throws with less prep than a whole count before its release (`RUSHED_PREP`):
+ * it plays, but leaves the hands with no dip and no grip for the release, straight from the
+ * position it is in (`GuardMove.lead`; a toss right on a catch, or on a spin's last click).
+ */
+export interface RushedMove {
+    /** The cue that asked for it; null for none. */
+    cueId: number | null;
+    /** The move's id: its cue value without "builtin:". */
+    move: string;
+    /** Count clock of its release. */
+    release: number;
+    /** The counts of prep it needs to show its dip and release (`rushedPrep`). */
+    needs: number;
+    /** The counts there are before its release, since the performer came to rest. */
+    has: number;
+}
+
+/**
+ * The prep a toss needs to be thrown as a toss: its last count before the release, the dip and
+ * the grip it leaves the hands from, or all of its lead when that is shorter. With less, its prep
+ * keys are cut so far that it leaves from the position itself (`sample.ts`).
+ */
+export const RUSHED_PREP = 1;
+
+/**
+ * The counts of prep toss `move` needs not to be rushed (`RUSHED_PREP`): a move with a least prep
+ * of its own (`GuardMove.minPrep`, which the plan makes room for or leaves the move out) is never
+ * rushed. 0 for a spin.
+ */
+export const rushedPrep = (move: GuardMove): number =>
+    move.kind !== "toss" || move.minPrep !== undefined
+        ? 0
+        : Math.min(move.lead, RUSHED_PREP);
+
+/** A channel's events, the moves that didn't fit, the spins too short to turn, and the tosses thrown with no prep. */
 export interface HornPlan {
     events: HornEvent[];
     unplayed: UnplayedMove[];
     short: ShortMove[];
+    rushed: RushedMove[];
 }
 
 /**
@@ -388,6 +428,7 @@ export function planHorn(
         { from: 0, to: 0, state: defaultState, fromState: null },
     ];
     const unplayed: UnplayedMove[] = [];
+    const rushed: RushedMove[] = [];
     /** Each spin's event, with its move and cue, for `short`. */
     const spins: { event: HornEvent; move: GuardMove; cueId: number | null }[] =
         [];
@@ -564,10 +605,20 @@ export function planHorn(
             // a move out of a momentary position leaves it for good
             visit = null;
             // the prep there is time for since the performer came to rest
+            const has = Math.max(0, seg.from - rest);
+            const wants = rushedPrep(move);
+            if (has < wants - 1e-9)
+                rushed.push({
+                    cueId: seg.cueId,
+                    move: move.id,
+                    release: seg.from,
+                    needs: wants,
+                    has,
+                });
             const work = workOf(
                 move,
                 seg,
-                Math.max(0, seg.from - rest),
+                has,
                 secondsPerCount(seg.from),
                 current,
             );
@@ -696,7 +747,7 @@ export function planHorn(
             ? [{ cueId, move: move.id, release: work.release, needs, has }]
             : [];
     });
-    return { events: out, unplayed, short };
+    return { events: out, unplayed, short, rushed };
 }
 
 /**

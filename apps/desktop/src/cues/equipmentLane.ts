@@ -26,7 +26,12 @@ import {
     type SegmentKind,
 } from "@openmarch/core";
 import type { DatabaseCue } from "@/db-functions/cues";
-import { positionAfter, shortCues, unpreparedCues } from "./position";
+import {
+    positionAfter,
+    rushedCues,
+    shortCues,
+    unpreparedCues,
+} from "./position";
 
 const lookup = cueValueLookup();
 
@@ -70,6 +75,12 @@ export interface LanePiece {
      * It is placed all the same, and drawn as a cue that doesn't fit (`unfit`), saying so.
      */
     readonly prep?: number;
+    /**
+     * The Position lane: a toss the 3D View throws with no time to prepare (`rushedCues`: right on
+     * a catch, or on a spin's last click): the counts of prep it needs. It plays, straight from the
+     * position it is in, so it is not `unfit`: a solid bar with a warning's edge, as `short` is.
+     */
+    readonly rushed?: number;
 }
 
 export interface LaneRow {
@@ -163,7 +174,7 @@ function piecesOf(
 }
 
 const pieceKey = (p: LanePiece) =>
-    `${p.from}:${p.to}:${p.kind}:${p.value ?? ""}:${p.cueId ?? ""}:${p.short ?? ""}:${p.prep ?? ""}`;
+    `${p.from}:${p.to}:${p.kind}:${p.value ?? ""}:${p.cueId ?? ""}:${p.short ?? ""}:${p.prep ?? ""}:${p.rushed ?? ""}`;
 
 /**
  * The lane for the show's Equipment cues: a row per group of performers sharing one history, in
@@ -282,6 +293,7 @@ function cueLane({
             caughtPieces(pieces, compiled, id, usual.get(id)!, toneOf);
             shortPieces(pieces, compiled, id);
             unpreparedPieces(pieces, compiled, id);
+            rushedPieces(pieces, compiled, id);
         }
         const key = pieces.map(pieceKey).join("|");
         const group = groups.get(key);
@@ -410,6 +422,22 @@ function unpreparedPieces(
         const needs = piece.cueId === null ? undefined : left.get(piece.cueId);
         if (needs !== undefined && piece.kind === "momentary")
             pieces[i] = { ...piece, unfit: true, prep: needs };
+    });
+}
+
+/** The Position lane: a toss thrown with no time to prepare (`rushedCues`) is flagged. */
+function rushedPieces(
+    pieces: LanePiece[],
+    compiled: CompiledCues,
+    marcherId: number,
+): void {
+    const rushed = rushedCues(compiled, marcherId);
+    if (rushed.size === 0) return;
+    pieces.forEach((piece, i) => {
+        const needs =
+            piece.cueId === null ? undefined : rushed.get(piece.cueId);
+        if (needs !== undefined && piece.kind === "momentary")
+            pieces[i] = { ...piece, rushed: needs };
     });
 }
 

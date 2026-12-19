@@ -568,7 +568,7 @@ describe("the Position lane (fork #1297)", () => {
         expect(bar(container, 3).className).not.toMatch(/bg-yellow/);
         expect(bar(container, 3).hasAttribute("data-short")).toBe(false);
         expect(bar(container, 3).title).toMatch(
-            /Not played: it needs half a count before it to prepare\. Move it later, or lengthen the move before it\./,
+            /Not played: it needs half a count before it to prepare\. Move it later, or end the move before it sooner\. Its menu can fix it\./,
         );
         expect(bar(container, 2).hasAttribute("data-unfit")).toBe(false);
     });

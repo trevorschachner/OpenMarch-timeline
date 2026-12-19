@@ -82,17 +82,30 @@ export function useLongPressMenu(
  * bar's tooltip and its menu both say it: a finger has no tooltip.
  */
 export function pieceProblem(
-    piece: Pick<LanePiece, "prep" | "short" | "unfit">,
+    piece: Pick<LanePiece, "prep" | "short" | "unfit" | "rushed">,
     t: (key: string, params?: Record<string, number>) => string,
 ): string | null {
     if (piece.prep === 0.5) return t("cues.lane.noPrepHalf");
     if (piece.prep === 0.75) return t("cues.lane.noPrepThreeQuarters");
     if (piece.prep !== undefined)
         return t("cues.lane.noPrep", { count: piece.prep });
+    if (piece.rushed !== undefined)
+        return t("cues.lane.rushed", { count: piece.rushed });
     if (piece.short !== undefined)
         return t("cues.lane.tooShortHere", { count: piece.short });
     return piece.unfit ? t("cues.lane.unfit") : null;
 }
+
+/**
+ * Whether a bar's mark is one its menu can offer a fix for (`PositionFixMenu`): no time to
+ * prepare, or too short. Its tooltip then says to open the menu.
+ */
+export const pieceFixable = (
+    piece: Pick<LanePiece, "prep" | "short" | "rushed">,
+): boolean =>
+    piece.prep !== undefined ||
+    piece.rushed !== undefined ||
+    piece.short !== undefined;
 
 /** The room between a row's pinned name and a bar's own name, in px */
 export const ROW_NAME_GAP = 4;

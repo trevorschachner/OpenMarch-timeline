@@ -5505,9 +5505,35 @@
             "caught": "Where they stay after the catch, until their next position",
             "nameAndNote": "{name} · {note}",
             "tooShortHere": "Too short here: it needs {count, plural, one {# count} other {# counts}} to play whole. Drag its end, or choose Natural length.",
-            "noPrepHalf": "Not played: it needs half a count before it to prepare. Move it later, or lengthen the move before it.",
-            "noPrepThreeQuarters": "Not played: it needs three quarters of a count before it to prepare. Move it later, or lengthen the move before it.",
-            "noPrep": "Not played: it needs {count, plural, one {# count} other {# counts}} before it to prepare. Move it later, or lengthen the move before it."
+            "noPrepHalf": "Not played: it needs half a count before it to prepare. Move it later, or end the move before it sooner.",
+            "noPrepThreeQuarters": "Not played: it needs three quarters of a count before it to prepare. Move it later, or end the move before it sooner.",
+            "noPrep": "Not played: it needs {count, plural, one {# count} other {# counts}} before it to prepare. Move it later, or end the move before it sooner.",
+            "rushed": "No time to prepare: it's thrown straight from the position, with no dip. It needs {count, plural, one {# count} other {# counts}} before it. Move it later, or end the move before it sooner."
+        },
+        "fix": {
+            "heading": "Fix it",
+            "hint": "{problem} Its menu can fix it.",
+            "scopeRow": "Only {name}",
+            "scopeAll": "All {count} marked",
+            "later": "Start it {count, plural, one {# count} other {# counts}} later",
+            "laterCatch": "Thrown on {start}, caught on {end}: the catch moves too",
+            "laterNote": "Starts on {start}, ends on {end}",
+            "shortenBefore": "End the {value} before it {count, plural, one {# count} other {# counts}} sooner",
+            "shortenBeforeNote": "{value}: {count, plural, one {# count} other {# counts}} instead of {from}",
+            "fewerTurns": "Throw it as a {number}, {count, plural, one {# count} other {# counts}} later",
+            "fewerTurnsNote": "{from} becomes {to}, thrown on {start} and still caught on {end}",
+            "lengthen": "Lengthen it to {count, plural, one {# count} other {# counts}}",
+            "lengthenNote": "The shortest it plays whole at",
+            "none": "No fix fits here: the next cue is in the way. Move or delete one of them.",
+            "allSteps": "All {count} marked steps of the ripple",
+            "each": {
+                "later": "Start each one later",
+                "shortenBefore": "End what's before each one sooner",
+                "fewerTurns": "Throw each one by a lower number",
+                "lengthen": "Lengthen each one",
+                "laterCatch": "Each by the counts it needs: the catches move too",
+                "note": "Each by the counts it needs"
+            }
         },
         "item": {
             "flag": "Flag",
@@ -5842,7 +5868,8 @@
             "notPlayed": "{names}: not played, with no room to prepare",
             "marked": "The timeline marks these once the ripple is made.",
             "cancel": "Cancel",
-            "commit": "Ripple"
+            "commit": "Ripple",
+            "rushed": "{names}: thrown with no time to prepare"
         }
     },
     "coordinates": {

@@ -742,7 +742,7 @@ test.describe("with a flourish a count short, and a parallel toss on the first c
         });
         await expect(cueBar(900)).toHaveAttribute(
             "title",
-            /Not played: it needs half a count before it to prepare\. Move it later, or lengthen the move before it\./,
+            /Not played: it needs half a count before it to prepare\. Move it later, or end the move before it sooner\. Its menu can fix it\./,
         );
         expect(await look(900)).toMatchObject({
             hollow: true,

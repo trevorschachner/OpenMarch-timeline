@@ -338,6 +338,41 @@ export function unpreparedCues(
     return out;
 }
 
+/**
+ * The tosses of `marcherId`'s that the 3D View throws with no time to prepare (`planHorn`'s
+ * `rushed`: right on a catch, or on a spin's last click), each with the counts of prep it needs.
+ * They play, but straight from the position they are in: no dip, no grip for the release.
+ */
+export function rushedCues(
+    compiled: CompiledCues,
+    marcherId: number,
+): ReadonlyMap<number, number> {
+    const out = new Map<number, number>();
+    for (const toss of wholePlanOf(compiled, marcherId).rushed)
+        if (toss.cueId !== null) out.set(toss.cueId, toss.needs);
+    return out;
+}
+
+/**
+ * For each of `marcherId`'s cues that has too little time to prepare (`unpreparedCues` and
+ * `rushedCues`), the counts of prep it needs and the counts it has, as the planner counts them:
+ * what a fix has to make room for.
+ */
+export function prepShortfalls(
+    compiled: CompiledCues,
+    marcherId: number,
+): ReadonlyMap<number, { readonly needs: number; readonly has: number }> {
+    const plan = wholePlanOf(compiled, marcherId);
+    const out = new Map<number, { needs: number; has: number }>();
+    for (const left of [...plan.unplayed, ...plan.rushed])
+        if (left.cueId !== null)
+            out.set(left.cueId, { needs: left.needs, has: left.has });
+    // handed the piece inside the prep: no time since then
+    for (const [cueId, needs] of unpreparedCues(compiled, marcherId))
+        if (!out.has(cueId)) out.set(cueId, { needs, has: 0 });
+    return out;
+}
+
 /** The last lasting or default value of `segments` at or before `count`: what is underneath. */
 function lastingIn(
     segments: readonly CueSegment[],

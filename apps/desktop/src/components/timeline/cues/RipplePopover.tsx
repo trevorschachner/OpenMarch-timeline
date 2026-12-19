@@ -251,6 +251,7 @@ export function RipplePopover({
         ["wrongEquipment", whoWith((i) => marks[i]?.wrongEquipment ?? [])],
         ["tooShort", whoWith((i) => marks[i]?.tooShort ?? [])],
         ["notPlayed", whoWith((i) => marks[i]?.notPlayed ?? [])],
+        ["rushed", whoWith((i) => marks[i]?.rushed ?? [])],
     ];
     for (const [key, who] of lines)
         if (who.length > 0)

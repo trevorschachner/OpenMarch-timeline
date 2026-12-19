@@ -313,6 +313,7 @@ describe("Rippling a cue", () => {
             wrongEquipment: [],
             tooShort: [],
             notPlayed: [],
+            rushed: [],
         });
         // R2 has a rifle by count 10
         expect(marks[1]!.wrongEquipment).toEqual([2]);
