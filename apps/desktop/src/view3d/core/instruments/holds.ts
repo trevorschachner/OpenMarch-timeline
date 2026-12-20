@@ -125,9 +125,12 @@ export interface Hold {
     /**
      * The head's turn about its joint, degrees: `pitch` up (chin raised),
      * `roll` toward the performer's left shoulder, `yaw` turned toward the
-     * performer's left. Absent: {@link HEAD_UP}.
+     * performer's left. Absent: {@link HEAD_UP}. `neck`, degrees of the
+     * pitch the neck takes (DEF-spine.004 turns that much about its base
+     * and the head the rest, so the head still ends up at `pitch`); absent:
+     * none, the head turns alone.
      */
-    head?: { pitch: number; roll: number; yaw?: number };
+    head?: { pitch: number; roll: number; yaw?: number; neck?: number };
 }
 
 /** The head's joint (DEF-spine006) at bind, class 1.00: the head turns about it. */

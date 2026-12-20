@@ -247,5 +247,12 @@ export interface GuardMove {
          * hands stay where they are.
          */
         drive?: boolean;
+        /**
+         * Whether the head follows the piece up and down by the toss's
+         * height (`eyes.ts`). Absent: true; the pitch of `ready.head` is
+         * then not used, its roll and yaw are. False keeps `ready.head`
+         * as it is, eased in and out.
+         */
+        eyes?: boolean;
     };
 }

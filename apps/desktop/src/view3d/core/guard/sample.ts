@@ -20,6 +20,7 @@ import type { Vec3 } from "../instruments/mesh";
 import {
     arcPoint,
     nudgeStep,
+    peakOf,
     riseFor,
     tossCounts,
     tossNumber,
@@ -39,6 +40,7 @@ import {
     type Frame,
     type Quat,
 } from "./frame";
+import { trackedHead } from "./eyes";
 import type { GuardMove, MoveKey, Plane } from "./move";
 import {
     READY_ARMS,
@@ -435,11 +437,24 @@ function airPose(
         frame,
         right: hand("right"),
         left: hand("left"),
-        head: mixHead(
-            mixHead(release.head, ready.head, through(0, turn)),
-            caught.head,
-            through(counts - HANDS_EARLY - turn, turn),
-        ),
+        // the eyes follow the piece by its height (`eyes.ts`), unless the move keeps its own head
+        head:
+            air.eyes === false
+                ? mixHead(
+                      mixHead(release.head, ready.head, through(0, turn)),
+                      caught.head,
+                      through(counts - HANDS_EARLY - turn, turn),
+                  )
+                : trackedHead(
+                      release.head,
+                      ready.head,
+                      caught.head,
+                      balancePoint(frame, air.balance),
+                      peakOf(turns, air.peaks),
+                      t,
+                      counts,
+                      HANDS_EARLY,
+                  ),
         on: { right: false, left: false },
     };
 }
