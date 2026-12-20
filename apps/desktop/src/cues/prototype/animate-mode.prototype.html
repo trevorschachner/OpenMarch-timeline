@@ -1,0 +1,155 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<!-- PROTOTYPE, throw away: an Animate mode modeled on the Light Designer (mockup only) -->
+<style>
+.fit{width:100%;overflow:hidden}
+.app{width:1120px;transform-origin:0 0;font:14px/1.35 -apple-system,BlinkMacSystemFont,"Inter",sans-serif;color:#1d1d22;background:#f4f4f6;border-radius:12px;padding:10px;box-sizing:border-box;border:1px solid #d9d9e0}
+.row{display:flex;align-items:center;gap:8px}
+.bar{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 8px}
+.brand{font-weight:600}.muted{color:#7a7a86}.sub{font-size:12px}
+.pill{display:flex;background:#e6e6ec;border-radius:999px;padding:3px}
+.pill span{padding:4px 14px;border-radius:999px;font-size:13px;color:#555}
+.pill .on{background:#fff;color:#5b4ff5;font-weight:600;box-shadow:0 1px 2px #0002}
+.tabs{display:flex;gap:4px;align-items:center;padding:0 6px 8px}
+.tab{padding:6px 14px;border-radius:999px;font-size:13px;color:#444;border:1px solid transparent}
+.tab.on{background:#5b4ff5;color:#fff}
+.tab .n{opacity:.6;font-size:11px;margin-left:4px}
+.main{display:grid;grid-template-columns:200px 1fr 250px;gap:8px;height:430px}
+.card{background:#fff;border:1px solid #e1e1e7;border-radius:8px;padding:10px;box-sizing:border-box;overflow:hidden}
+.h{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8a8a96;margin:6px 0 4px}
+.who{display:flex;justify-content:space-between;padding:5px 8px;border-radius:6px;font-size:13px}
+.who.on{background:#ece9ff;color:#3e33c9;font-weight:600}
+.who .c{color:#999;font-size:12px}
+.who.in{padding-left:22px}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.vlabel{position:absolute;left:8px;top:6px;font-size:11px;padding:2px 8px;border-radius:999px;background:#fffd;border:1px solid #e1e1e7}
+.v{position:relative;border-radius:8px;overflow:hidden;border:1px solid #e1e1e7}
+.chip{display:inline-block;padding:5px 12px;border-radius:999px;border:1px solid #d6d6de;font-size:13px;margin:0 4px 6px 0}
+.chip.on{background:#5b4ff5;border-color:#5b4ff5;color:#fff}
+.kv{display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-top:1px solid #f0f0f3}
+.why{border-left:3px solid #5b4ff5;padding:4px 8px;font-size:12.5px;background:#f7f6ff;border-radius:0 6px 6px 0;margin-top:8px}
+.tl{margin-top:8px;background:#fff;border:1px solid #e1e1e7;border-radius:8px;padding:8px 10px}
+.trow{display:grid;grid-template-columns:150px 1fr;align-items:center;height:26px}
+.trow .lbl{font-size:12px;color:#666}
+.track{position:relative;height:20px}
+.seg{position:absolute;top:2px;height:16px;border-radius:4px;font-size:11px;line-height:16px;padding:0 6px;box-sizing:border-box;white-space:nowrap;overflow:hidden}
+.edit .seg{background:#e3dfff;border:1px solid #b9b0ff;color:#3e33c9}
+.edit .seg.sel{background:#5b4ff5;color:#fff;border-color:#5b4ff5}
+.ctx .seg{background:#f0f0f3;color:#8a8a96;border:1px solid #e6e6ea}
+.tr{position:absolute;top:2px;height:16px;background:repeating-linear-gradient(135deg,#b9b0ff 0 3px,#fff0 3px 6px);border-radius:4px 0 0 4px}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:#5b4ff5}
+.pages .seg{background:#f6f6f8;border:1px solid #e6e6ea;color:#555}
+</style></head><body>
+<div class="fit" id="fit"><div class="app" id="app">
+ <div class="bar">
+  <div class="row"><span class="brand">OpenMarch</span><span class="muted sub">show.dots</span></div>
+  <div class="pill"><span>Editor</span><span>Lights</span><span class="on">Animate</span></div>
+  <div class="row muted sub">Pg 2 · ct 1 &nbsp;▶︎</div>
+ </div>
+ <div class="tabs">
+  <span class="muted sub" style="margin-right:6px">Editing</span>
+  <span class="tab on">Equipment<span class="n">6</span></span>
+  <span class="tab">Facing<span class="n">11</span></span>
+  <span class="tab">Visible<span class="n">2</span></span>
+  <span class="tab">Position<span class="n">4</span></span>
+  <span class="tab" style="margin-left:auto;border-color:#d6d6de">Looks</span>
+ </div>
+ <div class="main">
+  <div class="card">
+   <div class="h">Who</div>
+   <div class="who"><span>Whole band</span><span class="c">13</span></div>
+   <div class="h">Families</div>
+   <div class="who"><span>▸ Brass</span><span class="c">7</span></div>
+   <div class="who"><span>▸ Battery</span><span class="c">2</span></div>
+   <div class="who on"><span>▾ Guard</span><span>4</span></div>
+   <div class="who in"><span>Rifle</span><span class="c">2</span></div>
+   <div class="who in"><span>Flag</span><span class="c">2</span></div>
+   <div class="h">Tags</div>
+   <div class="who"><span>Soloists</span><span class="c">2</span></div>
+   <div class="h">Selection</div>
+   <div class="who"><span class="muted">Drag on the field</span></div>
+  </div>
+  <div class="views">
+   <div class="v" style="background:#fff">
+    <span class="vlabel">2D · you edit here</span>
+    <svg viewBox="0 0 300 400" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">
+     <defs><pattern id="g" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#eee"/></pattern></defs>
+     <rect width="300" height="400" fill="url(#g)"/>
+     <g stroke="#bbb"><line x1="0" y1="70" x2="300" y2="70"/><line x1="0" y1="150" x2="300" y2="150"/><line x1="0" y1="230" x2="300" y2="230"/><line x1="0" y1="310" x2="300" y2="310"/></g>
+     <g fill="#bbb" font-size="16" font-weight="600"><text x="8" y="76">30</text><text x="8" y="156">40</text><text x="8" y="236">50</text><text x="8" y="316">40</text></g>
+     <g fill="#e0b4b4">
+      <circle cx="70" cy="120" r="5"/><circle cx="95" cy="120" r="5"/><circle cx="120" cy="120" r="5"/><circle cx="145" cy="120" r="5"/><circle cx="170" cy="120" r="5"/><circle cx="195" cy="120" r="5"/><circle cx="220" cy="120" r="5"/>
+      <circle cx="120" cy="170" r="5"/><circle cx="170" cy="170" r="5"/>
+     </g>
+     <g fill="#e5484d" font-size="9" font-weight="600">
+      <circle cx="80" cy="250" r="6"/><text x="70" y="240">R1 ⟋</text>
+      <circle cx="120" cy="265" r="6"/><text x="110" y="255">R2 ⟋</text>
+      <circle cx="180" cy="265" r="6"/><text x="170" y="255">F1 ⚑</text>
+      <circle cx="220" cy="250" r="6"/><text x="210" y="240">F2 ⚑</text>
+     </g>
+     <rect x="62" y="232" width="34" height="42" rx="6" fill="none" stroke="#5b4ff5" stroke-width="2" stroke-dasharray="4 3"/>
+     <rect x="102" y="247" width="34" height="30" rx="6" fill="none" stroke="#5b4ff5" stroke-width="2" stroke-dasharray="4 3"/>
+     <text x="150" y="380" text-anchor="middle" font-size="10" fill="#8a8a96">Everyone outside Guard is dimmed</text>
+    </svg>
+   </div>
+   <div class="v" style="background:#1b2230">
+    <span class="vlabel">3D · follows the playhead</span>
+    <svg viewBox="0 0 300 400" width="100%" height="100%" preserveAspectRatio="xMidYMid slice">
+     <rect width="300" height="400" fill="#1b2230"/>
+     <rect width="300" height="120" fill="#2a3346"/>
+     <polygon points="40,130 260,130 340,400 -40,400" fill="#2f6b3a"/>
+     <g stroke="#ffffff55"><line x1="95" y1="130" x2="40" y2="400"/><line x1="150" y1="130" x2="150" y2="400"/><line x1="205" y1="130" x2="260" y2="400"/></g>
+     <g fill="#cfd6e6">
+      <g transform="translate(70,190)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/></g>
+      <g transform="translate(95,190)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/></g>
+      <g transform="translate(120,190)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/></g>
+      <g transform="translate(145,190)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/></g>
+      <g transform="translate(170,190)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/></g>
+      <g transform="translate(195,190)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/></g>
+      <g transform="translate(220,190)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/></g>
+     </g>
+     <g fill="#f2f4f8">
+      <g transform="translate(75,300) scale(1.6)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/><line x1="-8" y1="-22" x2="8" y2="2" stroke="#c9a46b" stroke-width="2"/></g>
+      <g transform="translate(125,320) scale(1.6)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/><line x1="-8" y1="-22" x2="8" y2="2" stroke="#c9a46b" stroke-width="2"/></g>
+      <g transform="translate(185,320) scale(1.6)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/><line x1="5" y1="-30" x2="5" y2="4" stroke="#ddd" stroke-width="1.5"/><path d="M5 -30 L25 -26 L25 -14 L5 -18Z" fill="#9b6bff"/></g>
+      <g transform="translate(235,300) scale(1.6)"><circle r="4" cy="-14"/><rect x="-3" y="-10" width="6" height="14" rx="2"/><line x1="5" y1="-30" x2="5" y2="4" stroke="#ddd" stroke-width="1.5"/><path d="M5 -30 L25 -26 L25 -14 L5 -18Z" fill="#9b6bff"/></g>
+     </g>
+     <text x="150" y="388" text-anchor="middle" font-size="10" fill="#cfd6e6aa">Rifles 1–2 just switched from flags</text>
+    </svg>
+   </div>
+  </div>
+  <div class="card">
+   <div class="h" style="margin-top:0">Rifle 1, Rifle 2 · Equipment</div>
+   <div class="sub muted" style="margin-bottom:8px">at Pg 2 ct 1 · 2 of Guard selected</div>
+   <span class="chip">Flag</span><span class="chip on">Rifle</span><span class="chip">Sabre</span><span class="chip">None</span>
+   <div class="h">Change</div>
+   <div class="kv"><span>Switch over</span><span>4 counts before</span></div>
+   <div class="kv"><span>Holds until</span><span>Pg 3 ct 1 · Flag</span></div>
+   <div class="why"><b>Why Rifle</b><br>Cue “Rifle feature” at Pg 2 ct 1, set for these two.<br><span class="muted">Before it: Flag, the Flag section's default.</span></div>
+   <div class="h">Same count, other types</div>
+   <div class="kv muted"><span>Facing</span><span>Back</span></div>
+   <div class="kv muted"><span>Visible</span><span>On</span></div>
+   <div class="kv muted"><span>Position</span><span>Port arms</span></div>
+  </div>
+ </div>
+ <div class="tl">
+  <div class="trow pages"><span class="lbl">Pages</span><div class="track">
+   <div class="seg" style="left:0;width:32%">Page 1</div><div class="seg" style="left:33%;width:32%">Page 2</div><div class="seg" style="left:66%;width:34%">Page 3</div></div></div>
+  <div class="trow"><span class="lbl">Music</span><div class="track"><svg width="100%" height="20" preserveAspectRatio="none" viewBox="0 0 200 20"><path d="M0 10 Q5 2 10 10 T20 10 T30 10 T40 10 T50 10 T60 10 T70 10 T80 10 T90 10 T100 10 T110 10 T120 10 T130 10 T140 10 T150 10 T160 10 T170 10 T180 10 T190 10 T200 10" stroke="#c8c8d2" fill="none"/></svg></div></div>
+  <div class="trow edit" style="height:30px"><span class="lbl" style="color:#3e33c9;font-weight:600">Guard · Equipment</span><div class="track">
+   <div class="seg" style="left:0;width:32.5%">Flag (default)</div>
+   <div class="tr" style="left:29%;width:4%"></div>
+   <div class="seg sel" style="left:33%;width:33%">Rifle · R1 R2</div>
+   <div class="seg" style="left:66%;width:34%">Flag</div>
+   <div class="ph" style="left:33%"></div></div></div>
+  <div class="trow ctx"><span class="lbl">&nbsp;&nbsp;Rifle (section)</span><div class="track">
+   <div class="seg" style="left:0;width:32.5%">Flag</div><div class="seg" style="left:33%;width:33%">Rifle</div><div class="seg" style="left:66%;width:34%">Flag</div><div class="ph" style="left:33%;opacity:.3"></div></div></div>
+  <div class="trow ctx"><span class="lbl">&nbsp;&nbsp;Flag (section)</span><div class="track">
+   <div class="seg" style="left:0;width:100%">Flag the whole show</div><div class="ph" style="left:33%;opacity:.3"></div></div></div>
+ </div>
+</div></div>
+<script>
+function fit(){const f=document.getElementById('fit'),a=document.getElementById('app');const s=Math.min(1,f.clientWidth/1120);a.style.transform='scale('+s+')';f.style.height=(a.offsetHeight*s)+'px'}
+addEventListener('resize',fit);fit();
+</script>
+</body></html>

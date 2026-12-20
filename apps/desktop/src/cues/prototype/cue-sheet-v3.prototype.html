@@ -1,0 +1,275 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cue sheet prototype v3</title>
+<!--
+  PROTOTYPE, throw away. Round 3: the tracking sheet (ETC Eos style) with
+  - columns from groupings the show already has: sections, families of sections, tags, performers;
+  - looks (linked presets) placed in cells;
+  - range selection (drag or shift-click across cells) to set many at once;
+  - why: click a dim (carried) value to see where it comes from.
+  Storage follows ADR 0015 as amended 2026-12-08: a section or tag cell writes a cue that follows
+  that group; a family cell writes one following cue per section in it; a performer cell writes a
+  hand-picked cue. Same-count ties: hand-picked beats tag beats section. In memory only.
+-->
+<style>
+:root{--fg:var(--foreground,#1d1d24);--mut:var(--muted-foreground,#6b6b78);--card-bg:var(--card,#fff);--bd:var(--border,#dcdce3);
+ --pri:var(--primary,#6442ff);--pri-fg:var(--primary-foreground,#fff);--warn:var(--warning,#c77700);
+ --c-equipment:#2f9e6e;--c-position:#d08a00;--c-facing:#3a7bd5;--c-visible:#9b59b6;--c-look:#d6457a}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 var(--font-sans,system-ui,sans-serif);color:var(--fg)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--bd);border-radius:999px;padding:3px 10px;cursor:pointer}
+button:hover{border-color:var(--pri)}button.on{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}
+.panel{background:var(--card-bg);border:1px solid var(--bd);border-radius:10px;padding:10px}
+.chips{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:10px 0 6px}.lbl:first-child{margin-top:0}
+.muted{color:var(--mut)}.small{font-size:11.5px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;vertical-align:middle;margin-right:4px}
+input[type=number]{width:50px;font:inherit;color:inherit;background:transparent;border:1px solid var(--bd);border-radius:6px;padding:2px 6px}
+.layout{display:grid;grid-template-columns:1fr 250px;gap:10px;align-items:start}
+@media (max-width:820px){.layout{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}
+.sheet{border-collapse:separate;border-spacing:0;min-width:100%;user-select:none}
+.sheet th{background:var(--card-bg);font-size:11.5px;text-align:left;padding:4px 8px;border-bottom:1px solid var(--bd);white-space:nowrap;vertical-align:bottom}
+.sheet th.fam{border-bottom:none;padding-bottom:0;color:var(--mut);font-weight:500}
+.sheet th.fam span{display:block;border-bottom:2px solid var(--bd);padding-bottom:2px}
+.sheet th.col{cursor:pointer}.sheet th.col:hover{color:var(--pri)}
+.sheet th .kind{font-weight:400;font-size:10px;color:var(--mut);display:block}
+.sheet td{padding:3px 8px;border-bottom:1px solid var(--bd);vertical-align:top;font-size:12.5px;min-width:96px}
+.sheet td.when{white-space:nowrap;color:var(--mut);min-width:76px;font-variant-numeric:tabular-nums}
+.sheet tr.page td{background:color-mix(in srgb,var(--fg) 6%,transparent);font-weight:600;font-size:11.5px}
+.sheet tr.cur td.when{color:var(--pri);font-weight:600}
+td.c{cursor:pointer}
+td.c:hover{background:color-mix(in srgb,var(--pri) 8%,transparent)}
+td.c.sel{background:color-mix(in srgb,var(--pri) 18%,transparent);box-shadow:inset 0 0 0 1px var(--pri)}
+.chg{font-weight:650}.trk{color:var(--mut);opacity:.55}
+.mom{border:1px dashed currentColor;border-radius:4px;padding:0 3px}
+.ret{font-style:italic;color:var(--mut)}
+.lookchip{display:inline-block;border-radius:999px;padding:0 7px;background:color-mix(in srgb,var(--c-look) 18%,transparent);color:var(--c-look);font-weight:650;font-size:11.5px}
+.mixed{color:var(--warn)}
+.why{font-size:11.5px;border-left:3px solid var(--pri);padding:4px 8px;margin-top:6px}
+.look{border:1px solid var(--bd);border-radius:8px;padding:5px 8px;margin-bottom:5px;cursor:pointer;font-size:12px}
+.look.sel{border-color:var(--c-look);box-shadow:0 0 0 2px var(--c-look)}
+.fld{position:relative;height:110px;border-radius:6px;border:1px solid var(--bd);background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--bd) calc(10% - 1px) 10%)}
+.pf{position:absolute;transform:translate(-50%,-50%);text-align:center;font-size:8.5px}
+.pf .b{width:15px;height:15px;border-radius:50%;border:1.5px solid var(--fg);display:grid;place-items:center;position:relative;background:var(--card-bg);font-size:8px}
+.pf .r{position:absolute;inset:-6px}.pf .n{position:absolute;left:50%;top:0;margin-left:-3px;border-left:3px solid transparent;border-right:3px solid transparent;border-bottom:4px solid var(--fg)}
+.pf.off{opacity:.2}.pf.hi .b{outline:2px solid var(--pri);outline-offset:1.5px}
+.pf .id{margin-top:6px}
+.state{position:fixed;right:10px;bottom:10px;width:330px;max-height:280px;overflow:auto;background:#111;color:#cfe;font:11px/1.35 ui-monospace,monospace;padding:10px;border-radius:8px;white-space:pre;display:none;z-index:9}
+.stbtn{position:fixed;right:10px;bottom:10px;z-index:10;background:#111;color:#fff;border-color:#444}
+.hint{font-size:11.5px;color:var(--mut);margin:0 0 8px}
+</style>
+</head>
+<body>
+<p class="hint">Click a cell to set that group from that count · drag or shift-click to select a range · click a dim value to see why · click a column name to pick its performers.</p>
+<div id="root"></div>
+<div class="state" id="state"></div><button class="stbtn" id="stbtn">State</button>
+<script>
+// ---------- show ----------
+const PAGES=[{name:"1",from:1},{name:"2",from:17},{name:"3",from:33}];const LAST=48;
+const pageOf=c=>{let p=PAGES[0];for(const q of PAGES)if(c>=q.from)p=q;return p};
+const where=c=>`pg ${pageOf(c).name} ct ${c-pageOf(c).from+1}`;
+const PERF=[];
+const add=(sec,pre,n,x0)=>{for(let i=1;i<=n;i++)PERF.push({id:pre+i,sec,x:x0+(i-1)*4.2})};
+add("Trumpet","T",3,6);add("Mellophone","M",2,20);add("Tuba","U",2,31);add("Snare","S",2,43);add("Rifle","R",2,57);add("Flag","F",2,69);
+PERF.push({id:"P1",sec:"Prop",x:90});
+const FAMILY={Trumpet:"Brass",Mellophone:"Brass",Tuba:"Brass",Snare:"Battery",Rifle:"Guard",Flag:"Guard",Prop:"Props"};
+const SECTIONS=["Trumpet","Mellophone","Tuba","Snare","Rifle","Flag"];
+const PLURAL={Trumpet:"Trumpets",Mellophone:"Mellophones",Tuba:"Tubas",Snare:"Snares",Rifle:"Rifles",Flag:"Flags"};
+const TAGS={Soloists:["T1","R2"],"Front row":["T1","T2","T3","M1","M2"]};
+const perf=id=>PERF.find(p=>p.id===id);
+const secIds=s=>PERF.filter(p=>p.sec===s).map(p=>p.id);
+const isProp=id=>id==="P1";
+const TYPES=["equipment","position","facing","visible"];const TN={equipment:"Equipment",position:"Position",facing:"Facing",visible:"Visible"};
+const takes=(id,t)=>isProp(id)?(t==="facing"||t==="visible"):true;
+const EQUIP={Trumpet:["Trumpet","Nothing"],Mellophone:["Mellophone","Nothing"],Tuba:["Tuba","Nothing"],Snare:["Snare","Nothing"],Rifle:["Rifle","Flag","Sabre","Nothing"],Flag:["Flag","Rifle","Sabre","Nothing"]};
+const HORN=["Horns up","Horns down","Trail"];
+const POS={Trumpet:HORN,Mellophone:HORN,Tuba:HORN,Snare:["Sticks playing","Sticks in","Sticks down"],Rifle:["Right flat","Port","Present","Toss"],Flag:["Carry","Port","Drop spin","Toss"],Sabre:["Carry","Salute","Toss"],Nothing:[]};
+const FACE=["Front","Side 2","Back","Side 1"];
+// what a performer holds names its position list
+const posList=e=>POS[e]||[];
+// ---------- looks (linked presets) ----------
+let LOOKS=[
+ {name:"Hit",vals:{position:{Brass:"Horns up",Battery:"Sticks in",Rifle:"Present",Flag:"Carry"},facing:{"*":"Front"}}},
+ {name:"Ballad",vals:{position:{Brass:"Horns down",Battery:"Sticks down",Rifle:"Port",Flag:"Port"},facing:{"*":"Back"}}},
+ {name:"Rifle toss",vals:{position:{Rifle:"Toss"}},len:3},
+];
+// ---------- cues: target {kind, name}; a look application is a cue of type "look" ----------
+let cues=[
+ {id:1,type:"position",target:{kind:"section",name:"Trumpet"},at:5,value:"Horns up",len:null,over:1},
+ {id:2,type:"look",target:{kind:"section",name:"Trumpet"},at:17,value:"Ballad",len:null,over:2},
+ {id:3,type:"look",target:{kind:"section",name:"Mellophone"},at:17,value:"Ballad",len:null,over:2},
+ {id:4,type:"look",target:{kind:"section",name:"Tuba"},at:17,value:"Ballad",len:null,over:2},
+ {id:5,type:"look",target:{kind:"section",name:"Rifle"},at:17,value:"Ballad",len:null,over:1},
+ {id:6,type:"look",target:{kind:"section",name:"Flag"},at:17,value:"Ballad",len:null,over:1},
+ {id:7,type:"look",target:{kind:"section",name:"Rifle"},at:21,value:"Rifle toss",len:3,over:1},
+ {id:8,type:"position",target:{kind:"tag",name:"Soloists"},at:21,value:"Horns up",len:null,over:1},
+ {id:9,type:"equipment",target:{kind:"section",name:"Flag"},at:29,value:"Rifle",len:null,over:1},
+ ...["Trumpet","Mellophone","Tuba","Snare","Rifle","Flag"].map((s,i)=>({id:10+i,type:"look",target:{kind:"section",name:s},at:33,value:"Hit",len:null,over:1})),
+ {id:20,type:"visible",target:{kind:"hand",name:"P1",ids:["P1"]},at:41,value:"Hidden",len:null,over:1},
+];let nextId=30;
+const targetIds=t=>t.kind==="section"?secIds(t.name):t.kind==="tag"?TAGS[t.name]:t.ids;
+const RANK={section:0,tag:1,hand:2};
+const targetName=t=>t.kind==="section"?`${PLURAL[t.name]} section`:t.kind==="tag"?`${t.name} tag`:t.ids.join(", ");
+// expand looks into per-type values for one performer
+function lookValue(look,t,id){const L=LOOKS.find(l=>l.name===look);if(!L||!L.vals[t])return null;const v=L.vals[t];const p=perf(id);return v[p.sec]??v[FAMILY[p.sec]]??v["*"]??null}
+function lookLen(c){if(c.type!=="look")return c.len;return c.len??LOOKS.find(l=>l.name===c.value)?.len??null}
+function resolve(id,t,c){
+  const live=[];
+  // ADR 0015 D-3: when Equipment changes, Position starts over from the new equipment's default
+  const eqFrom=t==="position"?(resolve(id,"equipment",c).cue?.at??0):0;
+  for(const q of cues){if(q.at>c||q.at<eqFrom||!targetIds(q.target).includes(id))continue;
+    const len=lookLen(q);if(len!==null&&c>=q.at+len)continue;
+    let v=null;if(q.type===t)v=q.value;else if(q.type==="look")v=lookValue(q.value,t,id);
+    if(v===null)continue;
+    if(t==="position"){const e=resolve(id,"equipment",q.at).value;if(!posList(e).includes(v))continue}
+    live.push({q,v})}
+  // latest start wins; same count: hand-picked > tag > section; then newest
+  live.sort((a,b)=>a.q.at-b.q.at||RANK[a.q.target.kind]-RANK[b.q.target.kind]||a.q.id-b.q.id);
+  const w=live[live.length-1];
+  if(w)return{value:w.v,cue:w.q,beaten:live.slice(0,-1).filter(x=>x.q.at===w.q.at).map(x=>x.q)};
+  if(t==="position"){const e=resolve(id,"equipment",c).value;return{value:posList(e)[0]||"—",cue:null,def:`what ${e==="Nothing"?"empty hands":e.toLowerCase()+"s"} start with`}}
+  if(t==="equipment")return{value:isProp(id)?"—":perf(id).sec,cue:null,def:"the section's own"};
+  return{value:t==="facing"?"Front":"Visible",cue:null,def:"the show default"};
+}
+// ---------- columns from groupings ----------
+const ui={cols:"families",open:{Brass:true,Battery:false,Guard:true,Props:true},type:"position",sel:null,anchor:null,drag:false,why:null,look:"Hit",len:null,row:21,extraRows:[]};
+function columns(){
+  if(ui.cols==="sections")return SECTIONS.map(s=>({key:"s:"+s,name:PLURAL[s],ids:secIds(s),target:{kind:"section",name:s},kind:"section"})).concat([{key:"p:P1",name:"Ramp",ids:["P1"],target:{kind:"hand",name:"P1",ids:["P1"]},kind:"prop",fam:"Props"}]);
+  if(ui.cols==="tags")return Object.entries(TAGS).map(([n,ids])=>({key:"t:"+n,name:n,ids,target:{kind:"tag",name:n},kind:"tag"}));
+  if(ui.cols==="performers")return PERF.map(p=>({key:"h:"+p.id,name:p.id,ids:[p.id],target:{kind:"hand",name:p.id,ids:[p.id]},kind:p.sec,fam:FAMILY[p.sec]}));
+  // families: a collapsed family is one column; an open one shows its sections
+  const out=[];for(const fam of ["Brass","Battery","Guard","Props"]){
+    const secs=SECTIONS.filter(s=>FAMILY[s]===fam);
+    if(fam==="Props"){out.push({key:"p:P1",name:"Ramp",ids:["P1"],target:{kind:"hand",name:"P1",ids:["P1"]},kind:"prop",fam});continue}
+    if(ui.open[fam])for(const s of secs)out.push({key:"s:"+s,name:PLURAL[s],ids:secIds(s),target:{kind:"section",name:s},kind:"section",fam});
+    else out.push({key:"f:"+fam,name:fam,ids:secs.flatMap(secIds),targets:secs.map(s=>({kind:"section",name:s})),kind:`family · ${secs.length} section${secs.length>1?"s":""}`,fam,family:true});
+  }return out;
+}
+// ---------- rows ----------
+const touches=q=>ui.type==="all"||q.type===ui.type||(ui.type==="position"&&q.type==="equipment")||(q.type==="look"&&LOOKS.find(l=>l.name===q.value)?.vals[ui.type]);
+function rows(){const s=new Set(PAGES.map(p=>p.from));for(const q of cues){if(!touches(q))continue;s.add(q.at);const l=lookLen(q);if(l!==null&&q.at+l<=LAST)s.add(q.at+l)}for(const r of ui.extraRows)s.add(r);return[...s].sort((a,b)=>a-b)}
+function cellParts(col,c){
+  const types=ui.type==="all"?TYPES:[ui.type];const ids=col.ids;
+  // cues that start here and touch this column
+  const here=cues.filter(q=>q.at===c&&targetIds(q.target).some(i=>ids.includes(i)));
+  const back=cues.filter(q=>{const l=lookLen(q);return l!==null&&q.at+l===c&&targetIds(q.target).some(i=>ids.includes(i))});
+  const out=[];
+  for(const q of here.filter(q=>q.type==="look"&&(ui.type==="all"||LOOKS.find(l=>l.name===q.value)?.vals[ui.type]))){
+    const own=targetIds(q.target).every(i=>ids.includes(i))||col.family;
+    let res="";if(ui.type!=="all"){const fit=ids.filter(i=>takes(i,ui.type));const vs=[...new Set(fit.map(i=>resolve(i,ui.type,c)).filter(x=>x.cue===q).map(x=>x.value))];if(vs.length)res=` <span style="color:var(--c-${ui.type})">${vs.join(" / ")}</span>`;else if(LOOKS.find(l=>l.name===q.value)?.vals[ui.type])res=` <span class="small muted">no ${TN[ui.type].toLowerCase()} for what they hold</span>`}
+    out.push(`<div class="chg"><span class="lookchip ${lookLen(q)!==null?"mom":""}">${q.value}${lookLen(q)!==null?` ×${lookLen(q)} ↺`:""}</span>${res}${own?"":` <span class="small muted">(${targetName(q.target)})</span>`}</div>`)}
+  for(const t of types){
+    const fit=ids.filter(i=>takes(i,t));if(!fit.length)continue;
+    const r=fit.map(i=>resolve(i,t,c));const vals=[...new Set(r.map(x=>x.value))];
+    const direct=here.filter(q=>q.type===t&&r.some(x=>x.cue===q));
+    const changedHere=r.some(x=>x.cue&&x.cue.at===c);
+    let txt=vals[0];if(vals.length>1){const by=vals.map(v=>({v,who:fit.filter((_,k)=>r[k].value===v)})).sort((a,b)=>b.who.length-a.who.length);
+      txt=`${by[0].v} <span class="mixed small">· ${by.slice(1).map(g=>`${g.who.length<=2?g.who.join(", "):g.who.length}: ${g.v}`).join("; ")}</span>`}
+    const pre=ui.type==="all"?`<span class="dot" style="background:var(--c-${t})"></span>`:"";
+    if(direct.length){const q=direct[0];const own=targetIds(q.target).every(i=>ids.includes(i))&&(col.family||targetIds(q.target).length===ids.length);
+      out.push(`<div class="chg" style="color:var(--c-${t})">${pre}<span class="${q.len!==null?"mom":""}">${txt}${q.over>1?` <span class="small">over ${q.over}</span>`:""}${q.len!==null?` <span class="small">×${q.len} ↺</span>`:""}</span>${own?"":` <span class="small muted">(${targetName(q.target)})</span>`}</div>`)}
+    else if(changedHere&&ui.type!=="all"&&!here.some(q=>q.type==="look"))out.push(`<div class="chg" style="color:var(--c-${t})">${pre}${txt}</div>`);
+    else if(t==="position"&&here.some(q=>q.type==="equipment"))out.push(`<div class="chg" style="color:var(--c-${t})">${txt} <span class="small muted">(new ${resolve(fit[0],"equipment",c).value.toLowerCase()}'s start)</span></div>`);
+    else if(back.length&&back.some(q=>q.type===t||q.type==="look"))out.push(`<div class="ret">${pre}↺ ${txt}</div>`);
+    else if(ui.type!=="all"&&!here.some(q=>q.type==="look"))out.push(`<div class="trk" data-why="${col.key}|${c}|${t}">${pre}${txt}</div>`);
+  }
+  return out.join("")||`<span class="trk">·</span>`;
+}
+// ---------- write ----------
+function writeTo(col,c,type,value,len){
+  const targets=col.family?col.targets:[col.target];
+  for(const tg of targets){
+    const same=cues.find(q=>q.type===type&&q.at===c&&JSON.stringify(q.target)===JSON.stringify(tg));
+    if(same)Object.assign(same,{value,len});else cues.push({id:nextId++,type,target:tg,at:c,value,len,over:1});
+  }
+}
+function clearAt(col,c){const tg=col.family?col.targets:[col.target];cues=cues.filter(q=>!(q.at===c&&tg.some(t=>JSON.stringify(t)===JSON.stringify(q.target))))}
+// ---------- render ----------
+function selCells(){if(!ui.sel)return[];const cols=columns().map(c=>c.key);const rs=rows();
+  const[c0,c1]=[cols.indexOf(ui.sel.a.col),cols.indexOf(ui.sel.b.col)].sort((x,y)=>x-y);const[r0,r1]=[rs.indexOf(ui.sel.a.row),rs.indexOf(ui.sel.b.row)].sort((x,y)=>x-y);
+  const out=[];for(let i=c0;i<=c1;i++)for(let j=r0;j<=r1;j++)out.push({col:cols[i],row:rs[j]});return out}
+function field(c,hi){return `<div class="fld">${PERF.map(p=>{const vis=resolve(p.id,"visible",c).value==="Visible";const f=resolve(p.id,"facing",c).value;const deg={Front:0,"Side 2":90,Back:180,"Side 1":270}[f];
+  const pos=resolve(p.id,"position",c).value;const g={"Horns up":"↑","Horns down":"↓",Trail:"→","Sticks playing":"✓","Sticks in":"∧","Sticks down":"∨","Right flat":"/",Port:"\\",Present:"|",Toss:"✺",Carry:"⚑","Drop spin":"↻"}[pos]||"·";
+  return `<div class="pf ${vis?"":"off"} ${hi.includes(p.id)?"hi":""}" style="left:${p.x}%;top:50%"><div class="b"><div class="r" style="transform:rotate(${deg}deg)"><div class="n"></div></div>${isProp(p.id)?"▭":g}</div><div class="id">${p.id}</div></div>`}).join("")}</div>`}
+function render(){
+  const cols=columns();const rs=rows();const sel=selCells();const selKey=new Set(sel.map(s=>s.col+"|"+s.row));
+  // header: family band, then columns
+  let fam="";if(ui.cols==="families"||ui.cols==="performers"){let i=0;fam=`<tr><th></th>`;while(i<cols.length){const f=cols[i].fam;let n=0;while(i+n<cols.length&&cols[i+n].fam===f)n++;
+    fam+=`<th class="fam" colspan="${n}"><span>${ui.cols==="families"&&f!=="Props"?`<a data-fam="${f}" style="cursor:pointer">${ui.open[f]?"▾":"▸"} ${f}</a>`:f}</span></th>`;i+=n}fam+=`</tr>`}
+  const head=`${fam}<tr><th>When</th>${cols.map(c=>`<th class="col" data-colpick="${c.key}">${c.name} <span class="muted">${c.ids.length}</span><span class="kind">${c.kind==="section"?"section · follows":c.kind==="tag"?"tag · follows":c.family?c.kind:c.kind==="prop"?"prop":"hand-picked"}</span></th>`).join("")}</tr>`;
+  let body="",lp=null;
+  for(const r of rs){const p=pageOf(r);if(p!==lp){body+=`<tr class="page"><td colspan="${cols.length+1}">Page ${p.name}</td></tr>`;lp=p}
+    body+=`<tr class="${r===ui.row?"cur":""}"><td class="when" data-row="${r}" style="cursor:pointer">${where(r)}</td>${cols.map(c=>`<td class="c ${selKey.has(c.key+"|"+r)?"sel":""}" data-cell="${c.key}|${r}">${cellParts(c,r)}</td>`).join("")}</tr>`}
+  // side panel
+  let side="";
+  if(sel.length){const colObjs=[...new Set(sel.map(s=>s.col))].map(k=>cols.find(c=>c.key===k));const rowsSel=[...new Set(sel.map(s=>s.row))];
+    const ids=[...new Set(colObjs.flatMap(c=>c.ids))];const t=ui.type==="all"?"position":ui.type;
+    const opts=t==="facing"?FACE:t==="visible"?["Visible","Hidden"]:t==="equipment"?[...new Set(ids.filter(i=>!isProp(i)).flatMap(i=>EQUIP[perf(i).sec]))]:[...new Set(ids.filter(i=>!isProp(i)).flatMap(i=>posList(resolve(i,"equipment",rowsSel[0]).value)))];
+    const desc=colObjs.map(c=>c.family?`${c.name} (one cue per section)`:c.target.kind==="hand"?`${c.name} (hand-picked)`:`${c.name} (follows the ${c.target.kind})`).join(", ");
+    side=`<div class="lbl">${sel.length>1?`${sel.length} cells`:"Cell"}</div>
+     <div class="small">${desc}<br><span class="muted">at ${rowsSel.map(where).join(", ")}</span></div>
+     <div class="lbl">${TN[t]}${ui.type==="all"?" (pick a type above to set others)":""}</div><div class="chips">${opts.map(v=>`<button data-set="${t}|${v}">${v}</button>`).join("")}</div>
+     <div class="lbl">Or a look</div><div class="chips">${LOOKS.map(l=>`<button data-setlook="${l.name}" style="border-color:var(--c-look);color:var(--c-look)">${l.name}</button>`).join("")}</div>
+     <div class="small" style="margin-top:8px">Then <button class="${ui.len===null?"on":""}" data-len="null">hold</button> <button class="${ui.len!==null?"on":""}" data-len="4">come back after</button>${ui.len!==null?` <input type="number" min="1" value="${ui.len}" data-lenv> ct`:""}</div>
+     <div style="margin-top:8px"><button data-clear>Clear changes here</button></div>`;
+  }else side=`<div class="lbl">Selection</div><div class="small muted">Pick a cell, or drag across cells to set many at once.</div>`;
+  let why="";if(ui.why){const[k,r,t]=ui.why.split("|");const col=cols.find(c=>c.key===k);if(col){const fit=col.ids.filter(i=>takes(i,t));const rr=fit.map(i=>({i,...resolve(i,t,+r)}));
+    const groups={};for(const x of rr){const key=x.cue?`${x.cue.type==="look"?`look “${x.cue.value}”`:"cue"} · ${targetName(x.cue.target)} · ${where(x.cue.at)}`:`default: ${x.def}`;(groups[key]=groups[key]||[]).push(x)}
+    why=`<div class="why"><b>Why ${col.name} ${TN[t].toLowerCase()} at ${where(+r)}</b>${Object.entries(groups).map(([k2,xs])=>`<div>${xs[0].value} for ${xs.map(x=>x.i).join(", ")} ← ${k2}${xs[0].beaten?.length?` <span class="muted">(beat ${xs[0].beaten.map(q=>targetName(q.target)).join(", ")} on the same count)</span>`:""}</div>`).join("")}</div>`}}
+  const L=LOOKS.find(l=>l.name===ui.look);const uses=cues.filter(q=>q.type==="look"&&q.value===ui.look).length;
+  const lookEd=L?Object.entries(L.vals).map(([t,v])=>Object.entries(v).map(([s,x])=>{const opts=t==="facing"?FACE:(POS[s]||(s==="Brass"?HORN:s==="Battery"?POS.Snare:[]));
+    return `<div class="small" style="margin-bottom:5px"><span class="dot" style="background:var(--c-${t})"></span>${s==="*"?"Everyone":s} ${TN[t].toLowerCase()}<div class="chips" style="margin-top:3px">${opts.map(o=>`<button class="${o===x?"on":""}" data-lset="${t}|${s}|${o}">${o}</button>`).join("")}</div></div>`}).join("")).join(""):"";
+  const hiIds=sel.length?[...new Set(sel.flatMap(s=>cols.find(c=>c.key===s.col)?.ids||[]))]:[];
+  document.getElementById("root").innerHTML=`
+   <div class="chips" style="margin-bottom:8px">
+     <span class="small muted">Columns</span>${[["families","Families › sections"],["sections","Sections"],["tags","Tags"],["performers","Performers"]].map(([k,n])=>`<button class="${ui.cols===k?"on":""}" data-cols="${k}">${n}</button>`).join("")}
+     <span class="small muted" style="margin-left:8px">Show</span>${["all",...TYPES].map(t=>`<button class="${ui.type===t?"on":""}" data-type="${t}">${t==="all"?"Every change":TN[t]}</button>`).join("")}
+   </div>
+   <div class="layout">
+     <div class="panel scroll"><table class="sheet"><thead>${head}</thead><tbody>${body}</tbody></table>
+       <div class="small muted" style="margin-top:6px">Add a row at count <input type="number" min="1" max="${LAST}" data-addrow placeholder="13"></div>
+       ${why}</div>
+     <div>
+       <div class="panel">${side}</div>
+       <div class="panel" style="margin-top:10px"><div class="lbl">${where(ui.row)} on the field</div>${field(ui.row,hiIds)}</div>
+       <div class="panel" style="margin-top:10px"><div class="lbl">Looks · linked</div>
+         <div class="chips" style="margin-bottom:6px">${LOOKS.map(l=>`<button class="${l.name===ui.look?"on":""}" data-look="${l.name}">${l.name}</button>`).join("")}</div>
+         <div class="small muted" style="margin-bottom:6px">Editing “${ui.look}” changes all ${uses} places it's used.</div>${lookEd}</div>
+     </div>
+   </div>`;
+  document.getElementById("state").textContent=JSON.stringify({looks:LOOKS,cues:[...cues].sort((a,b)=>a.at-b.at).map(q=>({...q,where:where(q.at),who:targetName(q.target)}))},null,1);
+}
+// ---------- events ----------
+const root=document.getElementById("root");
+root.addEventListener("mousedown",e=>{const td=e.target.closest("td.c");if(!td||e.target.closest("[data-why]"))return;const[col,row]=td.dataset.cell.split("|");const cell={col,row:+row};
+  if(e.shiftKey&&ui.sel)ui.sel={a:ui.sel.a,b:cell};else ui.sel={a:cell,b:cell};ui.drag=true;ui.row=+row;ui.why=null;render()});
+root.addEventListener("mouseover",e=>{if(!ui.drag)return;const td=e.target.closest("td.c");if(!td)return;const[col,row]=td.dataset.cell.split("|");ui.sel={a:ui.sel.a,b:{col,row:+row}};render()});
+addEventListener("mouseup",()=>ui.drag=false);
+root.addEventListener("click",e=>{
+  const w=e.target.closest("[data-why]");if(w){ui.why=w.dataset.why;ui.row=+w.dataset.why.split("|")[1];render();return}
+  const t=e.target.closest("[data-cols],[data-type],[data-fam],[data-set],[data-setlook],[data-len],[data-clear],[data-look],[data-lset],[data-colpick],[data-row]");if(!t)return;const d=t.dataset;
+  if(d.cols){ui.cols=d.cols;ui.sel=null}
+  else if(d.type)ui.type=d.type;
+  else if(d.fam){ui.open[d.fam]=!ui.open[d.fam];ui.sel=null}
+  else if(d.set){const[ty,v]=d.set.split("|");const cols=columns();for(const s of selCells())writeTo(cols.find(c=>c.key===s.col),s.row,ty,v,ui.len)}
+  else if(d.setlook){const cols=columns();for(const s of selCells())writeTo(cols.find(c=>c.key===s.col),s.row,"look",d.setlook,ui.len);ui.look=d.setlook}
+  else if(d.len)ui.len=d.len==="null"?null:4;
+  else if(d.clear!==undefined){const cols=columns();for(const s of selCells())clearAt(cols.find(c=>c.key===s.col),s.row)}
+  else if(d.look)ui.look=d.look;
+  else if(d.lset){const[ty,s,o]=d.lset.split("|");LOOKS.find(l=>l.name===ui.look).vals[ty][s]=o}
+  else if(d.colpick){const rs=rows();ui.sel={a:{col:d.colpick,row:ui.row},b:{col:d.colpick,row:ui.row}}}
+  else if(d.row)ui.row=+d.row;
+  render();
+});
+root.addEventListener("change",e=>{const d=e.target.dataset;
+  if(d.addrow!==undefined){const c=+e.target.value;if(c>=1&&c<=LAST){ui.extraRows.push(c);ui.row=c;const k=columns()[0].key;ui.sel={a:{col:k,row:c},b:{col:k,row:c}}}render()}
+  if(d.lenv!==undefined){ui.len=Math.max(1,+e.target.value||1)}});
+document.getElementById("stbtn").onclick=()=>{const s=document.getElementById("state");s.style.display=s.style.display==="block"?"none":"block"};
+render();
+</script>
+</body>
+</html>

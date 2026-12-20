@@ -607,8 +607,19 @@ async function createWindow(title?: string) {
     });
 
     // Make all links open with the browser, not with the application
-    win.webContents.setWindowOpenHandler(({ url }) =>
-        handleWindowOpen(url, (u) => void shell.openExternal(u)),
+    win.webContents.setWindowOpenHandler(({ url, frameName }) =>
+        // PROTOTYPE, throw away: the cue sheet's own window, a blank child the editor renders into (dev builds only)
+        !app.isPackaged && url === "about:blank" && frameName === "om-cue-sheet"
+            ? {
+                  action: "allow",
+                  overrideBrowserWindowOptions: {
+                      width: 1100,
+                      height: 720,
+                      title: "Cue sheet",
+                      autoHideMenuBar: true,
+                  },
+              }
+            : handleWindowOpen(url, (u) => void shell.openExternal(u)),
     );
 
     // Context menu with spellcheck suggestions and basic edit actions, built per popup so its

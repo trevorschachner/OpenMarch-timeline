@@ -48,6 +48,10 @@ import {
     TimelineSoundButton,
     TimelineSpeedButton,
 } from "./TimelineControls";
+import {
+    CUE_SHEET_PROTOTYPE_ENABLED,
+    CueSheetToggle,
+} from "@/cues/prototype/CueSheet.prototype";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import {
     Timeline,
@@ -178,6 +182,8 @@ const EDIT_MUSIC = (
 const BASIC_VIEW_CONTROLS = EDIT_MUSIC;
 const EXPERT_VIEW_CONTROLS = (
     <>
+        {/* PROTOTYPE, throw away: the cue sheet's switch (dev builds and the browser test harness) */}
+        {CUE_SHEET_PROTOTYPE_ENABLED && <CueSheetToggle />}
         <TimelineCompactButton />
         {EDIT_MUSIC}
     </>

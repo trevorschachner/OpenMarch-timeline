@@ -1,0 +1,332 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cue controller prototype</title>
+<!--
+  PROTOTYPE, throw away. Question: what could a cue editor look like if it isn't the timeline,
+  more like an animation controller? Three structurally different variants on one page,
+  switched from the bar at the bottom (or ← →). All state is in memory; nothing is saved.
+  A: State graph (Unity Animator style): a who's values as states, cues as transitions.
+  B: Cue stack (lighting console style): one numbered list of every cue, with GO.
+  C: Rig controller (auto-key style): pick who, scrub to a count, set controls; each set keys a cue.
+-->
+<style>
+:root{
+  --bg:var(--background,#f4f4f7);--fg:var(--foreground,#1d1d24);--mut:var(--muted-foreground,#6b6b78);
+  --card-bg:var(--card,#fff);--bd:var(--border,#dcdce3);--pri:var(--primary,#6442ff);--pri-fg:var(--primary-foreground,#fff);
+  --warn:var(--warning,#c77700);--rad:10px;
+  --c-equipment:#2f9e6e;--c-position:#d08a00;--c-facing:#3a7bd5;--c-visible:#9b59b6;
+}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 var(--font-sans,system-ui,sans-serif);color:var(--fg)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--bd);border-radius:999px;padding:3px 10px;cursor:pointer}
+button:hover{border-color:var(--pri)}
+button.on{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}
+button.ghost{border-color:transparent}
+.app{display:grid;gap:10px;min-height:520px;padding-bottom:64px}
+.panel{background:var(--card-bg);border:1px solid var(--bd);border-radius:var(--rad);padding:12px}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:10px 0 6px}
+.lbl:first-child{margin-top:0}
+.list button{display:block;width:100%;text-align:left;border-radius:6px;margin-bottom:4px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.muted{color:var(--mut)}
+.small{font-size:11.5px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0}
+input[type=number]{width:56px;font:inherit;color:inherit;background:transparent;border:1px solid var(--bd);border-radius:6px;padding:2px 6px}
+input[type=range]{width:100%}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;vertical-align:middle;margin-right:5px}
+.scrub{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.scrub b{min-width:92px;font-variant-numeric:tabular-nums}
+/* switcher */
+.sw{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;
+  background:#111;color:#fff;border-radius:999px;padding:6px 10px;box-shadow:0 6px 24px rgba(0,0,0,.35);z-index:10;font-size:12.5px}
+.sw button{color:#fff;border-color:#444;padding:2px 10px}
+.sw .name{min-width:190px;text-align:center}
+.state{position:fixed;right:10px;bottom:60px;width:330px;max-height:300px;overflow:auto;background:#111;color:#cfe;
+  font:11px/1.35 ui-monospace,monospace;padding:10px;border-radius:8px;white-space:pre;display:none;z-index:9}
+/* stage */
+.stage{position:relative;height:150px;border-radius:8px;background:repeating-linear-gradient(90deg,transparent 0 39px,var(--bd) 39px 40px);border:1px solid var(--bd)}
+.perf{position:absolute;transform:translate(-50%,-50%);text-align:center;cursor:pointer;font-size:10.5px}
+.perf .body{width:26px;height:26px;border-radius:50%;border:2px solid var(--fg);display:grid;place-items:center;margin:0 auto;position:relative;background:var(--card-bg)}
+.perf.sel .body{outline:3px solid var(--pri);outline-offset:2px}
+.perf.off{opacity:.25}
+.perf .rot{position:absolute;inset:-11px;pointer-events:none}.perf .nose{position:absolute;width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:7px solid var(--fg);top:0;left:50%;margin-left:-5px}.perf .id{margin-top:12px}
+.perf .tag{font-size:9.5px;color:var(--mut);white-space:nowrap}
+/* A graph */
+svg text{fill:var(--fg);font-size:11px}
+.node rect{fill:var(--card-bg);stroke:var(--bd);stroke-width:1.5}
+.node.cur rect{stroke:var(--pri);stroke-width:3}
+.node.sel rect{fill:color-mix(in srgb,var(--pri) 14%,var(--card-bg))}
+.edge path{fill:none;stroke:var(--mut);stroke-width:1.5}
+.edge.mom path{stroke-dasharray:4 3}
+.edge.sel path{stroke:var(--pri);stroke-width:2.5}
+.edge text{font-size:10px;fill:var(--mut)}
+/* B stack */
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;text-align:left;color:var(--mut);font-weight:500;padding:4px 6px;border-bottom:1px solid var(--bd)}
+td{padding:5px 6px;border-bottom:1px solid var(--bd)}
+tr.sel td{background:color-mix(in srgb,var(--pri) 12%,transparent)}
+tr.next td:first-child{box-shadow:inset 3px 0 var(--pri)}
+tr.past td{color:var(--mut)}
+.go{font-size:15px;font-weight:700;padding:8px 22px;background:#2f9e6e;color:#fff;border:none}
+/* C controller */
+.ctl{border:1px solid var(--bd);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+.ctl h4{margin:0 0 6px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center}
+.key{font-size:14px;cursor:pointer;user-select:none}
+.key.keyed{color:var(--pri)}
+.dial{width:96px;height:96px;border-radius:50%;border:1px solid var(--bd);position:relative;margin:4px auto}
+.dial button{position:absolute;padding:1px 6px;font-size:11px}
+.why{font-size:11.5px;color:var(--mut)}
+.mixed{color:var(--warn)}
+@media (max-width:700px){.app{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div class="state" id="state"></div>
+<div class="sw">
+  <button id="prev">←</button><span class="name" id="vname"></span><button id="next">→</button>
+  <button id="stbtn">State</button>
+</div>
+<script>
+// ---------- shared model (in memory) ----------
+const PAGES=[{name:"1",from:1},{name:"2",from:17},{name:"3",from:33}];
+const LAST=48;
+const where=c=>{let p=PAGES[0];for(const q of PAGES)if(c>=q.from)p=q;return `pg ${p.name} · ct ${c-p.from+1}`};
+const PERF=[
+ {id:"T1",sec:"Trumpet",x:16},{id:"T2",sec:"Trumpet",x:24},{id:"T3",sec:"Trumpet",x:32},
+ {id:"R1",sec:"Rifle",x:46},{id:"R2",sec:"Rifle",x:54},
+ {id:"F1",sec:"Flag",x:68},{id:"F2",sec:"Flag",x:76},
+ {id:"P1",sec:"Prop",x:90}];
+const GROUPS=[
+ {name:"Trumpets",ids:["T1","T2","T3"]},{name:"Rifles",ids:["R1","R2"]},{name:"Flags",ids:["F1","F2"]},
+ {name:"Guard (tag)",ids:["R1","R2","F1","F2"]},{name:"Ramp",ids:["P1"]},{name:"Everyone",ids:PERF.map(p=>p.id)}];
+const TYPES=["equipment","position","facing","visible"];
+const TNAME={equipment:"Equipment",position:"Position",facing:"Facing",visible:"Visible"};
+const isProp=id=>id==="P1";
+const takes=(id,type)=>isProp(id)?(type==="facing"||type==="visible"):true;
+const EQUIP={Trumpet:["Trumpet","Nothing"],Rifle:["Rifle","Flag","Sabre","Nothing"],Flag:["Flag","Rifle","Sabre","Nothing"]};
+const POS={Trumpet:["Horns up","Horns down","Trail"],Rifle:["Right flat","Port","Present","Toss"],Flag:["Carry","Port","Drop spin","Toss"],Sabre:["Carry","Salute","Toss"],Nothing:[]};
+const FACE=["Front","Side 2","Back","Side 1"];
+const DEF={equipment:p=>({Trumpet:"Trumpet",Rifle:"Rifle",Flag:"Flag"})[p.sec],facing:()=>"Front",visible:()=>"Visible"};
+let cues=[
+ {id:1,type:"position",who:"Trumpets",ids:["T1","T2","T3"],at:5,value:"Horns up",len:null,over:1},
+ {id:2,type:"position",who:"Trumpets",ids:["T1","T2","T3"],at:17,value:"Horns down",len:null,over:2},
+ {id:3,type:"position",who:"Trumpets",ids:["T1","T2","T3"],at:25,value:"Horns up",len:8,over:1},
+ {id:4,type:"facing",who:"Guard (tag)",ids:["R1","R2","F1","F2"],at:9,value:"Back",len:null,over:4},
+ {id:5,type:"facing",who:"Guard (tag)",ids:["R1","R2","F1","F2"],at:33,value:"Front",len:null,over:2},
+ {id:6,type:"position",who:"Rifles",ids:["R1","R2"],at:21,value:"Toss",len:3,over:1},
+ {id:7,type:"equipment",who:"Flags",ids:["F1","F2"],at:29,value:"Rifle",len:null,over:1},
+ {id:8,type:"visible",who:"Ramp",ids:["P1"],at:41,value:"Hidden",len:null,over:1},
+ {id:9,type:"position",who:"R2",ids:["R2"],at:21,value:"Port",len:null,over:1},
+];
+let nextId=10;
+const perf=id=>PERF.find(p=>p.id===id);
+function resolve(id,type,c){
+  // latest start wins; a running momentary cue beats the lasting one under it; a hand-picked cue beats a group on the same count
+  const mine=cues.filter(q=>q.type===type&&q.ids.includes(id)&&q.at<=c);
+  const live=mine.filter(q=>q.len===null||c<q.at+q.len);
+  live.sort((a,b)=>a.at-b.at||b.ids.length-a.ids.length||a.id-b.id);
+  const win=live[live.length-1];
+  if(win)return{value:win.value,cue:win};
+  if(type==="position"){const eq=resolve(id,"equipment",c).value;const list=POS[eq==="Trumpet"?"Trumpet":eq]||[];return{value:list[0]||"—",cue:null,def:`default for ${eq}`}}
+  const p=perf(id);return{value:DEF[type](p),cue:null,def:type==="equipment"?`${p.sec} section's usual`:"default"};
+}
+function valuesFor(ids,type){
+  if(type==="facing")return FACE;if(type==="visible")return["Visible","Hidden"];
+  const secs=[...new Set(ids.filter(i=>!isProp(i)).map(i=>perf(i).sec))];
+  if(type==="equipment")return[...new Set(secs.flatMap(s=>EQUIP[s]||[]))];
+  return null; // position: depends on equipment at the count
+}
+function positionsAt(ids,c){return[...new Set(ids.filter(i=>!isProp(i)).flatMap(i=>{const e=resolve(i,"equipment",c).value;return POS[e==="Trumpet"?"Trumpet":e]||[]}))]}
+function setCue({type,who,ids,at,value,len=null,over=1}){
+  ids=ids.filter(i=>takes(i,type));if(!ids.length)return null;
+  const same=cues.find(q=>q.type===type&&q.at===at&&q.who===who);
+  if(same){Object.assign(same,{value,len,over});return same}
+  const q={id:nextId++,type,who,ids,at,value,len,over};cues.push(q);return q;
+}
+function whoName(ids){const g=GROUPS.find(g=>g.ids.length===ids.length&&g.ids.every(i=>ids.includes(i)));return g?g.name:ids.join(", ")}
+const glyph={ "Horns up":"↑","Horns down":"↓","Trail":"→","Right flat":"/","Port":"\\","Present":"|","Toss":"✺","Carry":"⚑","Drop spin":"↻","Salute":"⟋"};
+function stageHTML(c,selIds,onPick){
+  return `<div class="stage">${PERF.map(p=>{
+    const vis=resolve(p.id,"visible",c).value==="Visible";
+    const f=resolve(p.id,"facing",c).value;const deg={Front:0,"Side 2":90,Back:180,"Side 1":270}[f];
+    const eq=isProp(p.id)?"Ramp":resolve(p.id,"equipment",c).value;
+    const pos=isProp(p.id)?"":resolve(p.id,"position",c).value;
+    return `<div class="perf ${selIds.includes(p.id)?"sel":""} ${vis?"":"off"}" style="left:${p.x}%;top:55%" data-pick="${p.id}">
+      <div class="body"><div class="rot" style="transform:rotate(${deg}deg)"><div class="nose"></div></div>${isProp(p.id)?"▭":(glyph[pos]||"·")}</div>
+      <div class="id">${p.id}</div><div class="tag">${eq}</div></div>`}).join("")}</div>`;
+}
+const ui={variant:location.hash.replace("#","")||"A",c:21,who:"Trumpets",type:"position",selNode:null,selEdge:null,selCue:null,stackFilter:"all",ckey:null,hold:false,holdLen:4};
+const VARIANTS={A:"State graph",B:"Cue stack",C:"Rig controller"};
+const groupIds=()=>GROUPS.find(g=>g.name===ui.who)?.ids||ui.who.split(", ");
+function scrubHTML(){return `<div class="scrub"><button data-act="cminus">◀</button><input type="range" min="1" max="${LAST}" value="${ui.c}" data-act="scrub"><button data-act="cplus">▶</button><b>${where(ui.c)}</b></div>`}
+function whoListHTML(){return `<div class="lbl">Who</div><div class="list">${GROUPS.map(g=>`<button class="${ui.who===g.name?"on":""}" data-who="${g.name}">${g.name} <span class="muted small">${g.ids.length}</span></button>`).join("")}</div>`}
+
+// ---------- A: state graph ----------
+function renderA(){
+  const ids=groupIds();const type=ui.type;
+  const list=cues.filter(q=>q.type===type&&q.ids.some(i=>ids.includes(i))).sort((a,b)=>a.at-b.at);
+  const lead=ids.find(i=>takes(i,type));
+  const start=lead?resolve(lead,type,0).value:"—";
+  const states=[start];for(const q of list)if(!states.includes(q.value))states.push(q.value);
+  const W=600,nx=i=>states.length===1?W/2:90+i*(W-180)/(states.length-1),ny=130;
+  const cur=lead?resolve(lead,type,ui.c).value:null;
+  let prev=start;const edges=[];
+  list.forEach((q,k)=>{edges.push({q,from:prev,to:q.value,k});if(q.len!==null)edges.push({q,from:q.value,to:prev,k,ret:true});else prev=q.value});
+  const edgeSVG=edges.map((e,i)=>{
+    const a=states.indexOf(e.from),b=states.indexOf(e.to);const x1=nx(a),x2=nx(b);
+    const up=e.ret?1:-1;const h=26+30*e.k;
+    const sx=x1+(x2>x1?20:-20),ex=x2+(x2>x1?-20:20);
+    const d=a===b?`M${x1-12},${ny-16} C${x1-45},${ny-75} ${x1+45},${ny-75} ${x1+12},${ny-16}`:`M${sx},${ny+up*16} Q${(sx+ex)/2},${ny+up*(h+30)} ${ex},${ny+up*16}`;
+    const lx=a===b?x1:(sx+ex)/2,ly=a===b?ny-66:ny+up*(h+(up<0?18:24));
+    const label=e.ret?`after ${e.q.len} ct`:`${where(e.q.at)}${e.q.over>1?` · over ${e.q.over}`:""}`;
+    return `<g class="edge ${e.q.len!==null?"mom":""} ${ui.selEdge===e.q.id?"sel":""}" data-edge="${e.q.id}" style="cursor:pointer">
+      <path d="${d}" marker-end="url(#ar)"/><text x="${lx}" y="${ly}" text-anchor="middle">${label}${e.q.who!==ui.who&&!e.ret?` (${e.q.who})`:""}</text></g>`}).join("");
+  const nodeSVG=states.map((s,i)=>`<g class="node ${s===cur?"cur":""} ${ui.selNode===s?"sel":""}" data-node="${s}" style="cursor:pointer">
+      <rect x="${nx(i)-42}" y="${ny-16}" width="84" height="32" rx="16"/><text x="${nx(i)}" y="${ny+4}" text-anchor="middle">${s}</text></g>`).join("");
+  const se=cues.find(q=>q.id===ui.selEdge);
+  const vals=type==="position"?positionsAt(ids,ui.c):valuesFor(ids,type);
+  return `<div class="app" style="grid-template-columns:1fr 230px">
+   <div class="panel">${scrubHTML()}
+     <div class="chips" style="margin-bottom:6px">${GROUPS.map(g=>`<button class="${ui.who===g.name?"on":""}" data-who="${g.name}">${g.name}</button>`).join("")}</div>
+     <div class="chips" style="margin-bottom:6px">${TYPES.map(t=>`<button class="${t===type?"on":""}" data-type="${t}"><span class="dot" style="background:var(--c-${t})"></span>${TNAME[t]}</button>`).join("")}</div>
+     <div class="muted small">${ui.who} · ${TNAME[type]}: each value they take is a state; each cue is an arrow into it. Dashed arrows are momentary and come back on their own. The ringed state is where they are at ${where(ui.c)}.</div>
+     <svg viewBox="0 0 ${W} ${Math.max(230,ny+60+30*list.length)}" width="100%" style="margin-top:8px"><defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="currentColor" style="color:var(--mut)"/></marker></defs>${edgeSVG}${nodeSVG}
+       <text x="${nx(0)}" y="${ny+32}" text-anchor="middle" style="font-size:10px;fill:var(--mut)">start of show</text></svg>
+     ${stageHTML(ui.c,ids,true)}
+   </div>
+   <div class="panel">
+     ${se?`<div class="lbl">Transition</div>
+       <div><b>→ ${se.value}</b> <span class="muted">for ${se.who}</span></div>
+       <div class="row"><span>At</span><span><input type="number" min="1" max="${LAST}" value="${se.at}" data-f="at"> <span class="muted small">${where(se.at)}</span></span></div>
+       <div class="row"><span>Change takes</span><span><input type="number" min="1" value="${se.over}" data-f="over"> ct</span></div>
+       <div class="row"><span>Comes back</span><span><button class="${se.len===null?"on":""}" data-f="lasting">Never</button> <button class="${se.len!==null?"on":""}" data-f="mom">After</button>${se.len!==null?` <input type="number" min="1" value="${se.len}" data-f="len">`:""}</span></div>
+       <div class="row"><button data-f="del">Delete transition</button></div>`
+     :ui.selNode?`<div class="lbl">State</div><div><b>${ui.selNode}</b></div>
+       <div class="muted small">Entered ${list.filter(q=>q.value===ui.selNode).map(q=>where(q.at)).join(", ")||"at the start (default)"}</div>`
+     :`<div class="lbl">Selected</div><div class="muted small">Click a state or an arrow.</div>`}
+     <div class="lbl">Go to a state at ${where(ui.c)}</div>
+     <div class="chips">${(vals||[]).map(v=>`<button data-goto="${v}">${v}</button>`).join("")||`<span class="muted small">Nothing fits.</span>`}</div>
+     <div class="muted small" style="margin-top:6px">Adds an arrow from wherever ${ui.who} are now.</div>
+   </div></div>`;
+}
+// ---------- B: cue stack ----------
+function renderB(){
+  const rows=cues.filter(q=>ui.stackFilter==="all"||q.type===ui.stackFilter).sort((a,b)=>a.at-b.at||a.id-b.id);
+  const nextQ=rows.find(q=>q.at>ui.c);
+  const sel=cues.find(q=>q.id===ui.selCue);
+  const vals=sel?(sel.type==="position"?positionsAt(sel.ids,sel.at):valuesFor(sel.ids,sel.type)):[];
+  return `<div class="app" style="grid-template-columns:1fr 260px">
+   <div class="panel">
+     <div class="row" style="margin-bottom:8px"><div class="chips">${["all",...TYPES].map(t=>`<button class="${ui.stackFilter===t?"on":""}" data-filter="${t}">${t==="all"?"All":TNAME[t]}</button>`).join("")}</div>
+       <span><b>${where(ui.c)}</b> <button class="go" data-act="go">GO ▸</button></span></div>
+     <table><thead><tr><th>#</th><th>When</th><th>Who</th><th>What</th><th>Change takes</th><th>Lasts</th></tr></thead><tbody>
+     ${rows.map((q,i)=>`<tr data-cue="${q.id}" class="${ui.selCue===q.id?"sel":""} ${nextQ&&nextQ.id===q.id?"next":""} ${q.at<=ui.c?"past":""}" style="cursor:pointer">
+       <td>${i+1}</td><td>${where(q.at)}</td><td>${q.who}</td>
+       <td><span class="dot" style="background:var(--c-${q.type})"></span>${TNAME[q.type]} → <b>${q.value}</b></td>
+       <td>${q.over>1?q.over+" ct":"instant"}</td><td>${q.len===null?"until next":q.len+" ct, then back"}</td></tr>`).join("")}
+     </tbody></table>
+     <div class="muted small" style="margin:8px 0">GO jumps to the next cue's count, like a lighting desk. The highlighted bar marks the next one.</div>
+     ${stageHTML(ui.c,sel?sel.ids:[],false)}
+   </div>
+   <div class="panel">
+     ${sel?`<div class="lbl">Cue ${rows.indexOf(sel)+1}</div>
+       <div><span class="dot" style="background:var(--c-${sel.type})"></span><b>${TNAME[sel.type]}</b> · ${sel.who}</div>
+       <div class="lbl">Value</div><div class="chips">${vals.map(v=>`<button class="${v===sel.value?"on":""}" data-sval="${v}">${v}</button>`).join("")}</div>
+       <div class="row"><span>At</span><span><input type="number" min="1" max="${LAST}" value="${sel.at}" data-f="at"></span></div>
+       <div class="row"><span>Change takes</span><span><input type="number" min="1" value="${sel.over}" data-f="over"> ct</span></div>
+       <div class="row"><span>Lasts</span><span><button class="${sel.len===null?"on":""}" data-f="lasting">Until next</button> <button class="${sel.len!==null?"on":""}" data-f="mom">For</button>${sel.len!==null?` <input type="number" min="1" value="${sel.len}" data-f="len">`:""}</span></div>
+       <div class="row"><button data-f="del">Delete cue</button></div>`
+     :`<div class="lbl">Cue</div><div class="muted small">Click a row to edit it.</div>`}
+     <div class="lbl">Add a cue at ${where(ui.c)}</div>
+     <div class="small muted">Who</div><div class="chips">${GROUPS.slice(0,5).map(g=>`<button class="${ui.who===g.name?"on":""}" data-who="${g.name}">${g.name}</button>`).join("")}</div>
+     <div class="small muted" style="margin-top:6px">What</div>
+     <div class="chips">${TYPES.map(t=>`<button class="${ui.type===t?"on":""}" data-type="${t}">${TNAME[t]}</button>`).join("")}</div>
+     <div class="chips" style="margin-top:6px">${((ui.type==="position"?positionsAt(groupIds(),ui.c):valuesFor(groupIds(),ui.type))||[]).map(v=>`<button data-add="${v}">+ ${v}</button>`).join("")}</div>
+   </div></div>`;
+}
+// ---------- C: rig controller ----------
+function renderC(){
+  const ids=groupIds();
+  const ctl=t=>{
+    const fits=ids.filter(i=>takes(i,t));if(!fits.length)return "";
+    const res=fits.map(i=>resolve(i,t,ui.c));const vals=[...new Set(res.map(r=>r.value))];
+    const keyed=cues.find(q=>q.type===t&&q.at===ui.c&&q.who===ui.who);
+    const src=res[0].cue?`${res[0].cue.who} · ${where(res[0].cue.at)}${res[0].cue.len!==null?` for ${res[0].cue.len}`:""}`:res[0].def;
+    const keys=cues.filter(q=>q.type===t&&q.ids.some(i=>ids.includes(i))).map(q=>q.at).sort((a,b)=>a-b);
+    const prevK=[...keys].reverse().find(k=>k<ui.c),nextK=keys.find(k=>k>ui.c);
+    const choices=t==="position"?positionsAt(fits,ui.c):valuesFor(fits,t);
+    const body=t==="facing"?`<div class="dial">${FACE.map((f,i)=>{const pos=[["top:-2px;left:50%;transform:translateX(-50%)"],["right:-26px;top:50%;transform:translateY(-50%)"],["bottom:-2px;left:50%;transform:translateX(-50%)"],["left:-26px;top:50%;transform:translateY(-50%)"]][i];return `<button style="${pos}" class="${vals.length===1&&vals[0]===f?"on":""}" data-set="${t}|${f}">${f}</button>`}).join("")}</div>`
+      :`<div class="chips">${choices.map(v=>`<button class="${vals.length===1&&vals[0]===v?"on":""}" data-set="${t}|${v}">${v}</button>`).join("")}</div>`;
+    return `<div class="ctl"><h4><span><span class="dot" style="background:var(--c-${t})"></span>${TNAME[t]}</span>
+      <span><span class="key" title="previous key" data-jump="${prevK||""}" style="opacity:${prevK?1:.3}">⏮</span>
+      <span class="key ${keyed?"keyed":""}" title="${keyed?"a cue sits on this count: click to remove it":"inherited: no cue on this count"}" data-unkey="${keyed?keyed.id:""}">${keyed?"◆":"◇"}</span>
+      <span class="key" title="next key" data-jump="${nextK||""}" style="opacity:${nextK?1:.3}">⏭</span></span></h4>
+      ${body}<div class="why ${vals.length>1?"mixed":""}">${vals.length>1?`Mixed: ${vals.join(" / ")}`:`${keyed?"Keyed here":"From"}: ${keyed?`${keyed.who}${keyed.len!==null?`, for ${keyed.len} ct`:""}`:src}`}</div></div>`};
+  return `<div class="app" style="grid-template-columns:1fr 280px">
+   <div class="panel">
+     ${scrubHTML()}
+     <div class="chips" style="margin-bottom:8px">${GROUPS.map(g=>`<button class="${ui.who===g.name?"on":""}" data-who="${g.name}">${g.name}</button>`).join("")}</div>
+     ${stageHTML(ui.c,ids,true)}
+     <div class="muted small" style="margin-top:8px">Scrub to a count, pick who (or click performers), then set the controls on the right. Like auto-key in animation software, every change keys a cue on this count: ◆ means a cue sits here, ◇ means the value is inherited. ⏮ ⏭ jump between keys.</div>
+     <div class="lbl">Keys on ${where(ui.c)}</div>
+     <div class="small">${cues.filter(q=>q.at===ui.c).map(q=>`<div><span class="dot" style="background:var(--c-${q.type})"></span>${q.who}: ${TNAME[q.type]} → ${q.value}${q.len!==null?` (for ${q.len})`:""}</div>`).join("")||`<span class="muted">None</span>`}</div>
+   </div>
+   <div class="panel">
+     <div class="lbl">${ui.who} at ${where(ui.c)}</div>
+     <div class="row" style="margin-bottom:8px"><span>Hold, then return</span><span><button class="${ui.hold?"on":""}" data-act="hold">${ui.hold?"On":"Off"}</button>${ui.hold?` <input type="number" min="1" value="${ui.holdLen}" data-act="holdlen"> ct`:""}</span></div>
+     ${TYPES.map(ctl).join("")}
+   </div></div>`;
+}
+// ---------- wiring ----------
+const root=document.getElementById("root");
+function render(){
+  root.innerHTML=({A:renderA,B:renderB,C:renderC})[ui.variant]();
+  document.getElementById("vname").textContent=`${ui.variant} (${VARIANTS[ui.variant]})`;
+  document.getElementById("state").textContent=JSON.stringify({ui:{variant:ui.variant,count:ui.c,where:where(ui.c),who:ui.who,type:ui.type},cues:[...cues].sort((a,b)=>a.at-b.at).map(({ids,...q})=>({...q,where:where(q.at)}))},null,1);
+}
+const cycle=d=>{const k=Object.keys(VARIANTS);ui.variant=k[(k.indexOf(ui.variant)+d+k.length)%k.length];location.hash=ui.variant;render()};
+document.getElementById("prev").onclick=()=>cycle(-1);document.getElementById("next").onclick=()=>cycle(1);
+document.getElementById("stbtn").onclick=()=>{const s=document.getElementById("state");s.style.display=s.style.display==="block"?"none":"block"};
+addEventListener("keydown",e=>{if(e.target.matches("input,textarea,[contenteditable]"))return;if(e.key==="ArrowLeft")cycle(-1);if(e.key==="ArrowRight")cycle(1)});
+const editing=()=>cues.find(q=>q.id===(ui.variant==="A"?ui.selEdge:ui.selCue));
+root.addEventListener("click",e=>{
+  const t=e.target.closest("[data-who],[data-type],[data-node],[data-edge],[data-goto],[data-cue],[data-filter],[data-sval],[data-add],[data-set],[data-jump],[data-unkey],[data-pick],[data-act],[data-f]");if(!t)return;
+  const d=t.dataset;
+  if(d.who){ui.who=d.who;ui.selNode=ui.selEdge=null}
+  else if(d.type){ui.type=d.type;ui.selNode=ui.selEdge=null}
+  else if(d.node){ui.selNode=d.node;ui.selEdge=null}
+  else if(d.edge){ui.selEdge=+d.edge;ui.selNode=null;ui.c=cues.find(q=>q.id===+d.edge).at}
+  else if(d.goto){const q=setCue({type:ui.type,who:ui.who,ids:groupIds(),at:ui.c,value:d.goto});if(q)ui.selEdge=q.id}
+  else if(d.cue){ui.selCue=+d.cue;ui.c=cues.find(q=>q.id===+d.cue).at}
+  else if(d.filter)ui.stackFilter=d.filter;
+  else if(d.sval)editing().value=d.sval;
+  else if(d.add){const q=setCue({type:ui.type,who:ui.who,ids:groupIds(),at:ui.c,value:d.add});if(q)ui.selCue=q.id}
+  else if(d.set){const[ty,v]=d.set.split("|");setCue({type:ty,who:ui.who,ids:groupIds(),at:ui.c,value:v,len:ui.hold?ui.holdLen:null})}
+  else if(d.jump){if(d.jump)ui.c=+d.jump}
+  else if(d.unkey!==undefined){if(d.unkey)cues=cues.filter(q=>q.id!==+d.unkey)}
+  else if(d.pick){const g=GROUPS.find(g=>g.ids.length===1&&g.ids[0]===d.pick);ui.who=g?g.name:d.pick}
+  else if(d.act==="cminus")ui.c=Math.max(1,ui.c-1);
+  else if(d.act==="cplus")ui.c=Math.min(LAST,ui.c+1);
+  else if(d.act==="go"){const n=cues.filter(q=>q.at>ui.c).sort((a,b)=>a.at-b.at)[0];if(n){ui.c=n.at;ui.selCue=n.id}}
+  else if(d.act==="hold")ui.hold=!ui.hold;
+  else if(d.f==="lasting")editing().len=null;
+  else if(d.f==="mom"){const q=editing();if(q.len===null)q.len=4}
+  else if(d.f==="del"){const q=editing();cues=cues.filter(x=>x!==q);ui.selEdge=ui.selCue=null}
+  else return;
+  render();
+});
+root.addEventListener("input",e=>{
+  const d=e.target.dataset;
+  if(d.act==="scrub"){ui.c=+e.target.value;render();return}
+  if(d.act==="holdlen"){ui.holdLen=Math.max(1,+e.target.value||1);return}
+  if(d.f&&editing()){const q=editing();q[d.f]=Math.max(1,+e.target.value||1);if(d.f==="at")ui.c=q.at}
+});
+root.addEventListener("change",()=>render());
+render();
+</script>
+</body>
+</html>

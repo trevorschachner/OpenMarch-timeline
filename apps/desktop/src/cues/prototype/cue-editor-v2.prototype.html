@@ -1,0 +1,300 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cue editor prototype v2</title>
+<!--
+  PROTOTYPE, throw away. Round 2 of "a cue editor that isn't the timeline". Each variant copies a
+  tool that already solves "a value holds until something changes it":
+  D: Tracking sheet, after ETC Eos's blind spreadsheet (cues down, channels across; changes bright,
+     tracked values dim) and the set-by-set visual plan band staff write.
+  E: Storyboard, after printed drill charts: the show as a strip of moments, each a picture of the
+     field with what changes; pick one and edit on its picture.
+  F: Looks, after lighting presets and Blender's pose library: name a combination once ("Ballad":
+     horns down, face back), apply it to groups at counts, and edit the look to change every use.
+  In memory only.
+-->
+<style>
+:root{
+  --fg:var(--foreground,#1d1d24);--mut:var(--muted-foreground,#6b6b78);--card-bg:var(--card,#fff);
+  --bd:var(--border,#dcdce3);--pri:var(--primary,#6442ff);--pri-fg:var(--primary-foreground,#fff);--warn:var(--warning,#c77700);
+  --c-equipment:#2f9e6e;--c-position:#d08a00;--c-facing:#3a7bd5;--c-visible:#9b59b6;
+}
+*{box-sizing:border-box}
+body{margin:0;font:13px/1.4 var(--font-sans,system-ui,sans-serif);color:var(--fg)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--bd);border-radius:999px;padding:3px 10px;cursor:pointer}
+button:hover{border-color:var(--pri)}
+button.on{background:var(--pri);color:var(--pri-fg);border-color:var(--pri)}
+.wrap{padding-bottom:64px}
+.ref{font-size:11.5px;color:var(--mut);margin:0 0 8px;padding:6px 10px;border-left:3px solid var(--pri);background:color-mix(in srgb,var(--pri) 7%,transparent);border-radius:0 6px 6px 0}
+.ref b{color:var(--fg)}
+.panel{background:var(--card-bg);border:1px solid var(--bd);border-radius:10px;padding:12px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.lbl{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);margin:10px 0 6px}
+.lbl:first-child{margin-top:0}
+.muted{color:var(--mut)}.small{font-size:11.5px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;vertical-align:middle;margin-right:4px}
+input[type=number]{width:52px;font:inherit;color:inherit;background:transparent;border:1px solid var(--bd);border-radius:6px;padding:2px 6px}
+/* switcher */
+.sw{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;background:#111;color:#fff;border-radius:999px;padding:6px 10px;box-shadow:0 6px 24px rgba(0,0,0,.35);z-index:10;font-size:12.5px}
+.sw button{color:#fff;border-color:#444;padding:2px 10px}
+.sw .name{min-width:180px;text-align:center}
+.state{position:fixed;right:10px;bottom:60px;width:330px;max-height:300px;overflow:auto;background:#111;color:#cfe;font:11px/1.35 ui-monospace,monospace;padding:10px;border-radius:8px;white-space:pre;display:none;z-index:9}
+/* field glyphs */
+.fld{position:relative;border-radius:6px;border:1px solid var(--bd);background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--bd) calc(10% - 1px) 10%)}
+.pf{position:absolute;transform:translate(-50%,-50%);text-align:center;cursor:pointer}
+.pf .b{border-radius:50%;border:1.5px solid var(--fg);display:grid;place-items:center;position:relative;background:var(--card-bg)}
+.pf .r{position:absolute;inset:-8px;pointer-events:none}
+.pf .n{position:absolute;left:50%;top:0;margin-left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:6px solid var(--fg)}
+.pf.off{opacity:.2}.pf.sel .b{outline:2.5px solid var(--pri);outline-offset:2px}
+.pf .chg{border-color:var(--pri);border-width:2.5px}
+.pf .id{font-size:9px;margin-top:9px}
+/* D sheet */
+.sheet{width:100%;border-collapse:separate;border-spacing:0}
+.sheet th{position:sticky;top:0;background:var(--card-bg);font-size:11.5px;text-align:left;padding:5px 8px;border-bottom:1px solid var(--bd)}
+.sheet td{padding:4px 8px;border-bottom:1px solid var(--bd);vertical-align:top;font-size:12.5px}
+.sheet td.when{white-space:nowrap;color:var(--mut);width:90px}
+.sheet tr.page td{background:color-mix(in srgb,var(--fg) 6%,transparent);font-weight:600;font-size:11.5px;color:var(--fg)}
+.cell{cursor:pointer;border-radius:5px;padding:2px 4px;margin:-2px -4px}
+.cell:hover{background:color-mix(in srgb,var(--pri) 10%,transparent)}
+.cell.sel{outline:2px solid var(--pri)}
+.chg{font-weight:650}
+.trk{color:var(--mut);opacity:.6}
+.mom{border:1px dashed currentColor;border-radius:4px;padding:0 4px}
+.ret{font-style:italic;color:var(--mut)}
+.pop{position:absolute;z-index:5;background:var(--card-bg);border:1px solid var(--bd);border-radius:10px;padding:10px;box-shadow:0 8px 28px rgba(0,0,0,.25);width:250px}
+/* E storyboard */
+.strip{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px}
+.card{flex:0 0 150px;border:1px solid var(--bd);border-radius:8px;padding:6px;cursor:pointer;background:var(--card-bg)}
+.card.sel{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri)}
+.card h5{margin:0 0 4px;font-size:11.5px;display:flex;justify-content:space-between}
+.card ul{margin:4px 0 0;padding:0;list-style:none;font-size:10.5px;line-height:1.35}
+.card.add{display:grid;place-items:center;color:var(--mut);border-style:dashed}
+/* F looks */
+.look{border:1px solid var(--bd);border-radius:8px;padding:6px 8px;margin-bottom:6px;cursor:pointer}
+.look.sel{border-color:var(--pri);box-shadow:0 0 0 2px var(--pri)}
+.seq{display:flex;align-items:center;gap:4px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--bd)}
+.seq .g{width:84px;font-weight:600;font-size:12px}
+.step{border:1px solid var(--bd);border-radius:999px;padding:2px 8px;font-size:11.5px;cursor:pointer}
+.step.sel{outline:2px solid var(--pri)}
+.arrow{color:var(--mut);font-size:11px}
+@media (max-width:760px){.two{grid-template-columns:1fr!important}}
+</style>
+</head>
+<body>
+<div class="wrap" id="root"></div>
+<div class="state" id="state"></div>
+<div class="sw"><button id="prev">←</button><span class="name" id="vname"></span><button id="next">→</button><button id="stbtn">State</button></div>
+<script>
+// ---------- shared model ----------
+const PAGES=[{name:"1",from:1},{name:"2",from:17},{name:"3",from:33}];const LAST=48;
+const pageOf=c=>{let p=PAGES[0];for(const q of PAGES)if(c>=q.from)p=q;return p};
+const where=c=>`pg ${pageOf(c).name} ct ${c-pageOf(c).from+1}`;
+const PERF=[{id:"T1",sec:"Trumpet",x:12},{id:"T2",sec:"Trumpet",x:21},{id:"T3",sec:"Trumpet",x:30},{id:"R1",sec:"Rifle",x:44},{id:"R2",sec:"Rifle",x:53},{id:"F1",sec:"Flag",x:67},{id:"F2",sec:"Flag",x:76},{id:"P1",sec:"Prop",x:91}];
+const GROUPS=[{name:"Trumpets",ids:["T1","T2","T3"]},{name:"Rifles",ids:["R1","R2"]},{name:"Flags",ids:["F1","F2"]},{name:"Ramp",ids:["P1"]}];
+const TYPES=["equipment","position","facing","visible"];
+const TN={equipment:"Equipment",position:"Position",facing:"Facing",visible:"Visible"};
+const isProp=id=>id==="P1";const takes=(id,t)=>isProp(id)?(t==="facing"||t==="visible"):true;
+const EQUIP={Trumpet:["Trumpet","Nothing"],Rifle:["Rifle","Flag","Sabre","Nothing"],Flag:["Flag","Rifle","Sabre","Nothing"]};
+const POS={Trumpet:["Horns up","Horns down","Trail"],Rifle:["Right flat","Port","Present","Toss"],Flag:["Carry","Port","Drop spin","Toss"],Sabre:["Carry","Salute","Toss"],Nothing:[]};
+const FACE=["Front","Side 2","Back","Side 1"];
+const perf=id=>PERF.find(p=>p.id===id);
+let cues=[
+ {id:1,type:"position",who:"Trumpets",ids:["T1","T2","T3"],at:5,value:"Horns up",len:null,over:1},
+ {id:2,type:"position",who:"Trumpets",ids:["T1","T2","T3"],at:17,value:"Horns down",len:null,over:2},
+ {id:3,type:"position",who:"Trumpets",ids:["T1","T2","T3"],at:25,value:"Horns up",len:4,over:1},
+ {id:4,type:"facing",who:"Rifles",ids:["R1","R2"],at:9,value:"Back",len:null,over:4},
+ {id:5,type:"facing",who:"Flags",ids:["F1","F2"],at:9,value:"Back",len:null,over:4},
+ {id:6,type:"position",who:"Rifles",ids:["R1","R2"],at:21,value:"Toss",len:3,over:1},
+ {id:7,type:"equipment",who:"Flags",ids:["F1","F2"],at:29,value:"Rifle",len:null,over:1},
+ {id:8,type:"facing",who:"Rifles",ids:["R1","R2"],at:33,value:"Front",len:null,over:2},
+ {id:9,type:"facing",who:"Flags",ids:["F1","F2"],at:33,value:"Front",len:null,over:2},
+ {id:10,type:"visible",who:"Ramp",ids:["P1"],at:41,value:"Hidden",len:null,over:1},
+];let nextId=11;
+function resolve(id,t,c,list=cues){
+  const live=list.filter(q=>q.type===t&&q.ids.includes(id)&&q.at<=c&&(q.len===null||c<q.at+q.len));
+  live.sort((a,b)=>a.at-b.at||b.ids.length-a.ids.length||a.id-b.id);const w=live[live.length-1];
+  if(w)return{value:w.value,cue:w};
+  if(t==="position"){const e=resolve(id,"equipment",c,list).value;return{value:(POS[e]||[])[0]||"—",cue:null}}
+  if(t==="equipment")return{value:({Trumpet:"Trumpet",Rifle:"Rifle",Flag:"Flag"})[perf(id).sec],cue:null};
+  return{value:t==="facing"?"Front":"Visible",cue:null};
+}
+const choices=(ids,t,c,list=cues)=>{
+  if(t==="facing")return FACE;if(t==="visible")return["Visible","Hidden"];
+  const real=ids.filter(i=>!isProp(i));
+  if(t==="equipment")return[...new Set(real.flatMap(i=>EQUIP[perf(i).sec]||[]))];
+  return[...new Set(real.flatMap(i=>POS[resolve(i,"equipment",c,list).value]||[]))];
+};
+function setCue(t,who,ids,at,value,len=null,over=1){
+  ids=ids.filter(i=>takes(i,t));if(!ids.length)return null;
+  const same=cues.find(q=>q.type===t&&q.at===at&&q.who===who);
+  if(same){Object.assign(same,{value,len,over});return same}
+  const q={id:nextId++,type:t,who,ids,at,value,len,over};cues.push(q);return q;
+}
+const glyph={"Horns up":"↑","Horns down":"↓","Trail":"→","Right flat":"/","Port":"\\","Present":"|","Toss":"✺","Carry":"⚑","Drop spin":"↻","Salute":"⟋"};
+function field(c,{h=140,size=22,sel=[],changed=[],list=cues,pick=false}={}){
+  return `<div class="fld" style="height:${h}px">${PERF.map(p=>{
+    const vis=resolve(p.id,"visible",c,list).value==="Visible";const f=resolve(p.id,"facing",c,list).value;
+    const deg={Front:0,"Side 2":90,Back:180,"Side 1":270}[f];const pos=isProp(p.id)?"▭":(glyph[resolve(p.id,"position",c,list).value]||"·");
+    return `<div class="pf ${vis?"":"off"} ${sel.includes(p.id)?"sel":""}" style="left:${p.x}%;top:50%" ${pick?`data-pick="${p.id}"`:""}>
+      <div class="b ${changed.includes(p.id)?"chg":""}" style="width:${size}px;height:${size}px;font-size:${size*.5}px"><div class="r" style="transform:rotate(${deg}deg)"><div class="n"></div></div>${pos}</div>
+      <div class="id">${p.id}</div></div>`}).join("")}</div>`;
+}
+const groupVal=(g,t,c,list=cues)=>{const ids=g.ids.filter(i=>takes(i,t));if(!ids.length)return null;const r=ids.map(i=>resolve(i,t,c,list));const vals=[...new Set(r.map(x=>x.value))];return{vals,cue:r[0].cue,mixed:vals.length>1}};
+const ui={v:location.hash.replace("#","")||"D",sheetType:"position",pop:null,moment:21,sel:["T1","T2","T3"],look:"Ballad",app:null,fWho:"Trumpets",fAt:21,fLen:null};
+const NAMES={D:"Tracking sheet",E:"Storyboard",F:"Looks"};
+
+// ---------- D: tracking sheet ----------
+function momentsOf(list=cues){const s=new Set(PAGES.map(p=>p.from));for(const q of list){s.add(q.at);if(q.len!==null&&q.at+q.len<=LAST)s.add(q.at+q.len)}return[...s].sort((a,b)=>a-b)}
+function renderD(){
+  const t=ui.sheetType;const rows=momentsOf().filter(c=>t==="all"||PAGES.some(p=>p.from===c)||cues.some(q=>(q.type===t)&&(q.at===c||(q.len!==null&&q.at+q.len===c))));
+  let body="";let lastPage=null;
+  for(const c of rows){
+    const p=pageOf(c);if(p!==lastPage){body+=`<tr class="page"><td colspan="${GROUPS.length+1}">Page ${p.name} · counts ${p.from}–${Math.min(LAST,p.from+15)}</td></tr>`;lastPage=p}
+    body+=`<tr><td class="when">${where(c)}</td>${GROUPS.map(g=>{
+      const types=t==="all"?TYPES:[t];
+      const parts=types.map(ty=>{
+        const gv=groupVal(g,ty,c);if(!gv)return"";
+        const here=cues.find(q=>q.type===ty&&q.at===c&&q.ids.some(i=>g.ids.includes(i)));
+        const back=cues.find(q=>q.type===ty&&q.len!==null&&q.at+q.len===c&&q.ids.some(i=>g.ids.includes(i)));
+        const txt=gv.mixed?`mixed (${gv.vals.join(" / ")})`:gv.vals[0];
+        const pre=t==="all"?`<span class="dot" style="background:var(--c-${ty})"></span>`:"";
+        if(here)return`<div class="chg" style="color:var(--c-${ty})">${pre}<span class="${here.len!==null?"mom":""}">${txt}${here.over>1?` <span class="small">over ${here.over}</span>`:""}${here.len!==null?` <span class="small">for ${here.len} ↺</span>`:""}</span>${here.who!==g.name?` <span class="small muted">(${here.who})</span>`:""}</div>`;
+        if(back)return`<div class="ret">${pre}↺ back to ${txt}</div>`;
+        return t==="all"?"":`<div class="trk">${txt}</div>`;
+      }).join("");
+      const sel=ui.pop&&ui.pop.g===g.name&&ui.pop.c===c;
+      return `<td><div class="cell ${sel?"sel":""}" data-cell="${g.name}|${c}">${parts||`<span class="trk">·</span>`}</div></td>`}).join("")}</tr>`;
+  }
+  let pop="";
+  if(ui.pop){const g=GROUPS.find(x=>x.name===ui.pop.g);const ty=t==="all"?(ui.pop.ty||"position"):t;const opts=choices(g.ids,ty,ui.pop.c);
+    pop=`<div class="pop" style="left:${ui.pop.x}px;top:${ui.pop.y}px"><div class="lbl">${g.name} · ${where(ui.pop.c)}</div>
+    ${t==="all"?`<div class="chips" style="margin-bottom:6px">${TYPES.filter(x=>g.ids.some(i=>takes(i,x))).map(x=>`<button class="${x===ty?"on":""}" data-popty="${x}">${TN[x]}</button>`).join("")}</div>`:""}
+    <div class="chips">${opts.map(v=>`<button data-popset="${ty}|${v}">${v}</button>`).join("")}</div>
+    <div class="small" style="margin-top:8px">Then <button data-poplen="null" class="${ui.pop.len==null?"on":""}">hold until changed</button> <button data-poplen="4" class="${ui.pop.len!=null?"on":""}">come back after</button>${ui.pop.len!=null?` <input type="number" min="1" value="${ui.pop.len}" data-poplenv> ct`:""}</div>
+    ${cues.some(q=>q.type===ty&&q.at===ui.pop.c&&q.who===g.name)?`<div style="margin-top:8px"><button data-popdel="${ty}">Clear this change</button></div>`:""}</div>`}
+  return `<div class="ref">Modeled on <b>ETC Eos's tracking spreadsheet</b> and the set-by-set <b>visual plan</b> band staff write. Counts run down the page and groups run across. A value holds ("tracks") until a row changes it: <b>changes are bright</b>, tracked values are dim, and a momentary change shows its own <i>↺ back</i> row. Click any cell to change that group from that count.</div>
+   <div class="panel" style="position:relative">
+     <div class="chips" style="margin-bottom:8px">${["all",...TYPES].map(x=>`<button class="${ui.sheetType===x?"on":""}" data-sheet="${x}">${x==="all"?"Every change":TN[x]}</button>`).join("")}
+       <span class="small muted" style="margin-left:8px">Add a row at count <input type="number" min="1" max="${LAST}" placeholder="21" data-addrow></span></div>
+     <table class="sheet"><thead><tr><th>When</th>${GROUPS.map(g=>`<th>${g.name} <span class="muted">${g.ids.length}</span></th>`).join("")}</tr></thead><tbody>${body}</tbody></table>
+     ${pop}
+   </div>`;
+}
+// ---------- E: storyboard ----------
+function renderE(){
+  const ms=momentsOf();const c=ui.moment;
+  const changes=m=>cues.filter(q=>q.at===m);
+  const cards=ms.map(m=>{const ch=changes(m);const rets=cues.filter(q=>q.len!==null&&q.at+q.len===m);
+    return `<div class="card ${m===c?"sel":""}" data-moment="${m}"><h5><span>${where(m)}</span>${PAGES.some(p=>p.from===m)?`<span class="muted">set ${pageOf(m).name}</span>`:""}</h5>
+     ${field(m,{h:46,size:11,changed:ch.flatMap(q=>q.ids),list:cues})}
+     <ul>${ch.map(q=>`<li><span class="dot" style="background:var(--c-${q.type})"></span>${q.who}: ${q.value}${q.len!==null?` ×${q.len}`:""}</li>`).join("")}${rets.map(q=>`<li class="ret">${q.who} back</li>`).join("")}${!ch.length&&!rets.length?`<li class="muted">no change</li>`:""}</ul></div>`}).join("");
+  const ids=ui.sel;const fits=t=>ids.filter(i=>takes(i,t));
+  const rows=TYPES.filter(t=>fits(t).length).map(t=>{const vals=[...new Set(fits(t).map(i=>resolve(i,t,c).value))];const here=cues.find(q=>q.type===t&&q.at===c&&q.ids.some(i=>ids.includes(i)));
+    return `<div style="margin-bottom:8px"><div class="small"><span class="dot" style="background:var(--c-${t})"></span><b>${TN[t]}</b> <span class="muted">${here?`changes here (${here.who})`:vals.length>1?"mixed":"held from before"}</span></div>
+     <div class="chips" style="margin-top:4px">${choices(ids,t,c).map(v=>`<button class="${vals.length===1&&vals[0]===v?"on":""}" data-eset="${t}|${v}">${v}</button>`).join("")}</div></div>`}).join("");
+  const whoName=GROUPS.find(g=>g.ids.length===ids.length&&g.ids.every(i=>ids.includes(i)))?.name||ids.join(", ");
+  return `<div class="ref">Modeled on <b>printed drill charts and film storyboards</b>: the show is a strip of moments (every set, plus every count where something changes). Each card is a picture of the field with what changes there, and changed performers are ringed. Pick a card, click performers on its picture, and choose values. Edits land on that card's count.</div>
+   <div class="strip">${cards}<div class="card add" data-addmoment>+ moment<br><span class="small">at count <input type="number" min="1" max="${LAST}" value="${Math.min(LAST,c+1)}" data-newm style="width:44px"></span></div></div>
+   <div class="two" style="display:grid;grid-template-columns:1fr 250px;gap:10px;margin-top:8px">
+     <div class="panel"><div class="lbl">${where(c)} · click performers to pick who</div>${field(c,{h:170,size:28,sel:ids,changed:changes(c).flatMap(q=>q.ids),pick:true})}
+       <div class="chips" style="margin-top:8px">${GROUPS.map(g=>`<button class="${whoName===g.name?"on":""}" data-egroup="${g.name}">${g.name}</button>`).join("")}</div></div>
+     <div class="panel"><div class="lbl">${whoName} here</div>${rows||`<span class="muted small">Pick performers.</span>`}</div>
+   </div>`;
+}
+// ---------- F: looks ----------
+let LOOKS=[
+ {name:"Horns up",vals:{position:{Trumpet:"Horns up"}}},
+ {name:"Ballad",vals:{position:{Trumpet:"Horns down",Rifle:"Port",Flag:"Port"},facing:{"*":"Back"}}},
+ {name:"Hit",vals:{position:{Trumpet:"Horns up",Rifle:"Present",Flag:"Carry"},facing:{"*":"Front"}}},
+ {name:"Rifle toss",vals:{position:{Rifle:"Toss"}},len:3},
+ {name:"Flags pick up rifles",vals:{equipment:{Flag:"Rifle"}}},
+];
+let apps=[
+ {id:1,who:"Trumpets",at:5,look:"Horns up",len:null},{id:2,who:"Trumpets",at:17,look:"Ballad",len:null,over:2},
+ {id:3,who:"Rifles",at:17,look:"Ballad",len:null},{id:4,who:"Flags",at:17,look:"Ballad",len:null},
+ {id:5,who:"Rifles",at:21,look:"Rifle toss",len:3},{id:6,who:"Flags",at:29,look:"Flags pick up rifles",len:null},
+ {id:7,who:"Trumpets",at:33,look:"Hit",len:null},{id:8,who:"Rifles",at:33,look:"Hit",len:null},{id:9,who:"Flags",at:33,look:"Hit",len:null},
+];let nextApp=10;
+function lookCues(){
+  const out=[];let n=1000;
+  for(const a of apps){const L=LOOKS.find(l=>l.name===a.look);if(!L)continue;const g=GROUPS.find(x=>x.name===a.who);
+    for(const [t,bySec] of Object.entries(L.vals)){const ids=g.ids.filter(i=>takes(i,t)&&(bySec["*"]||bySec[perf(i).sec]));
+      for(const i of ids)out.push({id:n++,type:t,who:a.who,ids:[i],at:a.at,value:bySec[perf(i).sec]||bySec["*"],len:a.len??L.len??null,over:a.over||1,app:a.id})}}
+  return out;
+}
+function renderF(){
+  const lc=lookCues();const L=LOOKS.find(l=>l.name===ui.look);
+  const uses=apps.filter(a=>a.look===ui.look);
+  const lookList=LOOKS.map(l=>{const n=apps.filter(a=>a.look===l.name).length;return `<div class="look ${l.name===ui.look?"sel":""}" data-look="${l.name}"><b>${l.name}</b> <span class="small muted">· used ${n}×${l.len?` · ${l.len} ct then back`:""}</span>
+    <div class="small muted">${Object.entries(l.vals).map(([t,v])=>`<span class="dot" style="background:var(--c-${t})"></span>${Object.entries(v).map(([s,x])=>`${s==="*"?"all":s}: ${x}`).join(", ")}`).join(" · ")}</div></div>`}).join("");
+  const seqs=GROUPS.map(g=>{const mine=apps.filter(a=>a.who===g.name).sort((a,b)=>a.at-b.at);
+    return `<div class="seq"><span class="g">${g.name}</span><span class="step muted" style="border-style:dashed">Start: defaults</span>${mine.map(a=>`<span class="arrow">→ ${where(a.at)}</span><span class="step ${ui.app===a.id?"sel":""}" data-app="${a.id}" style="${a.look===ui.look?"background:color-mix(in srgb,var(--pri) 15%,transparent)":""}">${a.look}${(a.len??LOOKS.find(l=>l.name===a.look)?.len)?" ↺":""}</span>`).join("")}</div>`}).join("");
+  const editor=L?Object.entries(L.vals).map(([t,v])=>Object.entries(v).map(([s,x])=>{const opts=t==="facing"?FACE:t==="visible"?["Visible","Hidden"]:t==="equipment"?(EQUIP[s]||[]):(POS[s]||POS.Trumpet);
+    return `<div class="small" style="margin-bottom:6px"><span class="dot" style="background:var(--c-${t})"></span>${TN[t]} · ${s==="*"?"everyone":s}<div class="chips" style="margin-top:3px">${opts.map(o=>`<button class="${o===x?"on":""}" data-lset="${t}|${s}|${o}">${o}</button>`).join("")}</div></div>`}).join("")).join(""):"";
+  return `<div class="ref">Modeled on <b>lighting presets</b> and <b>Blender's pose library</b>: name a combination once ("Ballad": horns down, guard at port, face back), then apply it to groups at counts. Each group's row reads as a sentence: start → Ballad on pg 2 ct 1 → Hit on pg 3 ct 1. Uses stay linked, so <b>editing a look changes every place it's used</b>.</div>
+   <div class="two" style="display:grid;grid-template-columns:230px 1fr;gap:10px">
+     <div class="panel"><div class="lbl">Looks</div>${lookList}<button data-newlook>+ New look</button></div>
+     <div>
+       <div class="panel"><div class="lbl">Who does what, in order</div>${seqs}
+         <div class="small" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">Apply <b>${ui.look}</b> to
+           ${GROUPS.map(g=>`<button class="${ui.fWho===g.name?"on":""}" data-fwho="${g.name}">${g.name}</button>`).join("")} at count <input type="number" min="1" max="${LAST}" value="${ui.fAt}" data-fat> <button class="on" data-apply>Apply</button></div></div>
+       <div class="two" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+         <div class="panel"><div class="lbl">Edit “${ui.look}” · changes all ${uses.length} uses</div>${editor}</div>
+         <div class="panel"><div class="lbl">${where(ui.fAt)}</div>${field(ui.fAt,{h:120,size:20,list:lc,changed:lc.filter(q=>q.at===ui.fAt).flatMap(q=>q.ids)})}
+           <input type="range" min="1" max="${LAST}" value="${ui.fAt}" data-fat style="width:100%;margin-top:6px"></div>
+       </div>
+     </div>
+   </div>`;
+}
+// ---------- wiring ----------
+const root=document.getElementById("root");
+function render(){
+  root.innerHTML=({D:renderD,E:renderE,F:renderF})[ui.v]();
+  document.getElementById("vname").textContent=`${ui.v} (${NAMES[ui.v]})`;
+  const list=ui.v==="F"?{looks:LOOKS,applied:apps}:[...cues].sort((a,b)=>a.at-b.at).map(({ids,...q})=>({...q,where:where(q.at)}));
+  document.getElementById("state").textContent=JSON.stringify(list,null,1);
+}
+const cyc=d=>{const k=Object.keys(NAMES);ui.v=k[(k.indexOf(ui.v)+d+k.length)%k.length];ui.pop=null;location.hash=ui.v;render()};
+document.getElementById("prev").onclick=()=>cyc(-1);document.getElementById("next").onclick=()=>cyc(1);
+document.getElementById("stbtn").onclick=()=>{const s=document.getElementById("state");s.style.display=s.style.display==="block"?"none":"block"};
+addEventListener("keydown",e=>{if(e.target.matches("input"))return;if(e.key==="ArrowLeft")cyc(-1);if(e.key==="ArrowRight")cyc(1);if(e.key==="Escape"){ui.pop=null;render()}});
+root.addEventListener("click",e=>{
+  const t=e.target.closest("[data-sheet],[data-cell],[data-popty],[data-popset],[data-poplen],[data-popdel],[data-moment],[data-pick],[data-egroup],[data-eset],[data-addmoment],[data-look],[data-app],[data-fwho],[data-apply],[data-lset],[data-newlook]");
+  if(!t){if(ui.pop&&!e.target.closest(".pop")){ui.pop=null;render()}return}
+  if(e.target.matches("input"))return;
+  const d=t.dataset;
+  if(d.sheet){ui.sheetType=d.sheet;ui.pop=null}
+  else if(d.cell){const[g,c]=d.cell.split("|");const r=t.getBoundingClientRect(),pr=root.querySelector(".panel").getBoundingClientRect();
+    ui.pop={g,c:+c,x:Math.min(r.left-pr.left,pr.width-260),y:r.bottom-pr.top+4,len:null,ty:null}}
+  else if(d.popty)ui.pop.ty=d.popty;
+  else if(d.poplen)ui.pop.len=d.poplen==="null"?null:4;
+  else if(d.popset){const[ty,v]=d.popset.split("|");const g=GROUPS.find(x=>x.name===ui.pop.g);setCue(ty,g.name,g.ids,ui.pop.c,v,ui.pop.len);ui.pop=null}
+  else if(d.popdel){cues=cues.filter(q=>!(q.type===d.popdel&&q.at===ui.pop.c&&q.who===ui.pop.g));ui.pop=null}
+  else if(d.moment)ui.moment=+d.moment;
+  else if(d.addmoment!==undefined){const v=+root.querySelector("[data-newm]").value;if(v>=1&&v<=LAST){ui.moment=v;if(!momentsOf().includes(v))ui.extra=v}}
+  else if(d.pick){const id=d.pick;ui.sel=e.shiftKey||e.metaKey?(ui.sel.includes(id)?ui.sel.filter(x=>x!==id):[...ui.sel,id]):[id]}
+  else if(d.egroup)ui.sel=[...GROUPS.find(g=>g.name===d.egroup).ids];
+  else if(d.eset){const[ty,v]=d.eset.split("|");const g=GROUPS.find(g=>g.ids.length===ui.sel.length&&g.ids.every(i=>ui.sel.includes(i)));setCue(ty,g?g.name:ui.sel.join(", "),ui.sel,ui.moment,v)}
+  else if(d.look)ui.look=d.look;
+  else if(d.app){const a=apps.find(x=>x.id===+d.app);ui.app=a.id;ui.look=a.look;ui.fAt=a.at;ui.fWho=a.who}
+  else if(d.fwho)ui.fWho=d.fwho;
+  else if(d.apply){const same=apps.find(a=>a.who===ui.fWho&&a.at===ui.fAt);if(same)same.look=ui.look;else apps.push({id:nextApp++,who:ui.fWho,at:ui.fAt,look:ui.look,len:null})}
+  else if(d.lset){const[ty,s,o]=d.lset.split("|");LOOKS.find(l=>l.name===ui.look).vals[ty][s]=o}
+  else if(d.newlook!==undefined){const n=`Look ${LOOKS.length+1}`;LOOKS.push({name:n,vals:{position:{Trumpet:"Horns up"},facing:{"*":"Front"}}});ui.look=n}
+  render();
+});
+root.addEventListener("change",e=>{
+  const d=e.target.dataset;
+  if(d.addrow!==undefined){const c=+e.target.value;if(c>=1&&c<=LAST){ui.pop={g:GROUPS[0].name,c,x:10,y:60,len:null,ty:null}}render()}
+  if(d.poplenv!==undefined){ui.pop.len=Math.max(1,+e.target.value||1)}
+  if(d.fat!==undefined){ui.fAt=Math.min(LAST,Math.max(1,+e.target.value||1));render()}
+});
+root.addEventListener("input",e=>{if(e.target.type==="range"&&e.target.dataset.fat!==undefined){ui.fAt=+e.target.value;render()}});
+// the storyboard shows an added moment until it gets a change
+const _m=momentsOf;momentsOf=(l)=>{const m=_m(l);if(ui.extra&&!m.includes(ui.extra))m.push(ui.extra);return m.sort((a,b)=>a-b)};
+render();
+</script>
+</body>
+</html>
