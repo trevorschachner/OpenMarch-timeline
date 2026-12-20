@@ -1042,6 +1042,23 @@
                     ]
                 },
                 {
+                    "label": "Shape: Take the rest of the guessed run",
+                    "other": [
+                        {
+                            "keys": [
+                                "Tab"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "Tab"
+                            ]
+                        }
+                    ]
+                },
+                {
                     "label": "Shape: Hide the marchers (hold to peek, tap to keep hidden)",
                     "other": [
                         {
@@ -3004,6 +3021,23 @@
                         {
                             "keys": [
                                 "W"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "label": "Shape: Take the rest of the guessed run",
+                    "other": [
+                        {
+                            "keys": [
+                                "Tab"
+                            ]
+                        }
+                    ],
+                    "mac": [
+                        {
+                            "keys": [
+                                "Tab"
                             ]
                         }
                     ]

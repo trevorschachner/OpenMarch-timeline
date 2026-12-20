@@ -3,14 +3,14 @@ import { create } from "zustand";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import type { FieldMode, FieldModeDrawing } from "@/field/editor/fieldEditor";
 import {
+    cancelPick,
     hoverPick,
     isPicking,
     movePick,
     pickOverlay,
-    pickLongPress,
     pressPick,
+    pressToPick,
     releasePick,
-    takeBackPairAt,
     usePickStore,
     type PickSession,
 } from "./pickByHand";
@@ -513,9 +513,8 @@ export function removeLastShapePoint(): boolean {
 }
 
 /**
- * The drawing with picking by hand's marks laid over it (09-who-goes-where.md), while a session is
- * on: no handles or knob then, since presses pick instead of editing the shape, and, picking, no
- * drill numbers on the spots
+ * The drawing with picking by hand laid over it (09-who-goes-where.md), while a session is on:
+ * every walk and the mark, and no handles or knob, since presses pick instead of editing the shape
  */
 function withPick<D extends FieldModeDrawing | null>(drawing: D): D {
     const tool = useShapeToolStore.getState().tool;
@@ -559,6 +558,20 @@ export const shapeToolMode: FieldMode = {
         const field = currentShapeField();
         const tool = useShapeToolStore.getState().tool;
         if (!field || !tool) return;
+        // On where a marcher starts, off the shape's own handles and body (a press that would
+        // only draw the shape again): picking by hand begins with this press
+        if (
+            tool.params !== null &&
+            !tool.gesture &&
+            !tool.mirror &&
+            pressTarget(
+                tool,
+                pointer.field,
+                envOf(field, tool, undefined, pointer.kind),
+            ).type === "draw" &&
+            pressToPick(pointer.field, pointer.kind)
+        )
+            return;
         endHeld();
         pressKind = pointer.kind;
         const pressed = pressShapeKeys(
@@ -593,9 +606,9 @@ export const shapeToolMode: FieldMode = {
             pointerMove(t, pointer.field, envOf(field, t, roles, pointer.kind)),
         );
     },
-    release(_pointer, click) {
+    release(pointer, click) {
         if (isPicking()) {
-            releasePick();
+            releasePick({ click: click !== null, shift: pointer.shift });
             return;
         }
         endHeld();
@@ -607,7 +620,7 @@ export const shapeToolMode: FieldMode = {
     // points only that press's point is dropped, not the points already down
     cancel() {
         if (isPicking()) {
-            releasePick();
+            cancelPick();
             return;
         }
         endHeld();
@@ -617,11 +630,8 @@ export const shapeToolMode: FieldMode = {
     // clicking a line's points it takes the last one back instead, a Mac's Ctrl-click and a long
     // press too, as they open the menu (owner, option A on #522)
     openMenu(pointer) {
-        // Picking by hand: takes back the pair under it (09-who-goes-where.md)
-        if (isPicking()) {
-            takeBackPairAt(pointer.field, pointer.kind);
-            return true;
-        }
+        // Picking by hand, a right-click does nothing: no menu opens over the picking
+        if (isPicking()) return true;
         if (removeLastShapePoint()) return true;
         const tool = useShapeToolStore.getState().tool;
         const field = currentShapeField();
@@ -658,7 +668,8 @@ export const shapeToolMode: FieldMode = {
     // to the menu, as a right-click there opens it. Any other press is kept: cancelling one while
     // clicking a line's points would drop the whole line
     longPress() {
-        if (isPicking()) return pickLongPress();
+        // Picking by hand, a press held still is still that press: a drag may follow
+        if (isPicking()) return false;
         const tool = useShapeToolStore.getState().tool;
         const g = tool?.gesture;
         return (
@@ -671,10 +682,10 @@ export const shapeToolMode: FieldMode = {
         );
     },
     cursorAt(pointer) {
-        if (isPicking()) {
-            hoverPick(pointer.field, pointer.kind);
-            return "crosshair";
-        }
+        if (isPicking())
+            return hoverPick(pointer.field, pointer.kind)
+                ? "pointer"
+                : "default";
         const tool = useShapeToolStore.getState().tool;
         const field = currentShapeField();
         if (!tool || !field) return null;
@@ -702,6 +713,18 @@ export const shapeToolMode: FieldMode = {
         }
         const target = pressTarget(tool, pointer.field, env);
         setShapePointerOver(target.type !== "draw");
+        // Where a marcher starts, off the shape: a press there begins picking by hand
+        if (
+            target.type === "draw" &&
+            tool.params !== null &&
+            !tool.mirror &&
+            startsOf(tool).some(
+                (p) =>
+                    Math.hypot(p.x - pointer.field.x, p.y - pointer.field.y) <=
+                    env.hitRadius,
+            )
+        )
+            return "pointer";
         if (target.type === "draw") return "crosshair";
         return shapeCursor(
             tool.kind,

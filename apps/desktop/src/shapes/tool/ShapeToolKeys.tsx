@@ -22,6 +22,8 @@ import { updateTool, useShapeToolStore } from "./shapeToolStore";
 import { cancelShapeGesture, removeLastShapePoint } from "./shapeToolMode";
 import { toggleMovePreview } from "./movePreview";
 import {
+    acceptNextPick,
+    stepPickMarkBy,
     stopPicking,
     togglePicking,
     undoPick,
@@ -121,19 +123,25 @@ export function ShapeToolKeys(): null {
 
 /**
  * The keys while picking who goes where by hand is on (09-who-goes-where.md), instead of
- * the open shape's: Escape and Enter are Done (the pairs made stay), Backspace or Delete and undo take back the last pick (or, with none waiting, the last
- * pair), redo puts a pair back, W ends picking,
- * and Space plays or pauses the move's preview instead of the show.
+ * the open shape's: Escape and Enter are Done (the matches made stay), Backspace or Delete and
+ * undo take back the session's last change (undo, with none, is the shape's own), Left and Right
+ * move the mark one spot, Tab takes the run guessed, W ends picking, and Space plays or pauses the
+ * move's preview instead of the show. Redo does nothing: the session can't tell what it brought
+ * back was set by hand.
  */
 export function ShapePickKeys(): null {
     useActionHandler("cancelAlignmentUpdates", stopPicking);
     useActionHandler("applyShape", stopPicking);
     useActionHandler("shapeRemoveLastPoint", undoPick);
+    useActionHandler("shapePickNext", acceptNextPick);
     useActionHandler("performUndo", undoPickOrShape);
-    useActionHandler("performRedo", () => updateTool(redo));
+    useActionHandler("performRedo", () => {});
     // Space plays the move's preview, or pauses it, instead of the show
     useActionHandler("playPause", toggleMovePreview);
     useActionHandler("shapePickByHand", togglePicking);
+    useActionHandlerGroup(NUDGE_ACTION_IDS, (_id, args) =>
+        stepPickMarkBy(args as unknown as NudgeArgs),
+    );
     return null;
 }
 

@@ -1678,6 +1678,24 @@
             }
         ]
     },
+    "shapePickNext": {
+        "label": "Shape: Take the rest of the guessed run",
+        "category": "shape",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "Tab"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "Tab"
+                    ]
+                }
+            }
+        ]
+    },
     "shapePreviewMove": {
         "label": "Shape: Preview the move",
         "category": "shape",

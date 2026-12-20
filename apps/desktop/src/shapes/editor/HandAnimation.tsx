@@ -1,16 +1,19 @@
 import { useMemo } from "react";
 import { rgbaToString } from "@openmarch/core";
+import { SELECTION_COLOR } from "@/field/three/selectionRing";
 import type { XY } from "../types";
+import { freshBoard, match } from "../tool/pickBoard";
 import { PictureGround, useFieldTheme } from "./OrderAnimation";
 import { ORDER_ANIMATION_SIZE } from "./orderAnimations";
 
 /**
- * By hand's walking picture in its tip (owner, 2026-12-01: show someone clicking and dragging to
- * set the order): a pointer drags through five marchers, numbering them as it passes, then through
- * five spots, numbering those, each pair's walk drawn as it's made; then everyone walks to their
- * spot, and it starts again. Drawn as the field draws picking: pick numbers and walks in the
- * shape's color. SVG animation, every part on one clock so they stay in step. With reduced motion
- * it's a still: the numbers and walks, nobody moving, no pointer.
+ * By hand's walking picture in its tip (owner, 2026-12-01: show someone setting the order;
+ * 2026-12-05: the matching it shows now). Five marchers each have a thin walk to a spot, two pairs
+ * of them crossing. One spot is ringed; a pointer clicks the marchers along the row, and each takes
+ * the ringed spot (whoever stood there taking theirs), its walk turning heavy as the ring moves on.
+ * Then everyone walks to their spot, and it starts again. Drawn as the field draws picking, from
+ * the same rules (`pickBoard`). SVG animation, every part on one clock so they stay in step. With
+ * reduced motion it's a still: the walks as set by hand, nobody moving, no pointer.
  */
 
 const { width: W, height: H } = ORDER_ANIMATION_SIZE;
@@ -20,7 +23,6 @@ const LOOP_S = 6;
 const R = 3.5;
 const SPOT_R = 2.6;
 const GHOST_OPACITY = 0.35;
-const WALK_ALPHA = 0.4;
 
 /** Where the five marchers stand, scattered, and the five spots on a line in front */
 const MARCHERS: readonly XY[] = [
@@ -34,27 +36,38 @@ const SPOTS: readonly XY[] = [36, 72, 108, 144, 180].map((x) => ({
     x,
     y: H - 22,
 }));
+/** Where the option put everyone: two pairs crossing, for the clicks to straighten out */
+const START: readonly number[] = [1, 0, 2, 4, 3];
 
 /** The loop's moments, as fractions of it */
 const T = {
     show: 0.03,
-    /** The pointer presses before the first marcher, passes one every `pass` */
-    pressMarchers: 0.08,
-    firstMarcher: 0.12,
-    pass: 0.055,
-    pressSpots: 0.46,
-    firstSpot: 0.5,
+    /** The first click, and one more every `pass` */
+    firstClick: 0.14,
+    pass: 0.12,
     walk: 0.8,
     walked: 0.9,
     fade: 0.96,
 } as const;
-const marcherAt = (i: number) => T.firstMarcher + i * T.pass;
-const spotAt = (i: number) => T.firstSpot + i * T.pass;
-const releaseMarchers = marcherAt(MARCHERS.length - 1) + 0.03;
-const releaseSpots = spotAt(SPOTS.length - 1) + 0.03;
+const clickAt = (i: number) => T.firstClick + i * T.pass;
 
-/** Where a drag starts, just before what it passes through */
-const before = (p: XY): XY => ({ x: p.x - 14, y: p.y - 4 });
+/**
+ * The picture's story, from the board's own rules: the marchers clicked in order, and for each
+ * stretch between clicks who walks where, which walks are set by hand and where the ring is
+ */
+const STAGES = (() => {
+    let board = freshBoard(START, SPOTS.length);
+    const stages = [{ from: 0, board }];
+    MARCHERS.forEach((_, m) => {
+        board = match(board, m, SPOTS.length);
+        stages.push({ from: clickAt(m), board });
+    });
+    return stages.map((stage, i) => ({
+        ...stage,
+        until: stages[i + 1]?.from ?? T.fade,
+    }));
+})();
+const LAST = STAGES.at(-1)!.board;
 
 /** An `<animate>` on the loop's clock, through `values` at the fractions `times` */
 function Animate({
@@ -77,62 +90,21 @@ function Animate({
     );
 }
 
-/** Shown from `at` until the walk ends (the pick numbers), on the loop's clock */
-const appear = (at: number, until: number = T.walk) => (
-    <Animate
-        attr="opacity"
-        values={[0, 0, 1, 1, 0, 0]}
-        times={[0, at, at + 0.01, until, until + 0.03, 1]}
-    />
-);
-
-/** A drag's trail through `points`, drawn as the pointer goes, gone once let go */
-function Trail({
-    points,
-    from,
-    times,
-    release,
-    stroke,
-}: {
-    points: readonly XY[];
-    from: number;
-    times: readonly number[];
-    release: number;
-    stroke: string;
-}) {
-    // How far along the trail each point is, so it keeps up with the pointer
-    const lengths = points.slice(1).map((p, i) => {
-        const q = points[i]!;
-        return Math.hypot(p.x - q.x, p.y - q.y);
-    });
-    const total = lengths.reduce((a, b) => a + b, 0);
-    let run = 0;
-    const along = [0, ...lengths.map((l) => (run += l) / total)];
-    return (
-        <polyline
-            points={points.map((p) => `${p.x},${p.y}`).join(" ")}
-            fill="none"
-            stroke={stroke}
-            strokeWidth={1.5}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            pathLength={1}
-            strokeDasharray="1 1"
-            opacity={0}
-        >
-            <Animate
-                attr="stroke-dashoffset"
-                values={[1, 1, ...along.map((a) => 1 - a), 0]}
-                times={[0, from, ...times, 1]}
-            />
-            <Animate
-                attr="opacity"
-                values={[0, 0, 0.5, 0.5, 0, 0]}
-                times={[0, from, from + 0.005, release, release + 0.03, 1]}
-            />
-        </polyline>
+/** Shown from `at` until `until`, on the loop's clock */
+const appear = (at: number, until: number) =>
+    at <= 0 ? (
+        <Animate
+            attr="opacity"
+            values={[1, 1, 0, 0]}
+            times={[0, until, Math.min(1, until + 0.01), 1]}
+        />
+    ) : (
+        <Animate
+            attr="opacity"
+            values={[0, 0, 1, 1, 0, 0]}
+            times={[0, at, at + 0.01, until, Math.min(1, until + 0.01), 1]}
+        />
     );
-}
 
 export function HandAnimation({ testId }: { testId?: string }) {
     const theme = useFieldTheme();
@@ -144,31 +116,22 @@ export function HandAnimation({ testId }: { testId?: string }) {
         [],
     );
     const shape = rgbaToString(theme.shape);
-    const walk = rgbaToString({ ...theme.shape, a: WALK_ALPHA });
+    const untouched = rgbaToString(theme.tempPath);
     const fill = rgbaToString(theme.defaultMarcher.fill);
     const outline = rgbaToString(theme.defaultMarcher.outline);
-    // The pointer: in, a drag through the marchers, over to the spots, a drag through them, out
-    const marcherPath = [before(MARCHERS[0]!), ...MARCHERS];
-    const spotPath = [before(SPOTS[0]!), ...SPOTS];
-    const marcherTimes = [
-        T.pressMarchers,
-        ...MARCHERS.map((_, i) => marcherAt(i)),
-    ];
-    const spotTimes = [T.pressSpots, ...SPOTS.map((_, i) => spotAt(i))];
+    // The pointer: in, a click on each marcher along the row, out
     const pointer: { at: XY; t: number }[] = [
         { at: { x: 16, y: 6 }, t: 0 },
         { at: { x: 16, y: 6 }, t: T.show },
-        ...marcherPath.map((at, i) => ({ at, t: marcherTimes[i]! })),
-        ...spotPath.map((at, i) => ({ at, t: spotTimes[i]! })),
+        ...MARCHERS.flatMap((at, i) => [
+            { at, t: clickAt(i) - 0.02 },
+            { at, t: clickAt(i) + 0.02 },
+        ]),
         { at: { x: W - 12, y: H - 8 }, t: T.walk },
         { at: { x: W - 12, y: H - 8 }, t: 1 },
     ];
-    const pressed = (from: number, to: number) => [
-        from,
-        from + 0.005,
-        to,
-        to + 0.005,
-    ];
+    // Still: the walks as the clicks leave them
+    const stages = still ? [{ from: 0, until: 1, board: LAST }] : STAGES;
     return (
         <svg
             width={W}
@@ -191,20 +154,27 @@ export function HandAnimation({ testId }: { testId?: string }) {
                     opacity={GHOST_OPACITY}
                 />
             ))}
-            {/* Each pair's walk, drawn once its spot is picked */}
-            {MARCHERS.map((m, i) => (
-                <line
-                    key={`walk-${i}`}
-                    x1={m.x}
-                    y1={m.y}
-                    x2={SPOTS[i]!.x}
-                    y2={SPOTS[i]!.y}
-                    stroke={walk}
-                    strokeWidth={1}
-                >
-                    {!still && appear(spotAt(i), T.fade)}
-                </line>
-            ))}
+            {/* Everyone's walk through each stretch: thin until its spot is set by hand */}
+            {stages.flatMap(({ from, until, board }, s) =>
+                MARCHERS.map((m, i) => {
+                    const slot = board.assignment[i]!;
+                    const hand = board.hand.includes(slot);
+                    return (
+                        <line
+                            key={`walk-${s}-${i}`}
+                            x1={m.x}
+                            y1={m.y}
+                            x2={SPOTS[slot]!.x}
+                            y2={SPOTS[slot]!.y}
+                            stroke={hand ? shape : untouched}
+                            strokeWidth={hand ? 1.6 : 1}
+                            data-testid={testId ? `${testId}-walk` : undefined}
+                        >
+                            {!still && appear(from, until)}
+                        </line>
+                    );
+                }),
+            )}
             {SPOTS.map((p, i) => (
                 <circle
                     key={`spot-${i}`}
@@ -216,51 +186,28 @@ export function HandAnimation({ testId }: { testId?: string }) {
                     strokeWidth={1}
                 />
             ))}
-            {!still && (
-                <>
-                    <Trail
-                        points={marcherPath}
-                        from={T.pressMarchers}
-                        times={marcherTimes}
-                        release={releaseMarchers}
-                        stroke={shape}
-                    />
-                    <Trail
-                        points={spotPath}
-                        from={T.pressSpots}
-                        times={spotTimes}
-                        release={releaseSpots}
-                        stroke={shape}
-                    />
-                </>
-            )}
-            {/* The pick numbers, at both ends, as the field numbers a pair */}
-            {[
-                ...MARCHERS.map((p, i) => ({
-                    p,
-                    i,
-                    at: marcherAt(i),
-                    key: "m",
-                })),
-                ...SPOTS.map((p, i) => ({ p, i, at: spotAt(i), key: "s" })),
-            ].map(({ p, i, at, key }) => (
-                <text
-                    key={`${key}${i}`}
-                    x={p.x - 6}
-                    y={p.y - 5}
-                    textAnchor="end"
-                    fontSize={9}
-                    fontWeight={700}
-                    fill={shape}
-                    data-testid={testId ? `${testId}-number` : undefined}
-                >
-                    {i + 1}
-                    {!still && appear(at)}
-                </text>
-            ))}
+            {/* The marked spot's ring, moving on with each click */}
+            {!still &&
+                STAGES.map(({ from, until, board }, s) =>
+                    board.mark === null ? null : (
+                        <circle
+                            key={`mark-${s}`}
+                            cx={SPOTS[board.mark]!.x}
+                            cy={SPOTS[board.mark]!.y}
+                            r={SPOT_R + 3.5}
+                            fill="none"
+                            stroke={SELECTION_COLOR}
+                            strokeWidth={1.5}
+                            data-testid={testId ? `${testId}-mark` : undefined}
+                        >
+                            {appear(from, until)}
+                        </circle>
+                    ),
+                )}
             {MARCHERS.map((m, i) => {
-                const dx = SPOTS[i]!.x - m.x;
-                const dy = SPOTS[i]!.y - m.y;
+                const to = SPOTS[LAST.assignment[i]!]!;
+                const dx = to.x - m.x;
+                const dy = to.y - m.y;
                 return (
                     <g
                         key={`walker-${i}`}
@@ -284,31 +231,6 @@ export function HandAnimation({ testId }: { testId?: string }) {
                             stroke={outline}
                             strokeWidth={0.5}
                         />
-                        {/* Ringed as the pointer passes over it */}
-                        {!still && (
-                            <circle
-                                cx={m.x}
-                                cy={m.y}
-                                r={R + 2}
-                                fill="none"
-                                stroke={shape}
-                                strokeWidth={1}
-                                opacity={0}
-                            >
-                                <Animate
-                                    attr="opacity"
-                                    values={[0, 0, 1, 1, 0, 0]}
-                                    times={[
-                                        0,
-                                        marcherAt(i),
-                                        marcherAt(i) + 0.01,
-                                        T.walk,
-                                        T.walk + 0.03,
-                                        1,
-                                    ]}
-                                />
-                            </circle>
-                        )}
                     </g>
                 );
             })}
@@ -326,15 +248,23 @@ export function HandAnimation({ testId }: { testId?: string }) {
                         dur={`${LOOP_S}s`}
                         repeatCount="indefinite"
                     />
-                    {/* Pressed: a ring at the pointer's tip while it drags */}
+                    {/* Pressed: a ring at the pointer's tip as it clicks */}
                     <circle r={4} fill={shape} opacity={0}>
                         <Animate
                             attr="opacity"
-                            values={[0, 0, 0.35, 0.35, 0, 0, 0.35, 0.35, 0, 0]}
+                            values={[
+                                0,
+                                ...MARCHERS.flatMap(() => [0, 0.35, 0.35, 0]),
+                                0,
+                            ]}
                             times={[
                                 0,
-                                ...pressed(T.pressMarchers, releaseMarchers),
-                                ...pressed(T.pressSpots, releaseSpots),
+                                ...MARCHERS.flatMap((_, i) => [
+                                    clickAt(i) - 0.005,
+                                    clickAt(i),
+                                    clickAt(i) + 0.015,
+                                    clickAt(i) + 0.02,
+                                ]),
                                 1,
                             ]}
                         />

@@ -9,7 +9,7 @@ import type { XY } from "../types";
 /**
  * The open shape's drawing while its move is previewed (`movePreview`): each marcher, in its own
  * look, part way from where it starts to its spot, named while the spots would be, in place of
- * the still ghosts. What's about picking (numbers, names at the starts, walks) steps aside.
+ * the still ghosts. What's about picking (the walks, the mark, names at the starts) steps aside.
  */
 export function withMovePreview<D extends FieldModeDrawing | null>(
     drawing: D,
@@ -67,20 +67,8 @@ export function previewDrawing<D extends FieldModeDrawing>(
                   }))
                 : [],
         walks: [],
-        ...(drawing.pick
-            ? {
-                  pick: {
-                      ...drawing.pick,
-                      names: [],
-                      marks: [],
-                      flash: [],
-                      paired: [],
-                      hover: null,
-                      picked: [],
-                      trail: null,
-                  },
-              }
-            : {}),
+        // The marchers walk: the picking's walks, mark and names step aside
+        ...(drawing.pick ? { pick: undefined } : {}),
     };
     last = { drawing, t, value };
     return value as D;

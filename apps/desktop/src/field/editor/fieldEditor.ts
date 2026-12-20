@@ -514,33 +514,51 @@ export type FieldModeDrawing = {
     /** Who will stand on each spot */
     labels?: readonly { at: FieldPoint; text: string }[];
     /**
-     * Picking who goes where by hand (09-who-goes-where.md): which shape is in front (the
-     * marchers' start ghosts or the spots; the other is drawn faint), the picks waiting for a
-     * partner, numbered in the order picked, what a press would pick, the walks of marchers placed
-     * by hand (drawn heavier, in the shape's color), and the drag's trail
+     * Picking who goes where by hand (09-who-goes-where.md, 2026-12-05): everyone's walk from
+     * where they start to their spot, the marked spot, and what the pointer is about to do. While
+     * it's set, `spots` are the shape's spots in slot order, hollow unless set by hand.
      */
     pick?: {
-        readonly front: "marchers" | "spots";
         /**
-         * Picking by hand, each marcher's name where it starts, in place of the spots' names;
-         * `done` for one already paired, faded with its ghost
+         * Each marcher's walk: thin in the temporary-path color until its spot is set by hand
+         * (`hand`: heavier, in the shape's color). `strong` for the marcher pointed at or dragged,
+         * `faded` for the others meanwhile
          */
-        readonly names: readonly {
-            at: FieldPoint;
-            text: string;
-            done?: boolean;
+        readonly lines: readonly {
+            from: FieldPoint;
+            to: FieldPoint;
+            hand: boolean;
+            strong?: boolean;
+            faded?: boolean;
         }[];
-        readonly marks: readonly { at: FieldPoint; text: string }[];
-        /** Both ends of a pair a press landed on (it isn't picked again), flashing a moment */
-        readonly flash: readonly FieldPoint[];
+        /** The rest of the run as guessed, dashed in the shape's color: what Tab takes */
+        readonly guessed: readonly { from: FieldPoint; to: FieldPoint }[];
+        /** A marcher is pointed at or dragged: the guessed walks fade with the others */
+        readonly dimmed: boolean;
         /**
-         * Each pair made, the marcher going there drawn on its spot in their own shape and color,
-         * so a picked spot shows who (their section's look) without more text (owner, 2026-11-30)
+         * Where a click on the marcher pointed at would send them (the marked spot), dashed in
+         * the mark's color; null when that's where they go now, or nobody is pointed at
          */
-        readonly paired: readonly { at: FieldPoint; id: number }[];
-        readonly hover: { at: FieldPoint; text: string } | null;
-        readonly picked: readonly { from: FieldPoint; to: FieldPoint }[];
-        readonly trail: readonly FieldPoint[] | null;
+        readonly preview: { from: FieldPoint; to: FieldPoint } | null;
+        /** The marked spot, ringed in the selection's color: the next marcher clicked takes it */
+        readonly mark: FieldPoint | null;
+        /** For each of `spots`, whether it was set by hand this session: filled */
+        readonly spotsHand: readonly boolean[];
+        /** The marchers whose spot was set by hand, ringed where they start */
+        readonly handIds: readonly number[];
+        /** Each marcher's drill number where it starts */
+        readonly names: readonly { at: FieldPoint; text: string }[];
+        /** Drill numbers at spots: those set by hand, and the spot of the marcher pointed at */
+        readonly spotNames: readonly { at: FieldPoint; text: string }[];
+        /**
+         * A marcher being dragged: a line from where they start to the pointer, or to the spot in
+         * its reach (`over`, ringed)
+         */
+        readonly drag: {
+            from: FieldPoint;
+            to: FieldPoint;
+            over: FieldPoint | null;
+        } | null;
     };
     /** The rotate knob and the foot of its stem on the shape's back edge */
     knob?: { at: FieldPoint; stem: FieldPoint };

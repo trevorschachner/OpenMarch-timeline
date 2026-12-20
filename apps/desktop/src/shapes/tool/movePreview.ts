@@ -102,16 +102,16 @@ useShapeToolStore.subscribe((state, prev) => {
         stopMovePreview();
 });
 
-// Picking by hand starting or ending, or a press while picking, ends it too: what's picked shows
+// Picking by hand starting or ending, or a press or a change while picking, ends it too: what's
+// picked shows
 usePickStore.subscribe((state, prev) => {
     const now = state.session;
     const was = prev.session;
     if (
         !now !== !was ||
         (now?.drag && !was?.drag) ||
-        now?.pairs !== was?.pairs ||
-        now?.marchers !== was?.marchers ||
-        now?.spots !== was?.spots
+        now?.steps !== was?.steps ||
+        now?.mark !== was?.mark
     )
         stopMovePreview();
 });

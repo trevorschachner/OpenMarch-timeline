@@ -234,6 +234,7 @@
             "arc": "Shape: Arc",
             "discard": "Shape: Discard",
             "pickByHand": "Shape: Pick who goes where by hand",
+            "pickNext": "Shape: Take the rest of the guessed run",
             "previewMove": "Shape: Preview the move",
             "previewMoveKeywords": "preview play watch walk move stop"
         },
@@ -2411,7 +2412,9 @@
                 "title": "Recalculate who goes where, by least travel",
                 "titleInOrder": "Recalculate who goes where, in order along the line",
                 "alreadyInOrder": "Who goes where is already in order along the line",
-                "byHand": "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu."
+                "byHand": "Who goes where is set by hand, so Recalculate keeps it. Change it in the Who goes where menu.",
+                "titleFit": "Recalculate who goes where, by best fit",
+                "alreadyFit": "Who goes where is already the best fit"
             },
             "scrubTip": "{label}: click to type, drag to change",
             "snapTip": "Snap to the nearest half step",
@@ -2452,7 +2455,11 @@
                 "readout": "Biggest step {biggest} · {crossings, plural, =0 {no paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
                 "readoutNoSteps": "{crossings, plural, =0 {No paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
                 "hand": "By hand",
-                "handHint": "Manually defined: click or drag through marchers, then through their spots in the same order. Right-click a pair to take it back."
+                "handHint": "Manually defined: everyone keeps a spot, and you correct the walks. Click a marcher to send them to the marked spot, or drag a marcher onto any spot to trade.",
+                "handSet": "By hand · {count} set",
+                "fit": "Best fit",
+                "fitHint": "Turns the form to face the new shape, then takes the shortest walks. Skips answers where marchers would walk through each other.",
+                "readoutCollisions": "{collisions, plural, =0 {Nobody passes within a step of anyone} one {# pair passes within a step of each other} other {# pairs pass within a step of each other}}"
             },
             "drawHintFor": "Drag on the field to draw {shape, select, block {a box} circle {a circle} line {a line} curve {a curve} arc {an arc} other {a shape}} · <keys></keys> to cancel",
             "drawPointsHintFor": "Drag on the field to draw {shape, select, line {a line} curve {a curve} arc {an arc} other {a shape}}, or click point after point · <keys></keys> to cancel",
@@ -2466,7 +2473,10 @@
             "drawOnHint": "Click for a point or drag to draw on · Right-click or <keys></keys> takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "drawOnHintClick": "Click for a point or drag to draw on · Right-click takes it back · Double-click or <enter></enter> to finish · <esc></esc> to cancel",
             "pick": {
-                "done": "Done"
+                "done": "Done",
+                "undo": "Undo",
+                "slideHint": "Drop on a spot to trade · Hold <keys></keys> to slide everyone over one",
+                "runHint": "<keys></keys> takes the rest of the run ({count, plural, one {# more} other {# more}}), or keep clicking"
             },
             "preview": {
                 "label": "Preview",

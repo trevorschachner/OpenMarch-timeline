@@ -1459,8 +1459,9 @@ const STATIC_ACTIONS = {
         // One press, one turn or recalculation: a held key doesn't repeat it (review)
         ignoreRepeat: true,
     },
-    // Who goes where picked by hand on the open shape (09-who-goes-where.md): click or drag
-    // through marchers and spots; W as in "who". Again, Enter or Escape is Done
+    // Who goes where picked by hand on the open or selected placed shape (09-who-goes-where.md):
+    // a click on a marcher sends them to the marked spot, a drag trades; W as in "who". Again,
+    // Enter or Escape is Done
     shapePickByHand: {
         labelKey: "actions.shape.pickByHand",
         keywordsKey: "actions.shape.keywords",
@@ -1468,6 +1469,15 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: ["W"],
         ignoreRepeat: true,
+    },
+    // Picking by hand, the rest of the run as guessed is taken whole (09-who-goes-where.md,
+    // 2026-12-05): after two marchers clicked in a row, one Tab. Handled only while picking, so
+    // Tab is the browser's (and the Field panel's, its own scope) everywhere else
+    shapePickNext: {
+        labelKey: "actions.shape.pickNext",
+        category: "shape",
+        scope: "canvas",
+        defaultBindings: ["Tab"],
     },
     // Preview the move into the open or selected placed shape (09-who-goes-where.md): the
     // marchers walk from where they start to their spots, again to stop. The editor's Preview

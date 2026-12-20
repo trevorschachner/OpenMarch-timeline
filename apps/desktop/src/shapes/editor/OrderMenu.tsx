@@ -13,11 +13,13 @@ import { OrderAnimation } from "./OrderAnimation";
 import { Tip, TIP_DATA } from "@/components/ui/Tip";
 import Shortcut from "@/components/ui/Shortcut";
 import type { ActionId } from "@/shortcuts/definitions";
-import { togglePicking, usePickStore } from "../tool/pickByHand";
+import { layOutPicks, togglePicking, usePickStore } from "../tool/pickByHand";
 
 /** A choice's name */
 export function orderLabel(choice: OrderChoice): string {
     switch (choice) {
+        case "fit":
+            return tolgee.t("shapes.edit.order.fit", "Best fit");
         case "nearest":
             return tolgee.t("shapes.edit.order.nearest", "Least travel");
         case "keep":
@@ -38,6 +40,11 @@ export function orderLabel(choice: OrderChoice): string {
 /** What a choice does, in words, for the tip beside it (09-who-goes-where.md) */
 function orderDescription(choice: OrderChoice): string {
     switch (choice) {
+        case "fit":
+            return tolgee.t(
+                "shapes.edit.order.fitHint",
+                "Turns the form to face the new shape, then takes the shortest walks. Skips answers where marchers would walk through each other.",
+            );
         case "nearest":
             return tolgee.t(
                 "shapes.edit.order.nearestHint",
@@ -71,7 +78,7 @@ function orderDescription(choice: OrderChoice): string {
         case "hand":
             return tolgee.t(
                 "shapes.edit.order.handHint",
-                "Manually defined: click or drag through marchers, then through their spots in the same order. Right-click a pair to take it back.",
+                "Manually defined: everyone keeps a spot, and you correct the walks. Click a marcher to send them to the marked spot, or drag a marcher onto any spot to trade.",
             );
     }
 }
@@ -115,11 +122,12 @@ export interface OrderOption {
     refusal: string | null;
 }
 
-/** The menu's rows: every choice, with why it's greyed out when it is */
+/** The menu's rows: every choice the kind lists, with why it's greyed out when it is */
 export function orderOptions(
     why: (choice: OrderChoice) => OrderWhy | null,
+    choices: readonly MenuChoice[] = ORDER_CHOICES,
 ): OrderOption[] {
-    return ORDER_CHOICES.map((value) => {
+    return choices.map((value) => {
         const refused = why(value);
         return {
             value,
@@ -280,15 +288,17 @@ function OrderRow({
 }
 
 /**
- * Who goes where (#528; 09-who-goes-where.md): on a kind with an order along it (a Line), Least
- * travel, Keep order, Reverse order, Inside out, Zipper or Within sections; on one without (a box,
- * a circle), Least travel; then By hand, an option of its own (owner, 2026-12-01). A choice that
+ * Who goes where (#528; 09-who-goes-where.md): on a kind with an order along it (a Line), Best fit,
+ * Least travel, Keep order, Reverse order, Inside out, Zipper or Within sections; on one without (a
+ * box, a circle), Best fit or Least travel; then By hand, an option of its own (owner, 2026-12-01). A choice that
  * doesn't fit these marchers is greyed out and says why in its tip. Like the kind's own menus, its
  * button names the answer the shape has, and picking another lays the marchers out again as one
  * change. Every row is its name alone, alike (owner, 2026-11-30), and says what it does in its tip,
  * walking. Choosing By hand (or W) sets it, everyone held where they stand, and starts picking.
  * (Swap two, below the answers, was removed by the owner on 2026-12-01: picking a marcher for
- * another's spot trades them.) On an open shape a line under it all says what the current answer gives: its biggest step and how many walks cross.
+ * another's spot trades them.) While picking by hand the menu is in the pick bar (owner,
+ * 2026-12-05): an option chosen there lays everyone out by it again and picking goes on, the
+ * shape still By hand, and the button says how many spots were set by hand. On an open shape a line under it all says what the current answer gives: its biggest step, how many walks cross and how many pairs pass within a step of each other.
  */
 export function OrderMenu({
     target,
@@ -308,16 +318,21 @@ export function OrderMenu({
             ) ?? el.querySelector<HTMLElement>('[role^="menuitem"]'),
     );
     const picking = usePickStore((s) => s.session !== null);
+    // While picking: how many spots were set by hand, said on the button
+    const set = usePickStore((s) => s.session?.hand.length ?? 0);
     const order = target.order;
     const label = tolgee.t("shapes.edit.order.label", "Who goes where");
-    const byHand = target.byHand !== undefined || order?.current === "hand";
+    // Picking by hand, it's By hand, also before the first change is saved (picking begun by a
+    // press on a marcher sets it with that change, and undoing the change takes it back)
+    const byHand =
+        picking || target.byHand !== undefined || order?.current === "hand";
     const current: OrderChoice = byHand
         ? "hand"
         : (order?.current ?? "nearest");
-    // A kind with no order along it has Least travel and By hand
+    // A kind with no order along it has Best fit, Least travel and By hand
     const options: OrderOption[] = [
         ...(order
-            ? orderOptions(order.why)
+            ? orderOptions(order.why, order.choices)
             : [
                   {
                       value: "nearest" as const,
@@ -339,25 +354,36 @@ export function OrderMenu({
             if (!picking) togglePicking();
             return;
         }
+        // Picking by hand, an option starts over from it: laid out again, still By hand
+        if (picking) {
+            if (!order?.why(value)) layOutPicks(value);
+            return;
+        }
         if (value === current) return;
         if (order) {
             if (!order.why(value)) order.pick(value);
         } else target.byHand?.clear();
     };
     const readout = order?.readout;
+    const shown =
+        picking && set > 0
+            ? tolgee.t("shapes.edit.order.handSet", "By hand · {count} set", {
+                  count: set,
+              })
+            : orderLabel(current);
     return (
         <Popover.Root open={open} onOpenChange={setOpen}>
             <Tip label={label}>
                 <Popover.Trigger asChild>
                     <button
                         type="button"
-                        aria-label={`${label}: ${orderLabel(current)}`}
+                        aria-label={`${label}: ${shown}`}
                         {...focus.trigger}
                         data-testid="shape-order"
                         data-value={order?.current}
                         className="rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 px-4 py-2"
                     >
-                        <span>{orderLabel(current)}</span>
+                        <span>{shown}</span>
                         <CaretDownIcon size={10} />
                     </button>
                 </Popover.Trigger>
@@ -418,6 +444,17 @@ export function OrderMenu({
                                       "{crossings, plural, =0 {No paths cross} one {# pair of paths crosses} other {# pairs of paths cross}}",
                                       { crossings: readout.crossings },
                                   )}
+                            {/* A line of its own: a sentence, not a piece joined on */}
+                            <span
+                                className="block"
+                                data-testid="shape-order-readout-collisions"
+                            >
+                                {tolgee.t(
+                                    "shapes.edit.order.readoutCollisions",
+                                    "{collisions, plural, =0 {Nobody passes within a step of anyone} one {# pair passes within a step of each other} other {# pairs pass within a step of each other}}",
+                                    { collisions: readout.collisions },
+                                )}
+                            </span>
                         </p>
                     )}
                 </Popover.Content>

@@ -545,8 +545,8 @@ const shots = [
     {
         id: "shapes-pick-by-hand",
         kind: "clip",
-        // An open box: W picks by hand, two marchers where they start are paired with two
-        // spots at the far end of the box, then Done
+        // An open box: W picks by hand, two marchers clicked where they start take the marked
+        // spot one after the other, Tab takes the run guessed for the rest, then Done
         async setup({ page }) {
             const { area, bounds } = await startInArea(page, ...BOX);
             await openBoxIn(page, area);
@@ -577,26 +577,28 @@ const shots = [
                 return { starts: o.rings.map(at), spots: o.spots.map(at) };
             });
             if (starts.length < 2 || all.length < 2)
-                throw new Error("no starts or spots to pick from");
+                throw new Error("no starts to pick from");
             await page.mouse.move(rest.x, rest.y);
             await film.hold(0.4);
             await filmKey(page, film, "KeyW");
             await page.waitForTimeout(400);
             await film.hold(0.6);
-            // The two marchers starting furthest left, sent to the two spots furthest right
-            const byStart = [...starts].sort((a, b) => a.x - b.x);
-            const spots = [...all].sort((a, b) => b.x - a.x || b.y - a.y);
+            // The two marchers starting furthest right, clicked one after the other: each takes
+            // the marked spot, and the rest of the run is guessed
+            const byStart = [...starts].sort((a, b) => b.x - a.x);
             let at = rest;
-            for (const [i, m] of byStart.slice(0, 2).entries()) {
-                for (const p of [m, spots[i]]) {
-                    await film.moveTo(page, at, p, 0.6);
-                    await page.mouse.click(p.x, p.y);
-                    await page.waitForTimeout(200);
-                    await film.hold(0.4);
-                    at = p;
-                }
+            for (const p of byStart.slice(0, 2)) {
+                await film.moveTo(page, at, p, 0.6);
+                await film.hold(0.4);
+                await page.mouse.click(p.x, p.y);
+                await page.waitForTimeout(200);
+                await film.hold(0.6);
+                at = p;
             }
             await film.hold(0.6);
+            await filmKey(page, film, "Tab");
+            await page.waitForTimeout(300);
+            await film.hold(0.8);
             const done = await centerOf(page.getByTestId("shape-pick-done"));
             await film.moveTo(page, at, done, 0.6);
             await page.mouse.click(done.x, done.y);
@@ -607,8 +609,8 @@ const shots = [
     {
         id: "shapes-pick-drag",
         kind: "clip",
-        // An open box: W, one drag through four marchers where they start, one drag through the
-        // box's back row right to left, then Done
+        // An open box: W, one marcher dragged from where they start onto a spot at the far end
+        // of the box's back row, trading with whoever had it, then Done
         async setup({ page }) {
             const { area, bounds } = await startInArea(page, ...BOX);
             await openBoxIn(page, area);
@@ -637,32 +639,28 @@ const shots = [
                 const o = t.shapeOverlay();
                 return { starts: o.rings.map(at), spots: o.spots.map(at) };
             });
-            if (starts.length < 4 || spots.length < 4)
+            if (starts.length < 1 || spots.length < 2)
                 throw new Error("no starts or spots to pick from");
-            const four = [...starts].sort((a, b) => a.x - b.x).slice(0, 4);
-            // The back row (top on screen), right to left
+            const from = [...starts].sort((a, b) => a.x - b.x)[0];
+            // The back row (top on screen), its right end
             const top = Math.min(...spots.map((s) => s.y));
-            const row = spots
+            const to = spots
                 .filter((s) => s.y - top < 4)
-                .sort((a, b) => b.x - a.x)
-                .slice(0, 4);
-            if (row.length < 4) throw new Error("no back row of four spots");
+                .sort((a, b) => b.x - a.x)[0];
             await page.mouse.move(rest.x, rest.y);
             await film.hold(0.4);
             await filmKey(page, film, "KeyW");
             await page.waitForTimeout(400);
             await film.hold(0.4);
-            await film.moveTo(page, rest, four[0], 0.6);
-            await filmPath(page, film, four, 0.35);
-            await page.mouse.up();
+            await film.moveTo(page, rest, from, 0.6);
+            await film.hold(0.4);
+            await filmPath(page, film, [from, to], 0.9);
             await film.hold(0.5);
-            await film.moveTo(page, four.at(-1), row[0], 0.7);
-            await filmPath(page, film, row, 0.35);
             await page.mouse.up();
             await page.waitForTimeout(300);
             await film.hold(1);
             const done = await centerOf(page.getByTestId("shape-pick-done"));
-            await film.moveTo(page, row.at(-1), done, 0.6);
+            await film.moveTo(page, to, done, 0.6);
             await page.mouse.click(done.x, done.y);
             await page.waitForTimeout(500);
             await film.hold(1.2);

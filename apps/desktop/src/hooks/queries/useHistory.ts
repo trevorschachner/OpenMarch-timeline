@@ -25,6 +25,7 @@ import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
 import { useMarcherOrderStore } from "@/pathways/marcherOrderStore";
 import { undoInOrderSweep } from "@/pathways/orderSweepRoom";
+import { pickSubject } from "@/shapes/tool/pickByHand";
 
 const KEY_BASE = "history";
 
@@ -118,6 +119,10 @@ export const usePerformHistoryAction = () => {
     const [pendingFocus, setPendingFocus] = useState<PendingFocus | null>(null);
 
     const selectMarchers = (ids: Set<number>) => {
+        // Picking who goes where by hand on a placed shape (09-who-goes-where.md), the shape
+        // stays the selection: selecting the marchers an undo moved would deselect it and end
+        // picking after every pair taken back
+        if (pickSubject()?.about === "placed") return;
         // The marchers as fetched again after the action, so restored marchers can be selected
         const current =
             qc.getQueryData(allMarcherRowsQueryOptions().queryKey) ?? marchers;
