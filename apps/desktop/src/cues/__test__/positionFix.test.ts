@@ -403,3 +403,76 @@ describe("a ripple's marked steps", () => {
         for (const m of [1, 2, 3]) expect(marks(after, m)).toEqual([]);
     });
 });
+
+describe("fixes at boundaries", () => {
+    const fixesFor = (cues: DatabaseCue[], target: DatabaseCue) =>
+        positionFixes({
+            show: showOf(cues),
+            targets: [{ cueId: target.id, marcherIds: target.marcherIds }],
+            labelFor,
+        });
+
+    it("marks a toss on the handoff count but not a count later", () => {
+        const rifle = cue(8, "equipment.rifle", [4], { type: "equipment" });
+        const on = toss(8, 2, [4]);
+        expect([...rushedCues(compiledOf([rifle, on]), 4)]).toEqual([
+            [on.id, 1],
+        ]);
+        expect(fixesFor([rifle, on], on).map((f) => f.kind)).toContain("later");
+        expect(rushedCues(compiledOf([rifle, toss(9, 2, [4])]), 4).size).toBe(
+            0,
+        );
+    });
+
+    it("can move a first-count toss but never suggests a catch beyond the show", () => {
+        const first = toss(0, 4);
+        expect(
+            fixesFor([first], first).find((f) => f.kind === "later")?.start,
+        ).toBe(1);
+        const last = toss(31, 6, [1], 4);
+        expect(fixesFor([toss(29, 2), last], last)).toEqual([]);
+    });
+
+    it("Start it later leaves a toss it had cut short alone, which then plays its own length", () => {
+        const prev = toss(4, 6, [1], 5);
+        const next = toss(7, 5, [1], 4);
+        const later = fixesFor([prev, next], next).find(
+            (f) => f.kind === "later",
+        )!;
+        expect(later.edit).toEqual({
+            deletedCueIds: [],
+            modifiedCues: [{ id: next.id, beatId: beatOf(10) }],
+            newCues: [],
+        });
+        expect(catchesOf(withNewCues([prev, next], later.edit), 1)).toEqual([
+            9, 14,
+        ]);
+    });
+
+    it("never offers fewer turns on top of another cue that cuts the toss short", () => {
+        const target = toss(8, 6, [1], 4);
+        const next = toss(9, 2);
+        expect(
+            fixesFor([toss(6, 2), target, next], target).map((f) => f.kind),
+        ).not.toContain("fewerTurns");
+    });
+
+    it("does not omit a deleted target or fix a partial wave when its last step has no room", () => {
+        const wave = [toss(29, 2), toss(30, 2, [2])];
+        const cues = [toss(27, 2), toss(28, 2, [2]), ...wave];
+        const targets = wave.map(({ id, marcherIds }) => ({
+            cueId: id,
+            marcherIds,
+        }));
+        for (const beats of [BEATS, BEATS.slice(0, -2)]) {
+            expect(
+                planPositionFix({
+                    show: { ...showOf(cues), beats },
+                    kind: "later",
+                    targets,
+                    labelFor,
+                }),
+            ).toBeNull();
+        }
+    });
+});

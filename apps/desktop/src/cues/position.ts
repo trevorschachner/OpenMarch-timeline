@@ -40,6 +40,7 @@ import {
     hornEventAt,
     planHorn,
     planHornChannel,
+    rushedPrep,
     type HornPlan,
     type HornEvent,
 } from "@/view3d/core/marchers/hornChannel";
@@ -338,6 +339,18 @@ export function unpreparedCues(
     return out;
 }
 
+/** The counts `marcherId` has had the piece they hold on count `count`: Infinity from the start */
+function sinceHanded(
+    compiled: CompiledCues,
+    marcherId: number,
+    count: number,
+): number {
+    const piece = compiled
+        .segments(marcherId, "equipment")
+        .findLast((h) => h.from <= count);
+    return piece && piece.from > 0 ? count - piece.from : Infinity;
+}
+
 /**
  * The tosses of `marcherId`'s that the 3D View throws with no time to prepare (`planHorn`'s
  * `rushed`: right on a catch, or on a spin's last click), each with the counts of prep it needs.
@@ -350,6 +363,15 @@ export function rushedCues(
     const out = new Map<number, number>();
     for (const toss of wholePlanOf(compiled, marcherId).rushed)
         if (toss.cueId !== null) out.set(toss.cueId, toss.needs);
+    // the planner doesn't know pieces: one that comes into their hands inside the prep leaves
+    // only the time since then, out of its default hold (`heldHornEvents`)
+    for (const seg of compiled.segments(marcherId, "position")) {
+        const move = guardMoveOf(seg.value);
+        if (!move || seg.cueId === null || out.has(seg.cueId)) continue;
+        const needs = rushedPrep(move);
+        if (sinceHanded(compiled, marcherId, seg.from) < needs - 1e-9)
+            out.set(seg.cueId, needs);
+    }
     return out;
 }
 
@@ -367,9 +389,20 @@ export function prepShortfalls(
     for (const left of [...plan.unplayed, ...plan.rushed])
         if (left.cueId !== null)
             out.set(left.cueId, { needs: left.needs, has: left.has });
-    // handed the piece inside the prep: no time since then
-    for (const [cueId, needs] of unpreparedCues(compiled, marcherId))
-        if (!out.has(cueId)) out.set(cueId, { needs, has: 0 });
+    // handed the piece inside the prep: only the time since then
+    const handed = new Map([
+        ...unpreparedCues(compiled, marcherId),
+        ...rushedCues(compiled, marcherId),
+    ]);
+    for (const seg of compiled.segments(marcherId, "position")) {
+        const needs = seg.cueId === null ? undefined : handed.get(seg.cueId);
+        if (needs === undefined || seg.kind !== "momentary") continue;
+        const has = Math.min(
+            out.get(seg.cueId!)?.has ?? Infinity,
+            sinceHanded(compiled, marcherId, seg.from),
+        );
+        out.set(seg.cueId!, { needs, has: has === Infinity ? 0 : has });
+    }
     return out;
 }
 

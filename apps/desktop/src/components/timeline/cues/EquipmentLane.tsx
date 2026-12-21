@@ -556,11 +556,11 @@ export function EquipmentLaneView({
     };
     /** Why a menu's cue doesn't play whole, or null: a finger has no tooltip to read it in */
     const menuProblem = (cueId: number, rowIds?: readonly number[]) => {
-        // the row it was opened on first: its own mark
-        const first = rowIds
+        // the row it was opened on: another row's mark isn't this bar's
+        const own = rowIds
             ? rows.filter((r) => r.marcherIds.join() === rowIds.join())
-            : [];
-        for (const row of [...first, ...rows])
+            : rows;
+        for (const row of own)
             for (const piece of row.pieces) {
                 const problem =
                     piece.cueId === cueId ? pieceProblem(piece, t) : null;
@@ -1044,6 +1044,7 @@ export function EquipmentLaneView({
                                   number,
                               })
                     }
+                    isPlaying={isPlaying}
                     onClose={() => setMenu(null)}
                 />
             )}
@@ -1522,6 +1523,7 @@ function CueMenuView({
     problem,
     whereOf,
     valueName,
+    isPlaying,
     onClose,
 }: {
     /** The lane it opened in: a Position cue's menu also changes its value, number and change */
@@ -1542,6 +1544,8 @@ function CueMenuView({
     whereOf: (count: number) => string;
     /** A Position value's name, a toss with its number */
     valueName: (value: string, number?: number) => string;
+    /** Cues don't change while the show plays, so no fix is offered then */
+    isPlaying: boolean;
     onClose: () => void;
 }) {
     const { t } = useTranslate();
@@ -1637,7 +1641,7 @@ function CueMenuView({
                             {problem}
                         </DropdownMenu.Label>
                     )}
-                    {position && problem && (
+                    {position && problem && !isPlaying && (
                         <PositionFixMenu
                             cue={position}
                             show={show}

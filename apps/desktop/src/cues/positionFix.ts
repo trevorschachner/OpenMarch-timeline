@@ -407,7 +407,12 @@ function fewerTurnsChange(
     const now = tossNumberOf(cue);
     if (!field || now === null || left < Math.max(1, minLengthOf(cue.value)))
         return null;
-    const beatId = before.beatIds[start + k]!;
+    const ids = new Set(t.marcherIds);
+    // another cue inside the toss cuts it short: thrown later, it would land on that cue
+    if (busy(show, before, ids, [start, start + cue.length!], cue.id))
+        return null;
+    const beatId = before.beatIds[start + k];
+    if (beatId === undefined) return null;
     const fits = (n: number) => {
         const natural = naturalLengthAt(
             { ...before, cues: show.cues, beats: show.beats },
@@ -427,7 +432,7 @@ function fewerTurnsChange(
     return {
         change: {
             cue,
-            ids: new Set(t.marcherIds),
+            ids,
             beatId,
             length: left,
             settings: { ...(cue.settings ?? {}), turns: pick },

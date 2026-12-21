@@ -24,6 +24,7 @@ import {
     notifyActionHandlersChanged,
     registerActionHandler,
 } from "@/shortcuts/registry";
+import { setIsPlaying } from "@/stores/IsPlayingStore";
 import { EquipmentLaneView } from "../EquipmentLane";
 import { barName, isTightName } from "../cueLaneParts";
 
@@ -766,5 +767,38 @@ describe("the Position lane (fork #1297)", () => {
                 getByTestId("cue-menu-change-2").getAttribute("data-state"),
         ).toMatch(/true|checked/);
         expect(getByTestId("cue-menu-change-0").textContent).toBe("No time");
+    });
+});
+
+describe("fixes in a shared cue's menu", () => {
+    afterEach(() => setIsPlaying(false));
+
+    it("does not offer a different row's fixes on an unmarked bar", async () => {
+        const view = renderLane([
+            { ...toss(1, 4, 2, 2), marcherIds: [1] },
+            toss(2, 6, 2, 2),
+        ]);
+        const clean = view.container.querySelector(
+            '[data-testid="position-lane-cue"][data-cue-id="2"]:not([data-rushed])',
+        )!;
+        await act(async () => {
+            fireEvent.contextMenu(clean, { clientX: 300, clientY: 30 });
+        });
+        expect(view.getByTestId("cue-menu")).toBeTruthy();
+        expect(view.queryByTestId("cue-menu-problem")).toBeNull();
+        expect(view.queryByTestId("cue-menu-fix-later")).toBeNull();
+    });
+
+    it("cannot change marked cues during playback", async () => {
+        setIsPlaying(true);
+        const view = renderLane([toss(1, 4, 2, 2), toss(2, 6, 2, 2)]);
+        await act(async () => {
+            fireEvent.contextMenu(bar(view.container, 2), {
+                clientX: 300,
+                clientY: 30,
+            });
+        });
+        expect(view.getByTestId("cue-menu-problem")).toBeTruthy();
+        expect(view.queryByTestId("cue-menu-fix-later")).toBeNull();
     });
 });
