@@ -43,16 +43,17 @@ import {
     rippleSteps,
     rippleWave,
     RIPPLE_ORDERS,
+    RIPPLE_GAP_MAX,
     type RippleMarcher,
     type RippleOrder,
 } from "@/cues/ripple";
+import { firstPreviewCueId } from "@/cues/equipment";
 import { useRippleStore } from "@/cues/rippleStore";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import { useFieldProperties } from "@/field/editMode/useApplyFieldEdits";
 
 /** The most steps the popover lists; the field numbers them all */
 const LISTED_STEPS = 12;
-const GAP_MAX = 16;
 
 /** The performers of `source` where they stand on spec beat `spec`, with their drill numbers */
 function useRippleMarchers(
@@ -114,7 +115,7 @@ export function RipplePopover({
     const [sizeText, setSizeText] = useState("1");
     const [whole, setWhole] = useState(true);
     const gap = Math.min(
-        GAP_MAX,
+        RIPPLE_GAP_MAX,
         Math.max(1, Math.round(Number(gapText) || 1)),
     );
     const groupSize = Math.max(1, Math.round(Number(sizeText) || 1));
@@ -161,6 +162,20 @@ export function RipplePopover({
                 first.length;
         const gone = new Set(source.map((c) => c.id));
         const rest = show.cues.filter((c) => !gone.has(c.id));
+        // When reordering a wave, remove every old step from the compiled holds too.
+        const withoutSource = atNatural
+            ? {
+                  ...place,
+                  ...compileShowCues(
+                      show.marchers,
+                      beats,
+                      rest,
+                      show.values,
+                      show.propIds,
+                  ),
+                  cues: rest,
+              }
+            : null;
         const plan = planRipple({
             cues: show.cues,
             source,
@@ -168,10 +183,10 @@ export function RipplePopover({
             gap,
             countOf,
             beatIds: show.beatIds,
-            lengthAt: atNatural
+            lengthAt: withoutSource
                 ? (beatId, who) =>
                       cueNaturalLength(
-                          { ...place, cues: rest },
+                          withoutSource,
                           { ...first, marcherIds: [...who] },
                           { beatId },
                       )?.length ?? null
@@ -190,6 +205,7 @@ export function RipplePopover({
                   ).compiled,
                   plan.placements,
                   first.value,
+                  firstPreviewCueId(show.cues),
               )
             : [];
         return { steps, plan, after, marks };
@@ -294,7 +310,13 @@ export function RipplePopover({
                     onKeyDown={(e) => {
                         // The timeline's own keys stay out of the fields
                         if (e.key !== "Escape") e.stopPropagation();
-                        if (e.key === "Enter" && plan.edit) commit();
+                        if (
+                            e.key === "Enter" &&
+                            e.target instanceof HTMLInputElement
+                        ) {
+                            e.preventDefault();
+                            commit();
+                        }
                     }}
                     className={clsx(
                         POPOVER_CLASS,
@@ -346,7 +368,7 @@ export function RipplePopover({
                             type="number"
                             inputMode="numeric"
                             min={1}
-                            max={GAP_MAX}
+                            max={RIPPLE_GAP_MAX}
                             step={1}
                             value={gapText}
                             onChange={(e) => setGapText(e.target.value)}

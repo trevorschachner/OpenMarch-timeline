@@ -1,5 +1,3 @@
-import { mkdirSync } from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { test, expect, type Show } from "../fixtures.mjs";
 import { goTo, longPress, tap, waitForIdle } from "../app.mjs";
@@ -29,12 +27,6 @@ const SHOW = [
 ];
 test.use({ seedSql: SHOW });
 
-/** Where the pictures of the popover and the lane go (ignored by git) */
-const SHOTS = path.resolve(
-    import.meta.dirname,
-    "../../../../../.scratch/ripple",
-);
-
 const positionCues = (show: Show) =>
     show.query<{ beat_id: number; length: number | null; who: string }>(
         `SELECT c.beat_id, c.length,
@@ -47,11 +39,6 @@ const carve = (page: Page) =>
     page
         .locator('[data-testid="position-lane-cue"][data-cue-id="900"]')
         .first();
-
-const shoot = async (page: Page, name: string) => {
-    mkdirSync(SHOTS, { recursive: true });
-    await page.screenshot({ path: path.join(SHOTS, name) });
-};
 
 test("a carve ripples right to left, one flag a count, as one undo step", async ({
     show,
@@ -80,7 +67,6 @@ test("a carve ripples right to left, one flag a count, as one undo step", async 
     await expect(page.getByTestId("ripple-problems")).toHaveCount(0);
     // The lane draws the staircase it would make while the popover is open
     await expect(page.getByTestId("position-lane-cue")).toHaveCount(20);
-    await shoot(page, "ripple-popover.png");
 
     await page.getByTestId("ripple-commit").click();
     await expect(popover).toHaveCount(0);
@@ -91,12 +77,28 @@ test("a carve ripples right to left, one flag a count, as one undo step", async 
     );
     await expect(page.getByTestId("rippleOrderMark")).toHaveCount(0);
     await waitForIdle(page);
-    await shoot(page, "ripple-lane-staircase.png");
 
     await page.keyboard.press("ControlOrMeta+z");
     await expect
         .poll(() => positionCues(show))
         .toEqual([{ beat_id: 5, length: 4, who: FLAGS.join(",") }]);
+});
+
+test("Enter on Cancel closes the preview without writing the ripple", async ({
+    show,
+}) => {
+    const { page } = show;
+    await goTo(page, "m1");
+    await waitForIdle(page);
+    await carve(page).click({ button: "right" });
+    await page.getByTestId("cue-menu-cueRipple").click();
+    const popover = page.getByTestId("ripple-popover");
+    await popover.getByRole("button", { name: "Cancel" }).press("Enter");
+    await expect(popover).toHaveCount(0);
+    await waitForIdle(page);
+    expect(await positionCues(show)).toEqual([
+        { beat_id: 5, length: 4, who: FLAGS.join(",") },
+    ]);
 });
 
 test("a ripple made before ripples again whole, in pairs at another gap", async ({
@@ -150,7 +152,6 @@ test("a ripple that would start after the show ends says so, and waits", async (
     );
     await expect(page.getByTestId("ripple-problem-pastEnd")).toBeVisible();
     await expect(page.getByTestId("ripple-commit")).toBeDisabled();
-    await shoot(page, "ripple-past-end.png");
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("ripple-popover")).toHaveCount(0);
     expect(await positionCues(show)).toHaveLength(1);

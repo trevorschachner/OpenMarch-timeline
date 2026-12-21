@@ -200,11 +200,12 @@ const doesSame = (a: DatabaseCue, b: DatabaseCue) =>
     a.type === b.type &&
     currentCueValueId(a.value) === currentCueValueId(b.value) &&
     sameJson(a.settings, b.settings) &&
+    a.notes === b.notes &&
     a.length === b.length &&
     a.transition === b.transition;
 
 /** The longest gap, in counts, between the steps of a ripple found again */
-export const RIPPLE_GAP_MAX = 8;
+export const RIPPLE_GAP_MAX = 16;
 
 /**
  * The cues of the ripple Position cue `cueId` is a step of: it and the cues that do the same
@@ -313,6 +314,25 @@ export function planRipple({
     const base = first ? countOf(first.beatId) : undefined;
     if (!first || base === undefined || steps.length === 0)
         return { placements: [], edit: null };
+    // Replacing the source must account for each performer exactly once, even after
+    // a count deletion or a change to the cue while the preview is open.
+    const remaining = new Set(source.flatMap((c) => c.marcherIds));
+    if (
+        source.some((c) => {
+            const count = countOf(c.beatId);
+            return (
+                c.type !== "position" ||
+                !doesSame(c, first) ||
+                count === undefined ||
+                beatIds[count] !== c.beatId
+            );
+        }) ||
+        steps.some(
+            (ids) => !ids.length || ids.some((id) => !remaining.delete(id)),
+        ) ||
+        remaining.size
+    )
+        return { placements: [], edit: null };
     const step = Math.max(1, Math.round(gap));
     const showEnd = beatIds.length;
     const gone = new Set(source.map((c) => c.id));
@@ -355,6 +375,7 @@ export function planRipple({
                 type: "position",
                 beatId: p.beatId!,
                 value: first.value,
+                notes: first.notes,
                 settings: { ...(first.settings ?? {}) },
                 marcherIds: [...p.marcherIds],
                 label: labelFor(p.marcherIds),
@@ -368,36 +389,7 @@ export function planRipple({
     return { placements, edit: plan };
 }
 
-/**
- * The cues a ripple leaves, as a compile reads them: `cues` without the plan's deleted ones and
- * with its new ones under ids below every stored one (−1, −2...: step 0 is −1). For a compile of
- * the show as the ripple would leave it, so the lane's own marks can be said before it is made.
- */
-export function cuesAfterRipple(
-    cues: readonly DatabaseCue[],
-    edit: EquipmentSet,
-): DatabaseCue[] {
-    const gone = new Set(edit.deletedCueIds);
-    return [
-        ...cues.filter((c) => !gone.has(c.id)),
-        ...edit.newCues.map(
-            (n, i): DatabaseCue => ({
-                id: -1 - i,
-                type: n.type,
-                beatId: n.beatId,
-                value: n.value,
-                settings: n.settings ?? {},
-                length: n.length ?? null,
-                transition: n.transition ?? null,
-                label: n.label ?? null,
-                notes: null,
-                createdAt: "",
-                updatedAt: "",
-                marcherIds: [...n.marcherIds],
-            }),
-        ),
-    ];
-}
+export { previewCueEdit as cuesAfterRipple } from "./equipment";
 
 /** What the lane would mark on a ripple's step once it is made: the lane's own marks */
 export interface RippleMarks {
@@ -413,15 +405,16 @@ export interface RippleMarks {
 
 /**
  * The lane's marks on each of a ripple's steps (`placements`, in order), read from `compiled`: the
- * show compiled with `cuesAfterRipple`'s cues, where step `i` is cue `−1 − i`.
+ * show compiled with `cuesAfterRipple`'s cues, where step `i` is cue `firstId + i`.
  */
 export function rippleMarks(
     compiled: CompiledCues,
     placements: readonly RipplePlacement[],
     value: string,
+    firstId: number,
 ): RippleMarks[] {
     return placements.map((p, i) => {
-        const id = -1 - i;
+        const id = firstId + i;
         const fits = new Set(
             whoFits({
                 compiled,
