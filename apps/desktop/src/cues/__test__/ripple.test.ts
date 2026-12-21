@@ -208,6 +208,69 @@ describe("Rippling a cue", () => {
         ]);
     });
 
+    it("previews the new cue winning ties and keeps the source notes", () => {
+        const cue = stored(0, CARVE, [1, 2], {
+            length: 4,
+            notes: "Watch the drum major",
+        });
+        const other = stored(1, TOSS, [2], { length: 2 });
+        const cues = [cue, other];
+        const { edit } = planRipple({
+            cues,
+            source: [cue],
+            steps: [[1], [2]],
+            gap: 1,
+            countOf,
+            beatIds: BEAT_IDS,
+            labelFor: label,
+        });
+        const after = cuesAfterRipple(cues, edit!);
+        const { compiled } = compileShowCues(MARCHERS, BEATS, after);
+        expect(
+            compiled.segments(2, "position").find((s) => s.kind === "momentary")
+                ?.value,
+        ).toBe(CARVE);
+        expect(after.slice(1).map((c) => c.notes)).toEqual([
+            cue.notes,
+            cue.notes,
+        ]);
+        expect(
+            compiled.segments(3, "position").some((s) => s.cueId !== null),
+        ).toBe(false);
+    });
+
+    it("never replaces the source with a partial, duplicated or unrelated set of performers", () => {
+        const cue = stored(0, CARVE, [1, 2], { length: 4 });
+        for (const steps of [[[1]], [[1], [2, 1]], [[1], [3]], [[], [1, 2]]]) {
+            expect(
+                planRipple({
+                    cues: [cue],
+                    source: [cue],
+                    steps,
+                    gap: 1,
+                    countOf,
+                    beatIds: BEAT_IDS,
+                    labelFor: label,
+                }).edit,
+            ).toBeNull();
+        }
+    });
+
+    it("refuses a wave if a later source count has been deleted", () => {
+        const source = [stored(30, CARVE, [1]), stored(32, CARVE, [2])];
+        expect(
+            planRipple({
+                cues: source,
+                source,
+                steps: [[1], [2]],
+                gap: 1,
+                countOf,
+                beatIds: BEAT_IDS,
+                labelFor: label,
+            }).edit,
+        ).toBeNull();
+    });
+
     it("starts every step on a whole count, so a toss is caught on a beat", () => {
         const cue = stored(4, TOSS, [1, 2], { length: 3 });
         const { placements } = planRipple({
@@ -308,7 +371,7 @@ describe("Rippling a cue", () => {
         });
         const after = cuesAfterRipple(cues, edit!);
         const { compiled } = compileShowCues(MARCHERS, BEATS, after);
-        const marks = rippleMarks(compiled, placements, CARVE);
+        const marks = rippleMarks(compiled, placements, CARVE, after[1]!.id);
         expect(marks[0]).toEqual({
             wrongEquipment: [],
             tooShort: [],
@@ -340,6 +403,16 @@ describe("Rippling a ripple again", () => {
         expect(
             rippleWave(cues, middle.id, countOf).map((c) => c.marcherIds[0]),
         ).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it("recognizes the longest gap the popover allows and keeps distinct notes separate", () => {
+        const a = stored(0, CARVE, [1]);
+        const b = stored(16, CARVE, [2]);
+        expect(rippleWave([a, b], b.id, countOf)).toEqual([a, b]);
+        const different = stored(1, CARVE, [3], {
+            notes: "Keep this direction",
+        });
+        expect(rippleWave([a, different], a.id, countOf)).toEqual([a]);
     });
 
     it("leaves out a cue that does something else, or comes after a break in the run", () => {

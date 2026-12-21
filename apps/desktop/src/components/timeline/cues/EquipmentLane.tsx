@@ -37,6 +37,7 @@
  * row of its own, so it can be picked, moved or deleted.
  */
 import {
+    useEffect,
     useMemo,
     useRef,
     useState,
@@ -96,7 +97,7 @@ import type { DatabaseCue } from "@/db-functions/cues";
 import { PositionValueMenu, TossNumberField } from "./PositionCueMenu";
 import { RipplePopover } from "./RipplePopover";
 import { useRippleStore } from "@/cues/rippleStore";
-import { withEquipmentSet } from "@/cues/equipment";
+import { firstPreviewCueId, withEquipmentSet } from "@/cues/equipment";
 import { compileShowCues } from "@/cues/showCues";
 import type { CueEdit } from "@/hooks/queries/useCues";
 import { fingerDragSlop } from "@/components/timeline/timelineGestures";
@@ -270,6 +271,19 @@ export function useEquipmentLaneBand(): TimelineBand | undefined {
         [show],
     );
     // While Ripple is open, the lane as the ripple would leave it: the staircase it makes
+    const rippleId = useRippleStore((s) => s.cueId);
+    const playing = useIsPlaying()?.isPlaying ?? false;
+    useEffect(() => {
+        if (rippleId === null) return;
+        const cue = show?.cues.find((c) => c.id === rippleId);
+        if (
+            playing ||
+            !positionShown ||
+            cue?.type !== "position" ||
+            !show?.countOfBeat.has(cue.beatId)
+        )
+            useRippleStore.getState().close();
+    }, [playing, positionShown, rippleId, show]);
     const rippleAfter = useRippleStore((s) => s.after);
     const position = useMemo(() => {
         if (!show) return null;
@@ -519,8 +533,13 @@ export function EquipmentLaneView({
             ? name
             : t("cues.lane.tossName", { name, number });
     };
+    const preview = useRippleStore((s) =>
+        kind === "position" ? s.after : null,
+    );
     const cueOf = (cueId: number | null) =>
-        cueId === null ? undefined : show?.cues.find((c) => c.id === cueId);
+        cueId === null
+            ? undefined
+            : (preview ?? show?.cues)?.find((c) => c.id === cueId);
     const words = {
         performers: (n: number) => t("cues.label.performers", { count: n }),
     };
@@ -576,7 +595,7 @@ export function EquipmentLaneView({
     // Ripple's popover opens under the cue's bar, or under the ripple's first step as it's drawn
     const rippleCueId = useRippleStore((s) => s.cueId);
     const rippleAnchor = (cueId: number) => {
-        const targets = [-1, cueId];
+        const targets = [firstPreviewCueId(show?.cues ?? []), cueId];
         for (const target of targets) {
             const index = rows.findIndex((r) =>
                 r.pieces.some((p) => p.cueId === target),
@@ -976,9 +995,15 @@ export function EquipmentLaneView({
                 ))
             )}
             {kind === "position" &&
+                !isPlaying &&
                 rippleCueId !== null &&
                 show &&
-                show.cues.some((c) => c.id === rippleCueId) && (
+                show.cues.some(
+                    (c) =>
+                        c.id === rippleCueId &&
+                        c.type === "position" &&
+                        show.countOfBeat.has(c.beatId),
+                ) && (
                     <RipplePopover
                         key={rippleCueId}
                         cueId={rippleCueId}

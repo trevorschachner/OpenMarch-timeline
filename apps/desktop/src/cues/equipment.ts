@@ -623,3 +623,34 @@ function whoLeaves(
     }
     return leaving;
 }
+
+/** The compile breaks same-count ties in favor of the newest (highest) id. */
+export const firstPreviewCueId = (cues: readonly DatabaseCue[]) =>
+    cues.reduce((max, cue) => Math.max(max, cue.id), 0) + 1;
+
+/** Preview all parts of the edit in database order, including newly inserted cues. */
+export function previewCueEdit(
+    cues: readonly DatabaseCue[],
+    edit: EquipmentSet,
+): DatabaseCue[] {
+    const firstId = firstPreviewCueId(cues);
+    return [
+        ...withEquipmentSet(cues, edit),
+        ...edit.newCues.map(
+            (n, i): DatabaseCue => ({
+                id: firstId + i,
+                type: n.type,
+                beatId: n.beatId,
+                value: n.value,
+                settings: n.settings ?? {},
+                length: n.length ?? null,
+                transition: n.transition ?? null,
+                label: n.label ?? null,
+                notes: n.notes ?? null,
+                createdAt: "",
+                updatedAt: "",
+                marcherIds: [...n.marcherIds],
+            }),
+        ),
+    ];
+}
