@@ -23,7 +23,12 @@
 import type { CueValue } from "@openmarch/core";
 import type { DatabaseCue, NewCueArgs } from "@/db-functions/cues";
 import { guardMoveOf } from "@/view3d/core/guard";
-import { emptyPlan, withEquipmentSet, type EquipmentSet } from "./equipment";
+import {
+    emptyPlan,
+    firstPreviewCueId,
+    previewCueEdit,
+    type EquipmentSet,
+} from "./equipment";
 import {
     minLengthOf,
     naturalLengthAt,
@@ -176,12 +181,13 @@ interface CueChangeFor {
 /**
  * The one write that makes `changes`: a change for all of a cue's performers changes the cue; for
  * some of them, they leave it (renamed for who is left) and get a changed copy of their own.
- * `origin` maps each cue id the write leaves (a copy's −1, −2..., as `withNewCues` numbers them)
+ * `origin` maps each cue id the write leaves (a copy's as `previewCueEdit` numbers it, from `firstId`)
  * back to the cue it came from.
  */
 function writeOf(
     changes: readonly CueChangeFor[],
     labelFor: (ids: readonly number[]) => string | null,
+    firstId: number,
 ): {
     edit: EquipmentSet;
     origin: Map<number, number>;
@@ -222,37 +228,11 @@ function writeOf(
             ...change,
         };
         edit.newCues.push(copy);
-        const id = -edit.newCues.length;
+        const id = firstId + edit.newCues.length - 1;
         origin.set(id, cue.id);
         idOf.set(cue.id, id);
     }
     return { edit, origin, idOf };
-}
-
-/** `cues` as `edit` leaves them, its new cues numbered −1, −2... */
-export function withNewCues(
-    cues: readonly DatabaseCue[],
-    edit: EquipmentSet,
-): DatabaseCue[] {
-    return [
-        ...withEquipmentSet(cues, edit),
-        ...edit.newCues.map(
-            (n, i): DatabaseCue => ({
-                id: -1 - i,
-                type: n.type,
-                beatId: n.beatId,
-                value: n.value,
-                settings: n.settings ?? {},
-                length: n.length ?? null,
-                transition: n.transition ?? null,
-                label: n.label ?? null,
-                notes: n.notes ?? null,
-                createdAt: "",
-                updatedAt: "",
-                marcherIds: [...n.marcherIds],
-            }),
-        ),
-    ];
 }
 
 /**
@@ -266,7 +246,7 @@ function clears(
     targets: readonly FixTarget[],
     write: ReturnType<typeof writeOf>,
 ): boolean {
-    const cues = withNewCues(show.cues, write.edit);
+    const cues = previewCueEdit(show.cues, write.edit);
     const after = compile(show, cues);
     for (const target of targets) {
         const id = write.idOf.get(target.cueId) ?? target.cueId;
@@ -597,7 +577,7 @@ export function planPositionFix({
         const made = tryFix({ show, before, extra }, kind, live);
         if (!made) return null;
         const { changes, ...said } = made;
-        const write = writeOf(changes, labelFor);
+        const write = writeOf(changes, labelFor, firstPreviewCueId(show.cues));
         if (!clears(show, before, live, write)) continue;
         const cue = show.cues.find((c) => c.id === live[0]!.cueId)!;
         const own = changes.find((c) => c.cue.id === cue.id);

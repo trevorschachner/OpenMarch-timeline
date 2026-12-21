@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { DatabaseCue } from "@/db-functions/cues";
 import { compileShowCues } from "../showCues";
+import { previewCueEdit } from "../equipment";
 import { positionLane } from "../equipmentLane";
 import {
     rushedCues,
@@ -14,7 +15,6 @@ import {
     markedRippleSteps,
     planPositionFix,
     positionFixes,
-    withNewCues,
     type FixShow,
     type PositionFix,
 } from "../positionFix";
@@ -91,10 +91,11 @@ const fixedCueFor = (
     value: string,
 ) =>
     after.find(
-        (c) =>
+        (c, i) =>
             c.value === value &&
             c.marcherIds.includes(marcherId) &&
-            (c.id === fix.targets[0]!.cueId || c.id < 0),
+            (c.id === fix.targets[0]!.cueId ||
+                i >= after.length - fix.edit.newCues.length),
     );
 
 /** The count a toss of `cues` is caught on, for `marcherId` */
@@ -192,7 +193,7 @@ describe("each fix clears the mark, by the planner the 3D View plays from", () =
             expect(fixes.length).toBeGreaterThan(0);
             const was = marks(cues, 1);
             for (const fix of fixes) {
-                const after = withNewCues(cues, fix.edit);
+                const after = previewCueEdit(cues, fix.edit);
                 const left = marks(after, 1);
                 const fixed = fixedCueFor(after, fix, 1, target.value)!;
                 expect(fixed).toBeDefined();
@@ -284,7 +285,7 @@ describe("each fix clears the mark, by the planner the 3D View plays from", () =
         expect(fix).toMatchObject({ start: 11, end: 14, catchMoves: false });
         expect(fix.turns!.from).toBe(6);
         expect(fix.turns!.to).toBeLessThan(6);
-        const after = withNewCues([first, second], fix.edit);
+        const after = previewCueEdit([first, second], fix.edit);
         const changed = after.find((c) => c.id === second.id)!;
         expect(countOf(changed.beatId) + changed.length!).toBe(14);
         expect(tossNumberOf(changed)).toBe(fix.turns!.to);
@@ -316,7 +317,7 @@ describe("each fix clears the mark, by the planner the 3D View plays from", () =
             labelFor,
         })!;
         expect(fix.length).toEqual({ from: 1, to: 2 });
-        const after = withNewCues([spin], fix.edit);
+        const after = previewCueEdit([spin], fix.edit);
         expect(marks(after, 4)).toEqual([]);
     });
 
@@ -355,7 +356,7 @@ describe("for some of a cue's performers", () => {
         expect(fix.edit.newCues).toMatchObject([
             { beatId: beatOf(11), marcherIds: [1], length: 2, label: "1" },
         ]);
-        const after = withNewCues(cues, fix.edit);
+        const after = previewCueEdit(cues, fix.edit);
         expect(catchesOf(after, 2)).toEqual(catchesOf(cues, 2));
         expect(marks(after, 1)).toEqual([]);
     });
@@ -399,7 +400,7 @@ describe("a ripple's marked steps", () => {
         expect(fix.edit.modifiedCues).toEqual(
             wave.map((c, i) => ({ id: c.id, beatId: beatOf(9 + i) })),
         );
-        const after = withNewCues(cues, fix.edit);
+        const after = previewCueEdit(cues, fix.edit);
         for (const m of [1, 2, 3]) expect(marks(after, m)).toEqual([]);
     });
 });
@@ -444,7 +445,7 @@ describe("fixes at boundaries", () => {
             modifiedCues: [{ id: next.id, beatId: beatOf(10) }],
             newCues: [],
         });
-        expect(catchesOf(withNewCues([prev, next], later.edit), 1)).toEqual([
+        expect(catchesOf(previewCueEdit([prev, next], later.edit), 1)).toEqual([
             9, 14,
         ]);
     });
@@ -455,6 +456,22 @@ describe("fixes at boundaries", () => {
         expect(
             fixesFor([toss(6, 2), target, next], target).map((f) => f.kind),
         ).not.toContain("fewerTurns");
+    });
+
+    it("fixes some of a cue's performers where it shares its count with an older cue", () => {
+        const under = cue(8, "rifle.rightShoulder", [1]);
+        const spin = cue(8, "rifle.dropSpin", [1, 2], { length: 1 });
+        const lengthen = planPositionFix({
+            show: showOf([under, spin]),
+            kind: "lengthen",
+            targets: [{ cueId: spin.id, marcherIds: [1] }],
+            labelFor,
+        })!;
+        expect(lengthen.edit.newCues).toHaveLength(1);
+        const after = previewCueEdit([under, spin], lengthen.edit);
+        expect(marks(after, 1)).toEqual([]);
+        // the database numbers the copy after every stored cue, so it wins the count, as the spin did
+        expect(after.at(-1)!.id).toBeGreaterThan(spin.id);
     });
 
     it("does not omit a deleted target or fix a partial wave when its last step has no room", () => {
