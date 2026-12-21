@@ -763,11 +763,12 @@ How it is built:
   (upper arm, forearm and hand, round along the bones they are posed with). It loses the
   speed it came in with and goes around on the side it comes from. An arm is thin, so
   each remembers which side of it the cloth is on. A hand that holds the pole is no
-  obstacle: the cloth starts there. Once the strips are drawn back together, each free
-  hand pushes the cloth off again, to its side, so a hand raised into a falling silk
-  never ends up between two strips (about 5% more work a silk). The surface is then
-  kept out vertex by vertex. A hoist the pole carries through the performer stays on its
-  pole.
+  obstacle. The grip follows the pole from tip to butt even when the baked frame
+  shortens between poses. Drawing the strips together can pull them back into a
+  raised hand, so each free hand pushes the cloth back to its side once more
+  (about 5% more work a silk). Together the hands can move a point at most 3.2 m/s
+  in this last pass. The surface is then kept out vertex by vertex. A hoist the
+  pole carries through the performer stays on its pole.
 - **The ground.** The cloth lies out along the ground at its whole length, the way it
   was going, loses its speed there and drags. The surface bends up from it and stays
   0.9 in above, so nothing is cut off at a floor. The 6 ft flag's pole is 3 ft 11 in up
@@ -842,10 +843,13 @@ How it is built:
   more than a tenth.
 - **Known gaps:**
   - At flat right the swing dies in the turf: no swing past shows.
-  - A 45 toss out of the left angle, marching, falls past the raised hand's fingers for
-    a frame; a double over three counts does at the top of the sleeve as the hand sweeps
-    past it. Its performer stepping off under a 45 toss, on the count halfway, it is
-    drawn out 13% for a moment.
+  - At 120 bpm and 60 frames a second, the left hand shows through the silk of a
+    double over three counts, near the top of the sleeve 2.57 counts after release, for
+    one frame at high detail and two at low, standing or marching. At low detail it also
+    does for one frame of a marching single 45 toss over two counts, at 1.47.
+    The coarser sweep flags one frame of a marching 45 from left angle at 1.60
+    counts, clear on the drawn grids. Stepping off halfway through a four-count
+    45 toss draws the silk out 13% for a moment.
   - A flutter out of the front angle narrows to 26% from the front for a moment.
   - The cloth is pushed away from the performer well before it reaches them, so it
     seldom drapes over them unless the pole brings it there.

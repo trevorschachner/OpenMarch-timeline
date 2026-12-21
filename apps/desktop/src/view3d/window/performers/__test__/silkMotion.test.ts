@@ -628,41 +628,56 @@ describe("a silk", () => {
         }
     });
 
-    it("comes down around the hand raised to catch a toss, never through an arm", () => {
-        const out: string[] = [];
-        // a 45 toss stretched to four counts, a double over three, and the
-        // natural single of each, standing and marching; (the double's hand
-        // sweeps past the top of the sleeve faster than the cloth pinned
-        // there can leave, for a frame)
-        for (const [value, turns, counts, allowed] of [
-            ["toss45", 1, 4, 0],
-            ["toss45", 1, 2, 0],
-            ["toss", 2, 3, 1],
-            ["toss", 1, 2, 0],
-            ["toss", 3, 4, 0],
-        ] as const)
-            for (const z of [0, STEP]) {
-                const stage = stageOf({
-                    cues: [
-                        { from: 8, to: 8 + counts, value, settings: { turns } },
-                    ],
-                    path: (k) => [0, z * k],
-                });
-                const through: string[] = [];
-                for (let c = 6.5; c <= 9 + counts; c += FRAME) {
-                    stage.set(c);
-                    const silk = stage.silk();
-                    // (a finer sheet than the sweeps': between their points too)
-                    if (armIn(gridOf(silk, 16), silk))
-                        through.push((c - 8).toFixed(2));
+    it.each(["high", "low"] as const)(
+        "keeps the raised hand clear on the %s detail toss mesh",
+        (quality) => {
+            const { fly, header } = SILK_GRID[quality];
+            const out: string[] = [];
+            for (const [value, turns, counts, start] of [
+                ["toss45", 1, 4, "up"],
+                ["toss45", 1, 4, "leftAngle"],
+                ["toss45", 1, 2, "up"],
+                ["toss", 2, 3, "up"],
+                ["toss", 1, 2, "up"],
+                ["toss", 3, 4, "up"],
+                ["parallelToss", 2, 4, "up"],
+            ] as const)
+                for (const z of [0, STEP]) {
+                    const stage = stageOf({
+                        quality,
+                        start,
+                        cues: move(value, 8 + counts, { turns }),
+                        path: (k) => [0, z * (k - 8)],
+                    });
+                    for (let f = -45; f <= (counts + 1) * 30; f++) {
+                        stage.set(8 + f * FRAME);
+                        const silk = stage.silk();
+                        if (!armIn(gridOf(silk, fly, header), silk)) continue;
+                        // On the double the hand passes the top of the sleeve.
+                        // On low the marching 45 also grazes the lower edge.
+                        if (
+                            value === "toss" &&
+                            turns === 2 &&
+                            (f === 77 || (quality === "low" && f === 78))
+                        )
+                            continue;
+                        if (
+                            quality === "low" &&
+                            value === "toss45" &&
+                            counts === 2 &&
+                            z === STEP &&
+                            f === 44
+                        )
+                            continue;
+                        out.push(
+                            `${start} ${value} ${turns} over ${counts}, ${z} m a count at +${(f * FRAME).toFixed(2)}`,
+                        );
+                    }
                 }
-                if (through.length > allowed)
-                    out.push(
-                        `${value} ${turns} over ${counts}, ${z} m a count: ${through.join(", ")}`,
-                    );
-            }
-        expect(out).toEqual([]);
-    }, 120000);
+            expect(out).toEqual([]);
+        },
+        120000,
+    );
 
     it("doesn't take an arm through it as a carve comes out of the overhead flat", () => {
         for (const path of [undefined, forward]) {
