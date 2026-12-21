@@ -2,6 +2,7 @@
 import { Group, Mesh, MeshStandardMaterial, Vector3 } from "three";
 import { ft } from "../../environment";
 import { type BoxBatch, QuadBuilder } from "./geometry";
+import { pressBoxWindow } from "./pressBoxWindow";
 import { PRESS_FRONT_BAND, PRESS_REAR_BAND, pressBoxFacade } from "./textures";
 
 /**
@@ -43,19 +44,13 @@ const SIDING = 0xd0c9ba;
 const ROOF = 0x3a3d43;
 const SLAB = 0x9b978e;
 
-/** How far the propped-open shutters swing out, in radians from the glass. */
-const SHUTTER_OPEN = 0.7;
-/** Shutter height as a share of the glass band. */
-const SHUTTER_SHARE = 0.7;
-/** Glass band height as a share of a story. */
-const GLASS_SHARE = 0.62;
-
 export function buildPressBox(p: PressBoxInput): PressBox {
     const { width: W, height: H, stories, high, steel: s, props } = p;
     const depth = stories > 1 ? ft(24) : ft(14);
     const y0 = p.top + p.lift;
     const zb = p.back;
     const storyH = H / stories;
+    const pane = pressBoxWindow(storyH);
     const group = new Group();
     group.name = "pressBox";
 
@@ -131,7 +126,7 @@ export function buildPressBox(p: PressBoxInput): PressBox {
         const bayW = W / bays;
         for (let st = 0; st < stories; st++) {
             const y = y0 + storyH * (st + 0.47);
-            const h = storyH * GLASS_SHARE;
+            const h = pane.glassHeight;
             for (let i = 0; i <= bays; i++) {
                 const x = -W / 2 + i * bayW;
                 props.add(
@@ -152,12 +147,10 @@ export function buildPressBox(p: PressBoxInput): PressBox {
             for (let i = 0; i < bays; i += 3) {
                 const x = -W / 2 + (i + 0.5) * bayW;
                 if (Math.abs(x) < ft(14)) continue;
-                const open = SHUTTER_OPEN;
-                const sh = h * SHUTTER_SHARE;
                 props.add(
-                    [x, y + h * 0.42, zb - 0.18 - (Math.sin(open) * sh) / 2],
-                    [bayW * 0.84, sh, 0.05],
-                    [open, 0, 0],
+                    [x, y + h * 0.42, zb - pane.shutterOut],
+                    [bayW * 0.84, pane.shutterHeight, 0.05],
+                    [pane.angle, 0, 0],
                     0xb5ae9e,
                 );
             }
@@ -260,15 +253,9 @@ export function buildPressBox(p: PressBoxInput): PressBox {
         }
     }
 
-    // The eye stands clear of the open shutters' lower edge, so a camera panned
-    // sideways along the glass never passes under one and fills the view.
-    const shutterReach =
-        0.18 + Math.sin(SHUTTER_OPEN) * storyH * GLASS_SHARE * SHUTTER_SHARE;
-    const eyeOut = Math.max(ft(2), shutterReach + 0.3);
-
     return {
         group,
-        eye: [0, y0 + storyH * (stories - 1 + 0.55), zb - eyeOut],
+        eye: [0, y0 + storyH * (stories - 1 + 0.55), zb - pane.eyeOut],
         setGlow(k) {
             mat.emissiveIntensity = k;
         },

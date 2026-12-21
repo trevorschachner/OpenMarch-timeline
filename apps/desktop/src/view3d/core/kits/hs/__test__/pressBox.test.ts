@@ -57,6 +57,10 @@ describe("buildPressBox eye", () => {
     it.each([
         ["one story", { stories: 1, height: ft(12) }],
         ["two stories", { stories: 2, height: ft(22), width: ft(120) }],
+        [
+            "Big high school",
+            { stories: 3, height: ft(36), width: ft(180), lift: ft(4) },
+        ],
     ])("a sideways pan along the glass stays clear (%s)", (_, over) => {
         const { press, boxes, back } = build(over);
         const [, y, z] = press.eye;
