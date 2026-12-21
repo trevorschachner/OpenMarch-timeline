@@ -4,9 +4,9 @@
  * the rest of the overlay.
  *
  * The show time is written every frame through a ref while the show plays;
- * React re-renders only when the page or count changes. Paused, nothing
- * runs per frame: it updates when the editor sends a clock or selection. The test ids are the ones P1.4's debug
- * readout used.
+ * React re-renders only when the page or count changes. Paused, nothing runs
+ * per frame: it updates when the editor sends a clock or selection. The test
+ * ids are the ones P1.4's debug readout used.
  */
 import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@tolgee/react";
