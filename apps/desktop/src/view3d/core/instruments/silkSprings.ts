@@ -412,6 +412,9 @@ function nearest(
 
 /** Floats a limb takes in {@link limbsOf}: the way to the cloth's side of it, square to the bone (3); how far along that way the bone is; how much of it is along the pole; the bone's middle (3), half its length; and its radius, 0 for one the cloth doesn't go around. */
 const LIMB = 10;
+/** Where the two hands are among the limbs. */
+const HAND_L = 2 * LIMB;
+const HAND_R = 5 * LIMB;
 
 /**
  * Writes the six limbs of the arms read at `o` of `to` into `out` for
@@ -1617,10 +1620,8 @@ export class SilkSprings {
         const { limbs } = this;
         const apart = (H / (rows - 1)) * 1.03;
         const reach = whole + apart / 2 + SILK_LIMBS.past;
-        const L = 2 * LIMB;
-        const R = 5 * LIMB;
-        const nearL = nearSq(limbs, L, reach);
-        const nearR = nearSq(limbs, R, reach);
+        const nearL = nearSq(limbs, HAND_L, reach);
+        const nearR = nearSq(limbs, HAND_R, reach);
         if (nearL < 0 && nearR < 0) return;
         const bTx = cB * to[oB] + sB * to[oB + 2];
         const bTy = to[oB + 1];
@@ -1640,7 +1641,8 @@ export class SilkSprings {
             OFF.x = cB * x - sB * z;
             OFF.y = y;
             OFF.z = sB * x + cB * z;
-            if (far(limbs, L, nearL) && far(limbs, R, nearR)) continue;
+            if (far(limbs, HAND_L, nearL) && far(limbs, HAND_R, nearR))
+                continue;
             OFF.by = 0;
             offArms(
                 cB * ax - sB * az,
