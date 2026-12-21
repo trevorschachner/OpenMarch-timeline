@@ -7,8 +7,10 @@ At 97.5° it brought the knees less than an inch apart.
 
 ## What plays today
 
-[Marcher motion](../../apps/desktop/src/view3d/window/performers/marchers/marcherMotion.ts)
-passes the percussion flag, facing and drill positions to
+Percussion travels in a crab step unless the
+[show's performer defaults](../../apps/desktop/src/view3d/core/performerDefaults.ts)
+make it slide. [Marcher motion](../../apps/desktop/src/view3d/window/performers/marchers/marcherMotion.ts)
+passes that choice, the facing and the drill positions to
 [the planner](../../apps/desktop/src/view3d/core/marchers/planner.ts),
 which uses [`crabDirection`](../../apps/desktop/src/view3d/core/marchers/crab.ts)
 to pick the nearest recorded angle from the marcher's facing. It keeps the
