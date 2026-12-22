@@ -843,10 +843,11 @@ How it is built:
   more than a tenth.
 - **Known gaps:**
   - At flat right the swing dies in the turf: no swing past shows.
-  - At 120 bpm and 60 frames a second, the left hand shows through the silk of a
-    double over three counts, near the top of the sleeve 2.57 counts after release, for
-    one frame at high detail and two at low, standing or marching. At low detail it also
-    does for one frame of a marching single 45 toss over two counts, at 1.47.
+  - The left hand goes through the silk of a double over three counts, near the top of
+    the sleeve, from 2.50 to 2.59 counts after release (three frames at 120 bpm and 60 a
+    second). The tests count the bone of the hand through the cloth, not its fingers:
+    one frame at high detail and two at low, standing or marching. At low detail the
+    bone is through for one frame of a marching single 45 toss over two counts, at 1.47.
     The coarser sweep flags one frame of a marching 45 from left angle at 1.60
     counts, clear on the drawn grids. Stepping off halfway through a four-count
     45 toss draws the silk out 13% for a moment.
