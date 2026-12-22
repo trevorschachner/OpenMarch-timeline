@@ -449,11 +449,10 @@ function airPose(
                       release.head,
                       ready.head,
                       caught.head,
-                      balancePoint(frame, air.balance),
+                      balancePoint(frame, air.balance)[1],
                       peakOf(turns, air.peaks),
                       t,
                       counts,
-                      HANDS_EARLY,
                   ),
         on: { right: false, left: false },
     };

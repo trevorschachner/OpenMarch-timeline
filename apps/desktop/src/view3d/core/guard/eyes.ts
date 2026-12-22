@@ -8,11 +8,10 @@
  */
 import { HEAD_UP } from "../instruments/arm";
 import type { Hold } from "../instruments/holds";
-import type { Vec3 } from "../instruments/mesh";
 import { eased, mixHead } from "./pose";
 
-/** Where the head's tracking is measured from: the chest's middle on the body's center line, meters. */
-const TRACK_FROM: Vec3 = [0, 1.3, 0];
+/** The height the head starts to lift from, meters above the floor: the chest's middle. */
+const TRACK_FROM = 1.3;
 /** The neck's base, meters above the floor (DEF-spine.004 at bind). */
 const NECK_BASE = 1.475;
 /** First take: up to 35 degrees above the playing pitch, 50 degrees in all. */
@@ -28,8 +27,15 @@ const FULL_TRACK_ABOVE = 3.0;
 export const NECK_TRACK_SHARE = 0.4;
 /** Counts the head takes to pick the piece up after it leaves the hands. */
 const PICK_UP = 0.3;
-/** The nearest the piece counts as being, across the ground from the chest, meters: overhead is steep, not vertical. */
-const NEAREST = 0.3;
+/** Counts before the catch the head starts to settle into the catch position's; it gets there on the catch. */
+const SETTLE = 0.25;
+/**
+ * How the lift goes with the piece's height, as a power: 1 is even all the
+ * way up, less looks up sooner and slows near the top. The angle to the
+ * piece itself is no use here: from right under it, a piece a few feet up
+ * is already overhead and the head would stop there.
+ */
+const HEIGHT_POWER = 0.8;
 
 /** How much of the full track a toss that peaks at `peak` meters above the floor gets, 0 to 1. */
 export function trackShare(peak: number): number {
@@ -39,58 +45,47 @@ export function trackShare(peak: number): number {
 
 /**
  * Degrees the head tips back past its playing pitch to look at a piece
- * whose balance point is at `balance` (body space) in a toss peaking at
- * `peak` meters: the steeper above the chest the piece is, the more,
- * scaled by how high the toss goes.
+ * whose balance point is `height` meters up in a toss peaking at `peak`:
+ * the nearer its peak, the more, scaled by how high the toss goes. So the
+ * head keeps moving as long as the piece does.
  */
-export function trackPitch(balance: Vec3, peak: number): number {
-    const up = balance[1] - TRACK_FROM[1];
-    if (up <= 0) return 0;
-    const across = Math.max(
-        NEAREST,
-        Math.hypot(balance[0] - TRACK_FROM[0], balance[2] - TRACK_FROM[2]),
-    );
-    // the sine of the piece's elevation from the chest: 0 level, 1 overhead
-    const steep = up / Math.hypot(up, across);
-    return TRACK_MAX * trackShare(peak) * steep;
+export function trackPitch(height: number, peak: number): number {
+    if (height <= TRACK_FROM || peak <= TRACK_FROM) return 0;
+    const way = Math.min(1, (height - TRACK_FROM) / (peak - TRACK_FROM));
+    return TRACK_MAX * trackShare(peak) * way ** HEIGHT_POWER;
 }
 
 /**
  * The head `t` counts after a toss's release of `counts` in the air, the
- * piece's balance point at `balance`, tracking it from `release` (the head
- * as the hands let go) to `caught` (the catch position's head), on by the
- * quarter count before the catch (`early`). `ready` keeps its roll and yaw.
+ * piece's balance point `height` meters up. It leaves `release` (the head
+ * as the hands let go), watches the piece up and down into the hands, and
+ * is at `caught` (the catch position's head) on the catch. The hands are
+ * there first (`HANDS_EARLY`). `ready` keeps its roll and yaw.
  */
 export function trackedHead(
     release: Hold["head"],
     ready: Hold["head"],
     caught: Hold["head"],
-    balance: Vec3,
+    height: number,
     peak: number,
     t: number,
     counts: number,
-    early: number,
 ): NonNullable<Hold["head"]> {
-    const free = counts - early;
-    // With no time to look up, go straight from the release to the catch.
-    if (free <= 0)
-        return (
-            mixHead(release, caught, counts > 0 ? eased(t / counts) : 1) ??
-            HEAD_UP
-        );
+    // With no time to look up, go straight to the catch.
+    if (counts <= 0) return caught ?? HEAD_UP;
 
-    const lift = trackPitch(balance, peak);
+    const lift = trackPitch(height, peak);
     const tracking = {
         pitch: HEAD_UP.pitch + lift,
         neck: NECK_TRACK_SHARE * lift,
         roll: ready?.roll ?? 0,
         yaw: ready?.yaw ?? 0,
     };
-    const pickup = Math.min(PICK_UP, free / 2);
-    const turn = Math.min(0.25, free / 2);
+    const pickup = Math.min(PICK_UP, counts / 2);
+    const settle = Math.min(SETTLE, counts / 2);
     return mixHead(
         mixHead(release, tracking, eased(t / pickup)),
         caught,
-        eased((t - (free - turn)) / turn),
+        eased((t - (counts - settle)) / settle),
     )!;
 }

@@ -379,15 +379,19 @@ toss's prep out of right flat, are two trips.
 ## Body work
 
 On a toss the performer watches the piece rise and fall. The head starts
-in the release pose and returns to the catch pose with the hands, a
-quarter count before the catch. That leaves the performer ready to throw
-again on the catch beat, even when the next toss has no prep.
+in the release pose, watches the piece into the hands and is in the catch
+pose on the catch. The hands are there a quarter count sooner. The
+performer is ready to throw again on the catch beat, even when the next
+toss has no prep.
 
-The first take in `core/guard/eyes.ts` uses the elevation of the balance
-point above the chest. The peak for the toss's number (`air.peaks` or the
+`core/guard/eyes.ts` goes by how far the balance point is between the chest
+and the toss's peak, so the head keeps moving as long as the piece does.
+The angle to the piece would not do: from right under it, a piece a few
+feet up is already overhead, and the head would stop there. The peak for the toss's number (`air.peaks` or the
 rifle table) sets how much to follow it. A rifle 1 barely lifts the chin.
 A 6 or higher can add up to 35 degrees to the usual 15. The lift eases in
-over 0.3 count and out over 0.25 count. The neck takes 40% of that lift.
+over 0.3 count, and the head settles into the catch pose over the last
+0.25 count. The neck takes 40% of that lift.
 
 A key or hold can give a `head` pose in degrees. `pitch` is the total
 chin lift and `neck` is how much of it turns at the base of the neck
