@@ -83,6 +83,13 @@ export const SILK_SPRINGS = {
     flattens: [1, 3],
     /** How much harder it is flung out then: 1 is twice as hard. */
     steady: 1,
+    /**
+     * In the air it bends around a hand reaching through that plane, on past it the
+     * way the hand reaches: how far a segment leans out of the plane, and
+     * from how near the hand it starts to and does wholly, m.
+     */
+    bend: 0.5,
+    bends: [0.6, 0.3],
     /** How light the pulls on the cloth are when it goes slack, gravities: it then keeps the way it was going. */
     slack: 1.94,
     /** How near its pole's line a segment may lie (the sine of the angle between), the sleeve's first. */
@@ -1174,9 +1181,6 @@ export class SilkSprings {
         gy = gy * most - 1;
         gz *= most;
 
-        const arms = cloth.arms === true && tall > 0;
-        if (arms) this.freeHands(cloth, to, oB);
-
         // how the pole turns, rad/s, and the spin the cloth has gathered of it
         const al = 1 / (Math.sqrt(aYx * aYx + aYy * aYy + aYz * aYz) || 1);
         const turnX = ((aYy * Yz - aYz * Yy) * al) / h;
@@ -1214,10 +1218,19 @@ export class SilkSprings {
 
         // toward its own side of the pole, but never up: the sleeve turns
         // freely on a pole that leans, and the cloth falls to its low side
+        // (but in the air a flat silk trails its pole whichever way that is,
+        // and nothing pushes it away from the performer)
+        const arms = cloth.arms === true && tall > 0;
+        if (arms) this.freeHands(cloth, to, oB);
+        const held =
+            1 - (arms ? to[oB + 13] * Math.min(this.free[0], this.free[1]) : 0);
         const lean = 1 - Yy * Yy;
         const climbs =
             lean > 1e-6
-                ? (Math.max(Xy, 0) * ramp(P.leans[0], P.leans[1], lean)) / lean
+                ? (held *
+                      Math.max(Xy, 0) *
+                      ramp(P.leans[0], P.leans[1], lean)) /
+                  lean
                 : 0;
         const ownX = Xx + climbs * Yy * Yx;
         const ownY = Xy - climbs * lean;
@@ -1253,7 +1266,7 @@ export class SilkSprings {
                     1 -
                     Math.min(Math.max(at, 0), 1) *
                         ramp(P.through[0], P.through[1], far);
-                out = P.away / Math.sqrt(far * far + 0.04);
+                out = (held * P.away) / Math.sqrt(far * far + 0.04);
             }
             let px = side * ownX + out * x;
             let pz = side * ownZ + out * z;
@@ -1404,17 +1417,21 @@ export class SilkSprings {
                 let sz =
                     (state[i + 5] + firm * (Tz - Td * dz)) * dies +
                     goes * (Wx * dy - Wy * dx);
-                const held =
+                const slows =
                     1 / (1 + (h * (sx * sx + sy * sy + sz * sz)) / P.drag);
-                sx *= held;
-                sy *= held;
-                sz *= held;
+                sx *= slows;
+                sy *= slows;
+                sz *= slows;
                 // (what of its swing and its way leaves the plane the pole sweeps dies)
                 const swings = stays * (sx * Nx + sy * Ny + sz * Nz);
                 sx -= swings * Nx;
                 sy -= swings * Ny;
                 sz -= swings * Nz;
-                const strays = stays * (dx * Nx + dy * Ny + dz * Nz);
+                const bent =
+                    held < 1
+                        ? (1 - held) * this.bendAt(state, i, to, oB, Nx, Ny, Nz)
+                        : 0;
+                const strays = stays * (dx * Nx + dy * Ny + dz * Nz - bent);
                 let ex = dx + h * sx - strays * Nx;
                 let ey = dy + h * sy - strays * Ny;
                 let ez = dz + h * sz - strays * Nz;
@@ -1785,6 +1802,46 @@ export class SilkSprings {
             state[i + 7] = ay + l * ey;
             state[i + 8] = az + l * ez;
         }
+    }
+
+    /**
+     * How far out of the plane square to `N` the segment at `i` of `state`
+     * bends around a free hand that reaches through it, the arms as they are
+     * at `o` of `to`: the way the hand reaches.
+     */
+    private bendAt(
+        state: Float64Array,
+        i: number,
+        to: Float64Array,
+        o: number,
+        Nx: number,
+        Ny: number,
+        Nz: number,
+    ): number {
+        const { bend, bends } = SILK_SPRINGS;
+        const c = to[o + 9];
+        const s = to[o + 10];
+        const nx = c * Nx - s * Nz;
+        const nz = s * Nx + c * Nz;
+        const x = c * state[i + 6] - s * state[i + 8];
+        const z = s * state[i + 6] + c * state[i + 8];
+        let most = 0;
+        for (let arm = 0; arm < 2; arm++) {
+            const p = o + ARMS + arm * ARM;
+            const far = Math.sqrt(
+                sq(x - to[p + 9]) +
+                    sq(state[i + 7] - to[p + 10]) +
+                    sq(z - to[p + 11]),
+            );
+            const near = this.free[arm] * (1 - ramp(bends[1], bends[0], far));
+            if (near <= Math.abs(most)) continue;
+            const through =
+                (to[p + 9] - to[p]) * nx +
+                (to[p + 10] - to[p + 1]) * Ny +
+                (to[p + 11] - to[p + 2]) * nz;
+            most = near * Math.sign(through);
+        }
+        return bend * most;
     }
 
     /** Which hands hold the pole read at `o` of `to`, into {@link free}. */

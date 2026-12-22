@@ -735,6 +735,16 @@ How it is built:
   The cloth can't tell from the pole alone: a carve and a slam start as a spin does. Every
   other move is as it was. The page that scrubs one move reads the same
   (`silkInPlaneAt`).
+- **In a toss** (owner, 2026-12-22: "in a toss the fabric is almost entirely parallel with
+  the sideline"; it blew up to 3.6 ft toward the front and back). The toss and the 45 toss
+  say `silkInPlane` too, counted from the release, and their silk stays in the plane the
+  pole turns in: a line from the side in a toss, along the tilted pole in a 45. While no
+  hand holds the pole the cloth trails it whichever way that is, and nothing pushes it
+  away from the performer. Before, it fell across its own pole once the pole was past the
+  top. It bends around a hand that reaches through it (`bend`, `bends`). From half a count
+  after the release to three quarters of one before the catch no cloth is more than 10
+  inches from the plane, 18 in a 45, where it goes over the raised hand; at the catch, 18.
+  A parallel toss, its pole level, is as it was.
 - **At rest.** In still air the sleeve lets the cloth fall down its pole: in carry it
   hangs 55 degrees below level in soft folds. Air across the sleeve opens it, as the
   square of its speed, so a walk lifts it (42 degrees at 1.3 ft/s, 31 at 2.6, 22 marching
@@ -863,11 +873,10 @@ How it is built:
   more than a tenth.
 - **Known gaps:**
   - At flat right the swing dies in the turf: no swing past shows.
-  - The left hand goes through the silk of a double over three counts, near the top of
-    the sleeve, from 2.50 to 2.59 counts after release (three frames at 120 bpm and 60 a
-    second). The tests count the bone of the hand through the cloth, not its fingers:
-    one frame at high detail and two at low, standing or marching. At low detail the
-    bone is through for one frame of a marching single 45 toss over two counts, at 1.47.
+  - The hands that come to catch a toss go through its flat silk just before the catch:
+    up to five frames of 60 a second in a single over two counts, a double and a triple,
+    one in a quad. The tests count the bone of the hand, not its fingers. At low detail
+    the bone is through for one frame of a marching single 45 toss over two counts, at 1.47.
     The coarser sweep flags one frame of a marching 45 from left angle at 1.60
     counts, clear on the drawn grids. Stepping off halfway through a four-count
     45 toss draws the silk out 13% for a moment.
