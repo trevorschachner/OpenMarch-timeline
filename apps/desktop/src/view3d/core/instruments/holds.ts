@@ -138,8 +138,8 @@ const HEAD_JOINT: Vec3 = [0, 1.565, -0.005];
 
 /**
  * The head's turn as a world-space quaternion [x, y, z, w]: the roll about
- * the forward axis, then the pitch about the left one (a positive pitch
- * lifts the face, which is a negative turn about +X).
+ * the forward axis, then pitch about the left axis and yaw about the up axis.
+ * Positive pitch lifts the face, a negative turn about +X.
  */
 export function headQuaternion(
     head: Hold["head"] = HEAD_UP,

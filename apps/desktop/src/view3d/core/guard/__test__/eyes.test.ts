@@ -1,7 +1,13 @@
 // The eyes follow a toss by its height (docs/3d/guard/README.md, "Body work").
 import { describe, expect, it } from "vitest";
 import { HEAD_UP } from "../../instruments/arm";
-import { NECK_TRACK_SHARE, TRACK_MAX, trackPitch, trackShare } from "../eyes";
+import {
+    NECK_TRACK_SHARE,
+    TRACK_MAX,
+    trackedHead,
+    trackPitch,
+    trackShare,
+} from "../eyes";
 import { GUARD_FAMILIES, holdOf } from "../index";
 import type { GuardMove } from "../move";
 import { HANDS_EARLY, sampleMove, type MoveContext } from "../sample";
@@ -23,11 +29,11 @@ function heads(move: GuardMove, turns: number, length: number) {
     for (let i = -Math.round(move.lead * 60); i <= length * 60 + 30; i++) {
         const t = i / 60;
         const s = sampleMove(move, ctx, t);
-        const h = s.hold.head ?? HEAD_UP;
+        const h = s.hold.head;
         out.push({
             t,
-            pitch: h.pitch,
-            neck: ("neck" in h ? h.neck : 0) ?? 0,
+            pitch: h?.pitch ?? HEAD_UP.pitch,
+            neck: h?.neck ?? 0,
             inAir: s.inAir,
         });
     }
@@ -64,7 +70,7 @@ describe("the eyes follow a toss by its height", () => {
         expect(at(2.5).pitch).toBeLessThan(at(1.5).pitch);
     });
 
-    it("stays inside the neck's range and turns smoothly, for every toss at every number", () => {
+    it("stays inside the neck's range and turns smoothly, across tosses and lengths", () => {
         for (const move of TOSSES)
             for (const turns of [1, 4, 6, 10])
                 for (const length of [1, 2, 3, 5]) {
@@ -78,16 +84,16 @@ describe("the eyes follow a toss by its height", () => {
                         expect(neck).toBeLessThanOrEqual(
                             NECK_TRACK_SHARE * TRACK_MAX + 1e-9,
                         );
-                        // never more than 4 degrees a 60th of a count (120 degrees a beat at 120 bpm)
+                        // never more than 4 degrees a 60th of a count
                         if (i > 0) {
                             const step = Math.abs(pitch - h[i - 1].pitch);
                             expect(
                                 step,
                                 `${move.id} ${turns} L${length} t ${h[i].t}`,
                             ).toBeLessThan(4);
-                            expect(
-                                Math.abs(neck - h[i - 1].neck),
-                            ).toBeLessThan(2);
+                            expect(Math.abs(neck - h[i - 1].neck)).toBeLessThan(
+                                2,
+                            );
                         }
                     }
                 }
@@ -106,6 +112,77 @@ describe("the eyes follow a toss by its height", () => {
                         expect(h.neck).toBeCloseTo(0, 9);
                     }
             }
+    });
+
+    it("blends straight from release to catch when there is no time to track", () => {
+        // The sampler gives a toss at least one count. Exercise the shorter fallback directly.
+        const release = { pitch: 20, neck: 2, roll: 4, yaw: 10 };
+        const caught = { pitch: 30, neck: 6, roll: 0, yaw: -10 };
+        const at = (t: number, counts = HANDS_EARLY) =>
+            trackedHead(
+                release,
+                undefined,
+                caught,
+                [0, 8, 0],
+                8,
+                t,
+                counts,
+                HANDS_EARLY,
+            );
+        expect(at(0)).toEqual(release);
+        expect(at(HANDS_EARLY / 2)).toEqual({
+            pitch: 25,
+            neck: 4,
+            roll: 2,
+            yaw: 0,
+        });
+        expect(at(HANDS_EARLY)).toEqual(caught);
+        expect(at(0, 0)).toEqual(caught);
+    });
+
+    it("keeps the catch pose through a second release with no prep", () => {
+        const flat = holdOf("rifle", "up");
+        const caught = {
+            ...flat,
+            head: { pitch: 24, neck: 3, roll: 2, yaw: -5 },
+        };
+        const first = { length: 3, turns: 6, from: flat, to: caught };
+        const next = { ...first, prep: 0, from: caught, to: flat };
+        expect(sampleMove(rifleToss, first, 3 - HANDS_EARLY).hold.head).toEqual(
+            caught.head,
+        );
+        expect(sampleMove(rifleToss, next, 0).hold.head).toEqual(caught.head);
+        expect(sampleMove(rifleToss, next, 1e-6).hold.head!.neck).toBeCloseTo(
+            3,
+            6,
+        );
+        expect(
+            sampleMove(rifleToss, next, 1.5).hold.head!.pitch,
+        ).toBeGreaterThan(40);
+        expect(sampleMove(rifleToss, next, 3).hold.head).toBeUndefined();
+    });
+
+    it("takes roll and yaw from the waiting pose and splits only the lift with the neck", () => {
+        const ready = { pitch: -10, neck: 7, roll: 8, yaw: -12 };
+        const at = (t: number) =>
+            trackedHead(
+                undefined,
+                ready,
+                undefined,
+                [0, 8, 0],
+                8,
+                t,
+                3,
+                HANDS_EARLY,
+            );
+        expect(at(1)).toMatchObject({ roll: 8, yaw: -12 });
+        for (const t of [0.15, 1, 2.625]) {
+            const head = at(t);
+            expect(head.pitch).toBeGreaterThan(HEAD_UP.pitch);
+            expect(head.neck).toBeCloseTo(
+                (head.pitch - HEAD_UP.pitch) * NECK_TRACK_SHARE,
+            );
+        }
     });
 
     it("does not look up at a piece below the chest", () => {

@@ -249,8 +249,8 @@ export interface GuardMove {
         drive?: boolean;
         /**
          * Whether the head follows the piece up and down by the toss's
-         * height (`eyes.ts`). Absent: true; the pitch of `ready.head` is
-         * then not used, its roll and yaw are. False keeps `ready.head`
+         * height (`eyes.ts`). By default tracking sets pitch and neck,
+         * keeping roll and yaw. False keeps all of `ready.head`
          * as it is, eased in and out.
          */
         eyes?: boolean;

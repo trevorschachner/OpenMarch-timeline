@@ -629,6 +629,10 @@ per height class, loaded only for a show with percussion.
   the body; the flag drop spin's hands work at the tape where
   the silk starts and the pole turns about it. Each move's comment in
   `core/guard/` says what it follows.
+- **Watching a toss** (first take, 2026-12-18, pending owner review).
+  The head and neck follow the piece up and back down. A higher toss
+  lifts the chin farther. The performer returns to the catch pose a
+  quarter count before the catch. See [Body work](guard/README.md#body-work).
 - While a rifle or any other piece is in the air (owner, 2026-12-11): the
   left arm is straight up and the right arm straight down by the right leg,
   on the outside of the leg, with blade hands (all fingers touching and

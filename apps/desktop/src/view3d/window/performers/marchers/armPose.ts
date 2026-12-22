@@ -11,8 +11,7 @@
  * turned from there (`handTurn`).
  * Bone lengths are the skeleton's, so a target just out of reach lands
  * short along the same line. The clavicles stay at bind. The head turns
- * about its own joint by the hold's `head` (pitched up, rolled); the neck
- * stays at bind.
+ * by the hold's `head`. The neck stays at bind unless it shares the pitch.
  */
 import * as THREE from "three";
 import {
@@ -197,8 +196,9 @@ function poseHead(bones: THREE.Bone[], turn: Hold["head"]): void {
     const head = bones.find((b) => b.name === "DEF-spine006");
     if (!head) return;
     const [x, y, z, w] = headQuaternion(turn);
-    const world = new THREE.Quaternion();
-    head.getWorldQuaternion(world);
+    // Save the target before moving the parent so its pitch is counted only once.
+    const bind = head.getWorldQuaternion(new THREE.Quaternion());
+    const turned = new THREE.Quaternion(x, y, z, w).multiply(bind);
     const neck = bones.find((b) => b.name === "DEF-spine004");
     if (neck && turn?.neck) {
         const lift = new THREE.Quaternion().setFromAxisAngle(
@@ -214,7 +214,6 @@ function poseHead(bones: THREE.Bone[], turn: Hold["head"]): void {
         );
         neck.updateMatrixWorld(true);
     }
-    const turned = new THREE.Quaternion(x, y, z, w).multiply(world);
     const parentWorld = new THREE.Quaternion();
     (head.parent as THREE.Object3D).getWorldQuaternion(parentWorld);
     head.quaternion.copy(parentWorld.invert().multiply(turned));

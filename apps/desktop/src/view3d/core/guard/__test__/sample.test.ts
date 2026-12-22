@@ -369,8 +369,8 @@ describe("a toss", () => {
         // its eyes still follow the piece; with them kept still the head is as it was
         expect(plain.head!.pitch).toBeGreaterThan(15);
         expect(
-            sampleMove({ ...TOSS, air: { ...air, eyes: false } }, ctx(4), 2).hold
-                .head,
+            sampleMove({ ...TOSS, air: { ...air, eyes: false } }, ctx(4), 2)
+                .hold.head,
         ).toBeUndefined();
         // the left arm its own, the right left out
         const own = sampleMove(

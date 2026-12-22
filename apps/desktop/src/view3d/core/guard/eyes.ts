@@ -9,16 +9,13 @@
 import { HEAD_UP } from "../instruments/arm";
 import type { Hold } from "../instruments/holds";
 import type { Vec3 } from "../instruments/mesh";
+import { eased, mixHead } from "./pose";
 
 /** Where the head's tracking is measured from: the chest's middle on the body's center line, meters. */
 const TRACK_FROM: Vec3 = [0, 1.3, 0];
 /** The neck's base, meters above the floor (DEF-spine.004 at bind). */
 const NECK_BASE = 1.475;
-/**
- * The most the head tips back above its playing 15 degrees, degrees: 50 in
- * all, inside a standing performer's comfortable range (about 60 to 70 of
- * neck extension), so it never looks like the head is thrown back.
- */
+/** First take: up to 35 degrees above the playing pitch, 50 degrees in all. */
 export const TRACK_MAX = 35;
 /**
  * How high above the neck a toss's peak must be, meters, for the head to
@@ -74,29 +71,26 @@ export function trackedHead(
     counts: number,
     early: number,
 ): NonNullable<Hold["head"]> {
-    const ease = (u: number) => {
-        const x = Math.min(1, Math.max(0, u));
-        return x * x * (3 - 2 * x);
+    const free = counts - early;
+    // With no time to look up, go straight from the release to the catch.
+    if (free <= 0)
+        return (
+            mixHead(release, caught, counts > 0 ? eased(t / counts) : 1) ??
+            HEAD_UP
+        );
+
+    const lift = trackPitch(balance, peak);
+    const tracking = {
+        pitch: HEAD_UP.pitch + lift,
+        neck: NECK_TRACK_SHARE * lift,
+        roll: ready?.roll ?? 0,
+        yaw: ready?.yaw ?? 0,
     };
-    type Turn = NonNullable<Hold["head"]>;
-    const r: Turn = release ?? HEAD_UP;
-    const c: Turn = caught ?? HEAD_UP;
-    const w: Turn = ready ?? HEAD_UP;
-    const free = Math.max(0, counts - early);
-    // in from the release over the pick-up, out to the catch's head by the hands' quarter count
+    const pickup = Math.min(PICK_UP, free / 2);
     const turn = Math.min(0.25, free / 2);
-    const inW = free > 0 ? ease(t / Math.min(PICK_UP, free / 2)) : 1;
-    const outW =
-        free > 0 ? ease((t - (free - turn)) / turn) : ease(t / counts);
-    const lift = trackPitch(balance, peak) * (free > 0 ? 1 : 0);
-    const base = (k: "roll" | "yaw") => {
-        const a = r[k] ?? 0;
-        const mid = a + ((w[k] ?? 0) - a) * inW;
-        return mid + ((c[k] ?? 0) - mid) * outW;
-    };
-    const from = r.pitch + (HEAD_UP.pitch + lift - r.pitch) * inW;
-    const pitch = from + (c.pitch - from) * outW;
-    const neck =
-        NECK_TRACK_SHARE * Math.max(0, pitch - HEAD_UP.pitch) * inW * (1 - outW);
-    return { pitch, roll: base("roll"), yaw: base("yaw"), neck };
+    return mixHead(
+        mixHead(release, tracking, eased(t / pickup)),
+        caught,
+        eased((t - (free - turn)) / turn),
+    )!;
 }

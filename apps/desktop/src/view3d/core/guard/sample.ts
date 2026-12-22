@@ -431,7 +431,7 @@ function airPose(
         const on = mul(drive.extra[side], follow(t));
         return { ...swung, wrist: inReach(add(swung.wrist, on), side) };
     };
-    // the head goes up and comes down with the slower arm, a quarter count each way at most
+    // An authored head pose (eyes off) eases in and out over at most a quarter count each way.
     const turn = Math.min(0.25, Math.max(0, counts - HANDS_EARLY) / 2);
     return {
         frame,
