@@ -59,7 +59,7 @@ The bar over the field reads "1 count apart" and "4 counts each" to begin with. 
 - Counts apart: how long after one marcher the next one leaves. At 0 they all leave together.
 - Counts each: how many counts each marcher moves. A marcher who leaves on count 1 and moves 4 counts arrives on count 5.
 
-Longer lines and more counts can take a ripple past the page's flag. The last marchers then finish their moves on the next page's counts, and leave from there.
+Longer lines and more counts can take a ripple past the page's flag. The last marchers then finish their moves on the next page's counts, and leave from there. To move the spot of a marcher who is still on its way at the flag, go to the count it arrives on.
 
 Select <Ui k="ripple.doneButton" /> when you're finished. To come back to a ripple, select its page or its marchers and select <Ui k="actions.ripple.ripple" plain /> again.
 
@@ -69,6 +69,8 @@ A ripple has a bar of its own in the <Term id="timeline">timeline</Term>, named 
 
 - Drag the bar to make everyone leave and arrive earlier or later.
 - Drag either end to give every marcher more or fewer counts.
+
+Moving the page's flags takes the ripple along with its page, and everyone keeps their counts. Deleting the page with its moves deletes the ripple too.
 
 ## Remove a ripple
 

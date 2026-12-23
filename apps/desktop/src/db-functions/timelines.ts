@@ -1,5 +1,6 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
+import { wholeTimingSql } from "@/timeline/timelineRows";
 import { DbConnection, DbTransaction } from "./types";
 import { mapDbErrors, refuse } from "./timelineErrors";
 import {
@@ -45,14 +46,46 @@ export const timelinesWithRange = async (
         .all();
 
 /**
- * The stored timeline with exactly this range, or undefined. There is at most one (UI-9 One
- * timeline per range); a file from before that rule could hold two, and then the oldest wins.
+ * The timelines that are ripples (UI-29): moves whose performers all walk in their own counts. A
+ * ripple is only ever its performers', so one that happens to run exactly over a page's counts is
+ * not the page's own move (UI-25), and doesn't take the range from another move (C-12).
+ */
+export const rippleTimelineIds = async (
+    db: DbConnection | DbTransaction,
+): Promise<Set<number>> => {
+    const T = schema.timeline_transitions;
+    const A = schema.timeline_assignments;
+    const rows = await db
+        .select({ id: T.timeline_id })
+        .from(A)
+        .innerJoin(T, eq(A.transition_id, T.id))
+        .groupBy(T.timeline_id)
+        .having(sql`min(${wholeTimingSql(A.path_timing)}) = 1`)
+        .all();
+    return new Set(rows.map((r) => r.id));
+};
+
+/** `timelinesWithRange` without ripples (`rippleTimelineIds`): the first is the page's own on a box */
+export const movesWithRange = async (
+    tx: DbTransaction,
+    range: { start: number; end: number },
+): Promise<DatabaseTimeline[]> => {
+    const all = await timelinesWithRange(tx, range);
+    if (all.length === 0) return all;
+    const ripples = await rippleTimelineIds(tx);
+    return all.filter((t) => !ripples.has(t.id));
+};
+
+/**
+ * The stored timeline with exactly this range, or undefined; never a ripple. There is at most one
+ * (UI-9 One timeline per range); a file from before that rule could hold two, and then the oldest
+ * wins.
  */
 export const findTimelineByRange = async (
     tx: DbTransaction,
     range: { start: number; end: number },
 ): Promise<DatabaseTimeline | undefined> =>
-    (await timelinesWithRange(tx, range))[0];
+    (await movesWithRange(tx, range))[0];
 
 /**
  * Creates timelines. At most one timeline has a given range (C-12, UI-9 One timeline per range),
@@ -75,16 +108,10 @@ export const createTimelinesInTransaction = async ({
     const seen = new Set<string>();
     for (const t of allowSharedRanges ? [] : newTimelines) {
         const key = `${t.startBeat},${t.endBeat}`;
-        const stored = await tx
-            .select({ id: schema.timelines.id })
-            .from(schema.timelines)
-            .where(
-                and(
-                    eq(schema.timelines.start_beat, t.startBeat),
-                    eq(schema.timelines.end_beat, t.endBeat),
-                ),
-            )
-            .get();
+        const stored = await findTimelineByRange(tx, {
+            start: t.startBeat,
+            end: t.endBeat,
+        });
         if (stored || seen.has(key))
             refuse(
                 `a timeline over beats [${t.startBeat}, ${t.endBeat}) already exists${
@@ -221,7 +248,7 @@ export const oldestOnSharedRange = async (
         .where(inArray(schema.timelines.id, [...ids]))
         .all();
     for (const row of rows) {
-        const [oldest, ...newer] = await timelinesWithRange(tx, {
+        const [oldest, ...newer] = await movesWithRange(tx, {
             start: row.start_beat,
             end: row.end_beat,
         });

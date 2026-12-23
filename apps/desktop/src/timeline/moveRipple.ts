@@ -111,64 +111,152 @@ export function readRipple(
     };
 }
 
-/** One of a performer's rows, as `ripplePages` reads it */
+/** One of the show's rows, as `ripplePages` reads it */
 export interface PagedRow extends RippleWindow {
-    readonly id: number;
-    /** It is in a ripple */
+    readonly marcherId: number;
+    readonly timelineId: number;
+    /** It walks its whole path in its own counts, as in a ripple */
     readonly whole: boolean;
 }
 
-const overlapOf = (a: RippleWindow, b: RippleWindow): number =>
-    Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
+const meet = (a: RippleWindow, b: RippleWindow): boolean =>
+    a.start < b.end && b.start < a.end;
+
+const sameRange = (a: RippleWindow, b: RippleWindow): boolean =>
+    a.start === b.start && a.end === b.end;
+
+/** Who leaves first in a ripple: of those leaving together, the one who takes longest */
+const leadOf = (rows: readonly PagedRow[]): PagedRow =>
+    rows.reduce((lead, r) =>
+        r.start < lead.start || (r.start === lead.start && r.end > lead.end)
+            ? r
+            : lead,
+    );
 
 /**
- * The page each of one performer's ripples is on, as an index into `boxes`, by row id. A ripple
- * may start before its page and run far past it, so what it covers doesn't say: a page the
- * performer has the page's own move on isn't a ripple's, and the ripples take the rest in order,
- * each a page it runs over, sharing as many counts with them as they can.
+ * The page each ripple is on, as an index into `boxes`, by timeline id. `rows` holds the ripples'
+ * rows and every other row of their performers.
+ *
+ * A ripple is on one page, whoever is in it: the last to leave may only go after the flag. So the
+ * page is read from the first to leave, of the pages it moves over the one whose first count it
+ * leaves nearest to, the earlier of two as near. A page anyone in it has a page's own move on is
+ * another page, and so is one an earlier ripple of theirs is on. When that leaves no page, it is
+ * one anyone in the ripple moves over, and else one the first moves over. A ripple wholly past the
+ * last page is on none.
  */
 export function ripplePages(
     rows: readonly PagedRow[],
     boxes: readonly RippleWindow[],
 ): Map<number, number> {
-    const taken = new Set(
-        rows.filter((r) => !r.whole).map((r) => `${r.start}:${r.end}`),
-    );
-    const free = boxes.flatMap((box, index) =>
-        taken.has(`${box.start}:${box.end}`) ? [] : [{ box, index }],
-    );
-    const ripples = rows
-        .filter((r) => r.whole)
-        .sort((a, b) => a.start - b.start || a.id - b.id);
-    interface Best {
-        readonly placed: number;
-        readonly shared: number;
-        readonly pages: readonly (readonly [number, number])[];
+    const ripples = new Map<number, PagedRow[]>();
+    const others = new Map<number, RippleWindow[]>();
+    for (const row of rows) {
+        const [into, key] = row.whole
+            ? [ripples as Map<number, RippleWindow[]>, row.timelineId]
+            : [others, row.marcherId];
+        const list = into.get(key);
+        if (list) list.push(row);
+        else into.set(key, [row]);
     }
-    const none: Best = { placed: 0, shared: 0, pages: [] };
-    const better = (a: Best, b: Best) =>
-        a.placed - b.placed || a.shared - b.shared;
-    // best[j]: the ripples so far on the first j free pages
-    let best: Best[] = Array.from({ length: free.length + 1 }, () => none);
-    for (const ripple of ripples) {
-        const before = best;
-        const next: Best[] = [before[0]!];
-        free.forEach(({ box, index }, j) => {
-            let pick = before[j + 1]!;
-            if (better(next[j]!, pick) > 0) pick = next[j]!;
-            const shared = overlapOf(ripple, box);
-            if (shared > 0) {
-                const last = before[j]!;
-                const here: Best = {
-                    placed: last.placed + 1,
-                    shared: last.shared + shared,
-                    pages: [...last.pages, [ripple.id, index]],
-                };
-                if (better(here, pick) > 0) pick = here;
-            }
-            next.push(pick);
-        });
-        best = next;
+    const inOrder = [...ripples]
+        .map(([timelineId, own]) => ({ timelineId, own, lead: leadOf(own) }))
+        .sort(
+            (a, b) =>
+                a.lead.start - b.lead.start || a.timelineId - b.timelineId,
+        );
+    /** The last page each performer has rippled on so far */
+    const reached = new Map<number, number>();
+    const out = new Map<number, number>();
+    for (const { timelineId, own, lead } of inOrder) {
+        const after = Math.max(
+            -1,
+            ...own.map((r) => reached.get(r.marcherId) ?? -1),
+        );
+        const indexes = boxes.map((_, i) => i);
+        const free = indexes.filter(
+            (i) =>
+                i > after &&
+                !own.some((r) =>
+                    others
+                        .get(r.marcherId)
+                        ?.some((o) => sameRange(o, boxes[i]!)),
+                ),
+        );
+        const leads = (i: number) => meet(lead, boxes[i]!);
+        const choices = [
+            free.filter(leads),
+            free.filter((i) => own.some((r) => meet(r, boxes[i]!))),
+            indexes.filter(leads),
+        ].find((list) => list.length > 0);
+        if (!choices) continue;
+        const away = (i: number) =>
+            Math.abs(firstCount(boxes[i]!) - lead.start);
+        const page = choices.reduce((best, i) =>
+            away(i) < away(best) ? i : best,
+        );
+        out.set(timelineId, page);
+        for (const r of own)
+            reached.set(
+                r.marcherId,
+                Math.max(page, reached.get(r.marcherId) ?? -1),
+            );
     }
-    return new Map(best[free.length]!.pages);
+    return out;
+}
+
+/** A row of a performer's, as `rippleLayers` reads it */
+export interface LayerRow extends RippleWindow {
+    readonly marcherId: number;
+    readonly layer: number;
+}
+
+/** A row of the same performers in another move */
+export interface OtherLayerRow extends LayerRow {
+    readonly id?: number;
+    /** It is in a page's own move, or in another ripple, which a ripple's rows go above */
+    readonly pageMove?: boolean;
+}
+
+/**
+ * The layer each of a ripple's rows needs at the counts it is given (`rows`), by assignment id, for
+ * those that need another, or the move in the way (`blocked`). Rows go above a page's own moves
+ * and other ripples they run over (`OtherLayerRow.pageMove`), so nobody is cut off: they finish,
+ * then the other move catches up. A row stays under a move already above it that began earlier and
+ * ends sooner: that one finishes first, and goes a layer up itself (its row is in `layers` too)
+ * when there is no room under it.
+ */
+export function rippleLayers<T extends OtherLayerRow>(
+    rows: readonly (LayerRow & { readonly id: number })[],
+    others: readonly T[],
+): { layers: Map<number, number> } | { blocked: T } {
+    const layers = new Map<number, number>();
+    for (const a of rows) {
+        const theirs = others.filter((o) => o.marcherId === a.marcherId);
+        const over = theirs.filter((o) => o.layer >= a.layer && meet(o, a));
+        const first = over.filter(
+            (o) => o.layer > a.layer && o.start < a.start && o.end < a.end,
+        );
+        const under = over.filter((o) => !first.includes(o));
+        if (under.length === 0) continue;
+        const layer = Math.max(...under.map((o) => o.layer)) + 1;
+        const blocked = under.find((o) => !o.pageMove);
+        if (blocked) return { blocked };
+        layers.set(a.id, layer);
+        let above = layer;
+        for (const o of [...first].sort((x, y) => x.layer - y.layer)) {
+            above += 1;
+            if (o.layer >= above) break;
+            const inTheWay = theirs.find(
+                (x) =>
+                    !first.includes(x) &&
+                    x.layer > o.layer &&
+                    x.layer <= above &&
+                    meet(x, o),
+            );
+            if (!o.pageMove || o.id === undefined || inTheWay)
+                return { blocked: inTheWay ?? o };
+            layers.set(o.id, above);
+        }
+    }
+    return { layers };
 }

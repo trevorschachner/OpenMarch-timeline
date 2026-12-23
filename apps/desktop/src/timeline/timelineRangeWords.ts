@@ -29,6 +29,8 @@ export interface NamedMove {
     readonly start: number;
     readonly end: number;
     readonly name?: string | null;
+    /** It is a ripple, never a page's own move (UI-29) */
+    readonly ripple?: boolean;
 }
 
 /** A `[start, end)` range of spec beats. */

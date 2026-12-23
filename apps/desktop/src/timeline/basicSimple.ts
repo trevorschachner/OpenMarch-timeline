@@ -14,6 +14,8 @@
  * arrival, which the writer refuses then (`refuseLockedArrivals`, `timelineMoves.ts`).
  */
 
+import { ripplePages } from "./moveRipple";
+
 /** One assignment row with what the predicate needs from its transition. */
 export interface BasicRow {
     assignmentId: number;
@@ -131,6 +133,24 @@ export function heldArrivalLock(
     return verdict.simple ? null : verdict.reason;
 }
 
+/** Who arrives after the flag of the page they ripple on (UI-29), each with that page's index */
+function lateRipplers(
+    rows: readonly BasicRow[],
+    boxes: readonly Box[],
+): (readonly [marcherId: number, page: number])[] {
+    if (!rows.some((r) => r.whole)) return [];
+    const pages = ripplePages(
+        rows.map((r) => ({ ...r, whole: r.whole === true })),
+        boxes,
+    );
+    return rows.flatMap((row) => {
+        const page = row.whole ? pages.get(row.timelineId) : undefined;
+        return page !== undefined && row.end > boxes[page]!.end
+            ? [[row.marcherId, page] as const]
+            : [];
+    });
+}
+
 /**
  * The marchers that aren't simple on each box (locked in Basic), with why: by box index, then by
  * marcher id. Every box index has an entry, empty when nobody is locked there. Rows are sorted
@@ -141,6 +161,9 @@ export function heldArrivalLock(
  * out of a move Basic can't edit (`heldArrivalLock`), with that move's reason: it has no row
  * there, but an edit at that flag edits the move. A box the hold ends partway through isn't
  * locked by it: its flag edit is after the hold.
+ *
+ * One who only leaves for a page's spot at its flag or after it, in a ripple (UI-29), is locked on
+ * that page too, as one still walking there is: it isn't there yet to be moved.
  *
  * @param rows every row of the show (`readBasicRows`)
  * @param holds every Held hold of the show (`readHeldMarks`)
@@ -153,6 +176,9 @@ export function lockedMarchersByPage(
     const out = new Map<number, Map<number, Reason>>();
     boxes.forEach((_, i) => out.set(i, new Map()));
     if (boxes.length === 0 || rows.length === 0) return out;
+
+    for (const [marcherId, page] of lateRipplers(rows, boxes))
+        out.get(page)!.set(marcherId, "crossesFlag");
 
     // Box indices by start; disjoint boxes allow a binary search on their ends
     const order = boxes

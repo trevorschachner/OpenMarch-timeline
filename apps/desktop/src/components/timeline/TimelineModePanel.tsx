@@ -1106,7 +1106,10 @@ export function useHeldWhileStale<T>(value: T, current: boolean): T {
  * beats.
  */
 export function timelinesOffPages<
-    T extends Pick<TimelineInput, "startBeatIndex" | "endBeatIndex" | "linkId">,
+    T extends Pick<
+        TimelineInput,
+        "startBeatIndex" | "endBeatIndex" | "linkId" | "ripple"
+    >,
 >(timelines: readonly T[], pages: readonly FlagPage[]): T[] {
     const boxes = pageFlags(pages).flatMap((f) =>
         f.range ? [{ start: f.range.start, end: f.range.end }] : [],
@@ -1122,6 +1125,7 @@ export function timelinesOffPages<
                           id: Number(t.linkId),
                           start: t.startBeatIndex,
                           end: t.endBeatIndex,
+                          ripple: t.ripple,
                       },
                   ],
         ),

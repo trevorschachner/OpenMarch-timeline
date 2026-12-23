@@ -15,11 +15,20 @@ import {
 } from "./timelineTransitions";
 import { assertValid, refuse, TimelineWriteError } from "./timelineErrors";
 import {
+    leaveRipplesInTransaction,
+    refuseStillRippling,
+    stillRipplingAt,
+} from "./moveRipple";
+import {
     addMarchersToTimelineInTransaction,
     removeMarchersFromTimelineInTransaction,
     type BeatRange,
 } from "./timelineMembership";
-import { deleteTimelinesInTransaction, timelinesWithRange } from "./timelines";
+import {
+    deleteTimelinesInTransaction,
+    findTimelineByRange,
+    timelinesWithRange,
+} from "./timelines";
 import { readPageGrid, type PageGrid } from "./timelineRipple";
 import { readBasicRows } from "./basicRows";
 import { heldArrivalLock, type BasicRow } from "@/timeline/basicSimple";
@@ -752,7 +761,7 @@ export const ownPageMoves = async (
     // the range but is a move of its own. A drag back or Clear this page takes the marchers out
     // of it too (`takeMarchersOutOfRangeInTransaction`), deleting it when that leaves it empty
     // (holds decision 16, owner 2026-10-30)
-    const pageTimeline = (await timelinesWithRange(tx, range))[0];
+    const pageTimeline = await findTimelineByRange(tx, range);
     if (!pageTimeline) return out;
     const a = schema.timeline_assignments;
     const t = schema.timeline_transitions;
@@ -908,6 +917,9 @@ export const moveMarchersInRangeInTransaction = async ({
               )
             : [],
     );
+    // Who a ripple only takes to the page's spot after its flag (UI-29), even with no row over the
+    // box: drawn at the flag, but not there yet, so an edit there can't set their spot
+    const late = new Set(await stillRipplingAt(tx, range.end, marcherIds));
     // A shape's write sets every member where the shape is, so its recipe has a move holding
     // them: a drag back there only deletes a marcher's own page move, as before holds decision
     // 16, and never takes it out of a shared one (#485)
@@ -922,7 +934,7 @@ export const moveMarchersInRangeInTransaction = async ({
         if (box && clearPage) {
             // Clear this page: nothing over the box stays the marcher's own; Not set already
             // when it has nothing there
-            if (hasRows) takeOut.push(move);
+            if (hasRows || late.has(move.marcherId)) takeOut.push(move);
             continue;
         }
         if (
@@ -943,13 +955,27 @@ export const moveMarchersInRangeInTransaction = async ({
         toMove.push(move);
     }
 
+    const dragged = [...takeOut, ...toMove]
+        .map((m) => m.marcherId)
+        .filter((id) => late.has(id));
+    if (!clearPage && dragged.length > 0)
+        await refuseStillRippling(tx, dragged);
+    // A ripple isn't cut at the flags: someone taken off its page leaves all of it
+    const left = box
+        ? await leaveRipplesInTransaction(
+              tx,
+              range.end,
+              takeOut.map((m) => m.marcherId),
+          )
+        : [];
     // Holds decision 16: out of every move over the box, cut in time where it runs past the box
     const out = await takeMarchersOutOfRangeInTransaction({
         tx,
         marcherIds: takeOut.map((m) => m.marcherId),
         range,
     });
-    if (out.removed.length > 0) result.cleared = out.removed;
+    const cleared = [...new Set([...out.removed, ...left])];
+    if (cleared.length > 0) result.cleared = cleared.sort((x, y) => x - y);
     // A shape's write sets a member it can't take out (one of the shape's own members, set
     // back where the page starts) there as a stay instead, like everyone else in the shape.
     // Left in its move untouched, it would keep its old spot on top of a neighbor (#1264,

@@ -3,8 +3,15 @@ import * as schema from "@om-electron/database/migrations/schema";
 import { DbTransaction } from "./types";
 import { mapDbErrors, refuse, TimelineWriteError } from "./timelineErrors";
 import { deleteTimelineTransitionsInTransaction } from "./timelineTransitions";
+import { rippleTimelineIds } from "./timelines";
 import { moveInSentence } from "@/timeline/timelineRangeWords";
+import {
+    rippleLayers,
+    ripplePages,
+    type OtherLayerRow,
+} from "@/timeline/moveRipple";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
+import { isWholeTiming } from "@/timeline/timelineRows";
 import { readPageGrid, type GridPage, type PageGrid } from "./timelinePageGrid";
 import { rippleOrderMarksInTransaction } from "./shapeRecipes";
 import { retimeExactPathsInTransaction } from "./timelineLanes";
@@ -54,6 +61,13 @@ export {
  *   (unless p is a page boundary, above);
  *   deleting beats shrinks the rows that held them and shifts the rows after them. An edge whose
  *   beat was deleted moves to the next surviving beat (a start) or the previous one (an end).
+ *
+ * **Ripples** (UI-29: rows that walk their whole path in their own counts, R-5′) move as one, and
+ * keep their counts: the first to leave stays as many counts after its page's start as it was (or
+ * before it), counts inserted or deleted in between aside, and everyone else as many after them. So
+ * moving a flag moves the next page's ripple along with it and leaves its own page's where it is.
+ * A ripple that then meets another of its performers' moves goes above it, as when it was made
+ * (`rippleLayers`). It goes with its page as the page's own moves do.
  *
  * **When a page goes away** (deleted, or its start beat is deleted), its page moves go with it:
  * each shapeless transition whose assignments are all layer 0 and cover it, and that ends at the
@@ -108,8 +122,8 @@ export {
  * 1. delete the removed pages' transitions, children first (C-1), then the timelines they emptied;
  * 2. every changed timeline grows to the union of its old and new range;
  * 3. every changed transition grows to the union of its old and new range;
- * 4. each changed assignment moves to its new range in one statement. Within one marcher and
- *    layer, a row moves only after the rows its new range would overlap have moved out of the way
+ * 4. each changed assignment moves to its new range in one statement. One that changes layer (a
+ *    ripple's) waits above everything until the rest have moved. Within one marcher and layer, a row moves only after the rows its new range would overlap have moved out of the way
  *    (that order always exists when the rows keep their order);
  * 5. every changed transition shrinks to its new range;
  * 6. every changed timeline shrinks to its new range.
@@ -285,6 +299,60 @@ const isPageMove = (
             a.end_beat === t.end_beat,
     );
 
+/** The ripples (UI-29) among `rows`, and where each goes when the grid changes (`map`). */
+function planRipples(
+    before: PageGrid,
+    after: PageGrid,
+    map: GridEdgeMap,
+    {
+        transitions,
+        assignments,
+    }: Pick<RippleRows, "transitions" | "assignments">,
+) {
+    const timelineOf = new Map(transitions.map((t) => [t.id, t.timeline_id]));
+    const whole = new Set(
+        assignments
+            .filter((a) => isWholeTiming(a.path_timing))
+            .map((a) => a.id),
+    );
+    /** Every row of each timeline with someone in a ripple */
+    const members = new Map<number, typeof assignments>();
+    const pageOf = new Map<number, GridPage>();
+    const shiftOf = new Map<number, number>();
+    if (whole.size === 0) return { whole, members, pageOf, shiftOf };
+    for (const a of assignments)
+        if (whole.has(a.id)) members.set(timelineOf.get(a.transition_id)!, []);
+    for (const a of assignments)
+        members.get(timelineOf.get(a.transition_id)!)?.push(a);
+    const boxes = before.pages.slice(1);
+    const pages = ripplePages(
+        assignments.map((a) => ({
+            marcherId: a.marcher_id,
+            timelineId: timelineOf.get(a.transition_id)!,
+            start: a.start_beat,
+            end: a.end_beat,
+            whole: whole.has(a.id),
+        })),
+        boxes,
+    );
+    for (const [timelineId, index] of pages)
+        pageOf.set(timelineId, boxes[index]!);
+    const pageAfter = new Map(after.pages.map((p) => [p.id, p]));
+    for (const [timelineId, rows] of members) {
+        const start = Math.min(
+            ...rows.filter((a) => whole.has(a.id)).map((a) => a.start_beat),
+        );
+        const page = pageOf.get(timelineId);
+        const next = page && pageAfter.get(page.id);
+        const to =
+            page && next
+                ? next.start + map.beatStart(start) - map.beatStart(page.start)
+                : map.beatStart(start);
+        shiftOf.set(timelineId, Math.max(to, SHOW_START_BEAT) - start);
+    }
+    return { whole, members, pageOf, shiftOf };
+}
+
 /** The timeline rows the ripple rewrites, as read from the database. */
 export interface RippleRows {
     timelines: (typeof schema.timelines.$inferSelect)[];
@@ -344,6 +412,18 @@ export function planTimelineRipple(
     }: RippleRows,
 ) {
     const map = new GridEdgeMap(before, after);
+    const ripples = planRipples(before, after, map, {
+        transitions,
+        assignments,
+    });
+    const isRipple = (timelineId: number) =>
+        ripples.members
+            .get(timelineId)
+            ?.every((a) => ripples.whole.has(a.id)) === true;
+    const shifted = (a: (typeof assignments)[number], timelineId: number) => {
+        const by = ripples.shiftOf.get(timelineId)!;
+        return [a.start_beat + by, a.end_beat + by] as Range;
+    };
 
     // Removed pages take their page moves with them, and nothing else (see `isPageMove`)
     const afterIds = new Set(after.pages.map((p) => p.id));
@@ -356,12 +436,23 @@ export function planTimelineRipple(
         if (rows) rows.push(a);
         else rowsOf.set(a.transition_id, [a]);
     }
+    const isRemovedRipple = (t: (typeof transitions)[number]) => {
+        const rows = rowsOf.get(t.id) ?? [];
+        return (
+            t.dest_shape_id === null &&
+            rows.length > 0 &&
+            rows.every((a) => ripples.whole.has(a.id)) &&
+            removedPages.includes(ripples.pageOf.get(t.timeline_id)!)
+        );
+    };
     const removed = new Set(
         transitions
-            .filter((t) =>
-                removedPages.some((p) =>
-                    isPageMove(t, rowsOf.get(t.id) ?? [], p),
-                ),
+            .filter(
+                (t) =>
+                    isRemovedRipple(t) ||
+                    removedPages.some((p) =>
+                        isPageMove(t, rowsOf.get(t.id) ?? [], p),
+                    ),
             )
             .map((t) => t.id),
     );
@@ -373,6 +464,7 @@ export function planTimelineRipple(
         start: l.start_beat,
         end: l.end_beat,
         name: l.name,
+        ripple: isRipple(l.id),
     }));
     const moveName = (r: { start_beat: number; end_beat: number }) =>
         moveInSentence({ start: r.start_beat, end: r.end_beat }, boxes, moves);
@@ -396,6 +488,7 @@ export function planTimelineRipple(
             id: l.id,
             start: l.start_beat,
             end: l.end_beat,
+            ripple: isRipple(l.id),
         })),
         before.pages.slice(1),
     );
@@ -424,12 +517,31 @@ export function planTimelineRipple(
 
     // Plan every new range
     const newTimeline = new Map<number, Range>();
-    for (const l of rippled)
-        newTimeline.set(l.id, map.range(l.start_beat, l.end_beat));
     const newTransition = new Map<number, Range>();
+    // A ripple's own range moves with it; one merged into a page's move reaches as far as it needs
+    const around = (
+        row: { start_beat: number; end_beat: number },
+        timelineId: number,
+        rows: typeof assignments,
+    ): Range => {
+        const by = ripples.shiftOf.get(timelineId);
+        if (by !== undefined && isRipple(timelineId))
+            return [row.start_beat + by, row.end_beat + by];
+        return rows
+            .filter((a) => ripples.whole.has(a.id))
+            .map((a) => shifted(a, timelineId))
+            .reduce(union, map.range(row.start_beat, row.end_beat));
+    };
+    for (const l of rippled)
+        newTimeline.set(l.id, around(l, l.id, ripples.members.get(l.id) ?? []));
     for (const t of transitions) {
         if (removed.has(t.id)) continue;
-        const r = map.range(t.start_beat, t.end_beat);
+        // A transition spans its whole timeline (C-11)
+        const r = around(
+            t,
+            t.timeline_id,
+            ripples.members.get(t.timeline_id) ?? [],
+        );
         checkBeats(r, moveName(t));
         const l = newTimeline.get(t.timeline_id)!;
         if (r[0] < l[0] || r[1] > l[1])
@@ -444,9 +556,11 @@ export function planTimelineRipple(
     const kept = assignments.filter((a) => !removed.has(a.transition_id));
     const newAssignment = new Map<number, Range>();
     for (const a of kept) {
-        const r = map.range(a.start_beat, a.end_beat);
-        checkBeats(r, partName(a));
         const t = newTransition.get(a.transition_id)!;
+        const r = ripples.whole.has(a.id)
+            ? shifted(a, transitionOf.get(a.transition_id)!.timeline_id)
+            : map.range(a.start_beat, a.end_beat);
+        checkBeats(r, partName(a));
         if (r[0] < t[0] || r[1] > t[1])
             throw new TimelineWriteError(
                 "E-A1",
@@ -455,10 +569,21 @@ export function planTimelineRipple(
         newAssignment.set(a.id, r);
     }
 
+    const { newLayer, blocked } = planRippleLayers(kept, newAssignment, {
+        whole: ripples.whole,
+        timelineOf: (a) => transitionOf.get(a.transition_id)!.timeline_id,
+        pageTimelines,
+    });
+    if (blocked)
+        throw new TimelineWriteError(
+            "E-A3",
+            `this change would overlap ${logged(partName(blocked[0]))} and its part of ${logged(moveName(transitionOf.get(blocked[1].transition_id)!))}`,
+        );
+
     // I-A3: each marcher's rows at one layer stay apart and in order
     const chains = new Map<string, typeof kept>();
     for (const a of kept) {
-        const key = `${a.marcher_id}:${a.layer}`;
+        const key = `${a.marcher_id}:${newLayer.get(a.id) ?? a.layer}`;
         const chain = chains.get(key);
         if (chain) chain.push(a);
         else chains.set(key, [a]);
@@ -472,6 +597,7 @@ export function planTimelineRipple(
             const prev = newAssignment.get(chain[i - 1]!.id)!;
             const cur = newAssignment.get(chain[i]!.id)!;
             if (
+                !ripples.whole.has(chain[i - 1]!.id) &&
                 prev[1] > cur[0] &&
                 prev[0] < cur[0] &&
                 map.beatEnd(chain[i - 1]!.end_beat) <= cur[0]
@@ -501,10 +627,81 @@ export function planTimelineRipple(
         newTimeline,
         newTransition,
         newAssignment,
+        newLayer,
+        /** The ripples, which move as one and keep their own counts */
+        ripples: new Set([...ripples.members.keys()]),
+        wholeRows: ripples.whole,
         chains,
         newMark,
         droppedMarks,
     };
+}
+
+/**
+ * The layers rows need once a grid change has moved the ripples (`newAssignment`), by assignment
+ * id: a ripple's row that meets another of its performer's rows on its layer goes above it, as when
+ * the ripple was made (`rippleLayers`). `blocked` is a ripple's row and the move in its way.
+ */
+function planRippleLayers(
+    rows: RippleRows["assignments"],
+    newAssignment: ReadonlyMap<number, Range>,
+    {
+        whole,
+        timelineOf,
+        pageTimelines,
+    }: {
+        whole: ReadonlySet<number>;
+        timelineOf: (a: RippleRows["assignments"][number]) => number;
+        pageTimelines: ReadonlySet<number>;
+    },
+): {
+    newLayer: Map<number, number>;
+    blocked?: [
+        RippleRows["assignments"][number],
+        RippleRows["assignments"][number],
+    ];
+} {
+    const newLayer = new Map<number, number>();
+    if (whole.size === 0) return { newLayer };
+    type Row = RippleRows["assignments"][number];
+    const byMarcher = new Map<number, Row[]>();
+    for (const a of rows)
+        byMarcher.set(a.marcher_id, [
+            ...(byMarcher.get(a.marcher_id) ?? []),
+            a,
+        ]);
+    const placed = (a: Row): OtherLayerRow & { id: number; row: Row } => {
+        const [start, end] = newAssignment.get(a.id)!;
+        return {
+            id: a.id,
+            marcherId: a.marcher_id,
+            start,
+            end,
+            layer: newLayer.get(a.id) ?? a.layer,
+            pageMove: whole.has(a.id) || pageTimelines.has(timelineOf(a)),
+            row: a,
+        };
+    };
+    const inOrder = rows
+        .filter((a) => whole.has(a.id))
+        .sort((a, b) => a.start_beat - b.start_beat || a.id - b.id);
+    for (const a of inOrder) {
+        const own = placed(a);
+        const others = byMarcher
+            .get(a.marcher_id)!
+            .filter((o) => o.id !== a.id)
+            .map(placed);
+        const meets = others.some(
+            (o) =>
+                o.layer === own.layer && o.start < own.end && own.start < o.end,
+        );
+        if (!meets) continue;
+        const raised = rippleLayers([own], others);
+        if ("blocked" in raised)
+            return { newLayer, blocked: [a, raised.blocked.row] };
+        for (const [id, layer] of raised.layers) newLayer.set(id, layer);
+    }
+    return { newLayer };
 }
 
 /**
@@ -590,6 +787,7 @@ export async function rippleTimelineToPageGridInTransaction({
         newTimeline,
         newTransition,
         newAssignment,
+        newLayer,
         chains,
         newMark,
         droppedMarks,
@@ -642,8 +840,20 @@ export async function rippleTimelineToPageGridInTransaction({
         await grow(L, rippled, newTimeline);
         await grow(T, transitions, newTransition);
 
-        // 4. Move each assignment once the rows in its way have moved
-        for (const chain of chains.values()) {
+        // 4. Move each assignment once the rows in its way have moved. Those that change layer step
+        // out of the way first, each to a layer of its own above every other
+        const raised = rows.assignments.filter((a) => newLayer.has(a.id));
+        const top = Math.max(
+            ...rows.assignments.map((a) => a.layer),
+            ...newLayer.values(),
+        );
+        for (const [i, a] of raised.entries())
+            await tx
+                .update(A)
+                .set({ layer: top + 1 + i })
+                .where(eq(A.id, a.id));
+        for (const all of chains.values()) {
+            const chain = all.filter((a) => !newLayer.has(a.id));
             const moved = new Set<number>();
             const move = async (i: number): Promise<void> => {
                 const a = chain[i]!;
@@ -667,6 +877,18 @@ export async function rippleTimelineToPageGridInTransaction({
                     .where(eq(A.id, a.id));
             };
             for (let i = 0; i < chain.length; i++) await move(i);
+        }
+
+        for (const a of raised) {
+            const [start, end] = newAssignment.get(a.id)!;
+            await tx
+                .update(A)
+                .set({
+                    start_beat: start,
+                    end_beat: end,
+                    layer: newLayer.get(a.id)!,
+                })
+                .where(eq(A.id, a.id));
         }
 
         // 5, 6. Shrink transitions, then timelines, to the target
@@ -713,6 +935,8 @@ interface Span {
     id: number;
     start: number;
     end: number;
+    /** A ripple is never a page's own move (UI-29) */
+    ripple?: boolean;
 }
 
 type Box = { start: number; end: number };
@@ -724,8 +948,9 @@ const isPageTimeline = (
     timelines: readonly Span[],
     boxes: readonly Box[],
 ) =>
+    !l.ripple &&
     boxes.some((b) => sameSpan(b, l)) &&
-    !timelines.some((o) => sameSpan(o, l) && o.id < l.id);
+    !timelines.some((o) => !o.ripple && sameSpan(o, l) && o.id < l.id);
 
 /**
  * The page timelines before a page edit, for `deleteStrayEmptyTimelinesInTransaction` to check
@@ -758,7 +983,11 @@ const readSpans = async (tx: DbTransaction) => {
                 .all()
         ).map((t) => t.id),
     );
-    return { timelines, used };
+    const ripples = await rippleTimelineIds(tx);
+    return {
+        timelines: timelines.map((l) => ({ ...l, ripple: ripples.has(l.id) })),
+        used,
+    };
 };
 
 /**
@@ -803,7 +1032,11 @@ export async function deleteStrayEmptyTimelinesInTransaction(
             (l) =>
                 !isPageTimeline(l, timelines, boxes) ||
                 !timelines.some(
-                    (o) => o.id !== l.id && sameSpan(o, l) && used.has(o.id),
+                    (o) =>
+                        o.id !== l.id &&
+                        !o.ripple &&
+                        sameSpan(o, l) &&
+                        used.has(o.id),
                 ),
         )
         .map((l) => l.id);

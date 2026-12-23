@@ -460,37 +460,41 @@ export function pageFlagMoveBlock(
             };
         throw error;
     }
-    const left = (
-        row: { start_beat: number; end_beat: number },
-        next: readonly [number, number] | undefined,
-    ) =>
-        next !== undefined &&
-        ((row.start_beat === from && next[0] !== to) ||
-            (row.end_beat === from && next[1] !== to));
-    for (const l of rows.timelines)
-        if (left(l, plan.newTimeline.get(l.id)))
-            return {
-                kind: "move",
-                timelineId: l.id,
-                reason: "leftBehind",
-                message: "a move on the flag would be left behind",
-            };
-    for (const t of rows.transitions)
-        if (left(t, plan.newTransition.get(t.id)))
-            return {
-                kind: "move",
-                timelineId: t.timeline_id,
-                reason: "leftBehind",
-                message: "a move on the flag would be left behind",
-            };
+    // A ripple moves as one and keeps its counts, so none of its edges are the flag's (UI-29)
+    const rippleOf = (timelineId: number) => plan.ripples.has(timelineId);
     const timelineOf = new Map(
         rows.transitions.map((t) => [t.id, t.timeline_id]),
     );
-    for (const a of rows.assignments)
-        if (left(a, plan.newAssignment.get(a.id)))
+    const edges = [
+        ...rows.timelines
+            .filter((l) => !rippleOf(l.id))
+            .map((l) => [l, plan.newTimeline.get(l.id), l.id] as const),
+        ...rows.transitions
+            .filter((t) => !rippleOf(t.timeline_id))
+            .map(
+                (t) =>
+                    [t, plan.newTransition.get(t.id), t.timeline_id] as const,
+            ),
+        ...rows.assignments
+            .filter((a) => !plan.wholeRows.has(a.id))
+            .map(
+                (a) =>
+                    [
+                        a,
+                        plan.newAssignment.get(a.id),
+                        timelineOf.get(a.transition_id),
+                    ] as const,
+            ),
+    ];
+    for (const [row, next, timelineId] of edges)
+        if (
+            next !== undefined &&
+            ((row.start_beat === from && next[0] !== to) ||
+                (row.end_beat === from && next[1] !== to))
+        )
             return {
                 kind: "move",
-                timelineId: timelineOf.get(a.transition_id),
+                timelineId,
                 reason: "leftBehind",
                 message: "a move on the flag would be left behind",
             };
@@ -502,10 +506,16 @@ export function pageFlagMoveBlock(
     );
     for (const l of rows.timelines) {
         const r = plan.newTimeline.get(l.id);
-        if (!r || (r[0] === l.start_beat && r[1] === l.end_beat)) continue;
+        if (
+            rippleOf(l.id) ||
+            !r ||
+            (r[0] === l.start_beat && r[1] === l.end_beat)
+        )
+            continue;
         const other = [...plan.newTimeline].find(
             ([id, q]) =>
                 id !== l.id &&
+                !rippleOf(id) &&
                 q[0] === r[0] &&
                 q[1] === r[1] &&
                 rangeBefore.get(id) !== rangeBefore.get(l.id),

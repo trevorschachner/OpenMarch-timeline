@@ -6,11 +6,13 @@ import { transactionWithHistory } from "./history";
 import { refuse } from "./timelineErrors";
 import { setTimelineRangeInTransaction } from "./timelineTransitionsInTransaction";
 import { updateTimelineAssignmentsInTransaction } from "./timelineAssignments";
+import { rippleTimelineIds } from "./timelines";
 import { pageTakeoverRefusal, readPageBoxes } from "./timelineMoveNames";
 import { pageTimelineIds } from "@/timeline/timelineViewModel";
 import { ensureCountsInTransaction } from "./endlessCounts";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { isWholeTiming } from "@/timeline/timelineRows";
+import { rippleLayers } from "@/timeline/moveRipple";
 import { rowInNewRange } from "@/timeline/rowRange";
 
 /**
@@ -330,6 +332,7 @@ export async function readResizeInputs(
             .where(ne(L.id, timelineId))
             .all()
     ).map((t) => ({ timelineId: t.timelineId, start: t.start, end: t.end }));
+    const ripples = await rippleTimelineIds(db);
     const pages = pageTimelineIds(
         [
             ...taken.map((t) => ({ id: t.timelineId, ...t })),
@@ -338,7 +341,7 @@ export async function readResizeInputs(
                 start: timeline.start_beat,
                 end: timeline.end_beat,
             },
-        ],
+        ].map((t) => ({ ...t, ripple: ripples.has(t.id) })),
         await readPageBoxes(db),
     );
     return {
@@ -363,7 +366,9 @@ export async function readResizeInputs(
         taken: taken.flatMap((t) =>
             others.some((o) => o.timelineId === t.timelineId)
                 ? [t]
-                : pages.has(t.timelineId) && timelineId < t.timelineId
+                : pages.has(t.timelineId) &&
+                    timelineId < t.timelineId &&
+                    !ripples.has(timelineId)
                   ? [{ ...t, pageTakeover: true }]
                   : [],
         ),
@@ -414,52 +419,6 @@ export function growOverLayers(
         if (layer !== a.layer) out.set(a.id, layer);
     }
     return out;
-}
-
-/**
- * The layer each of a ripple's rows needs at the counts it is given (`rows`), by assignment id, for
- * those that need another, or the move in the way (`blocked`). Rows go above a page's own moves
- * and other ripples they run over (`ResizeOtherRow.pageMove`), as a grown move does
- * (`growOverLayers`), so nobody is cut off: they finish, then the other move catches up. A row
- * stays under a move already above it that began earlier and ends sooner: that one finishes first,
- * and goes a layer up itself (its row is in `layers` too) when there is no room under it.
- */
-export function rippleLayers(
-    rows: readonly (ResizeRow & { readonly id: number })[],
-    others: readonly ResizeOtherRow[],
-): { layers: Map<number, number> } | { blocked: ResizeOtherRow } {
-    const layers = new Map<number, number>();
-    const meet = (a: ResizeRow, b: ResizeRow) =>
-        a.start < b.end && b.start < a.end;
-    for (const a of rows) {
-        const theirs = others.filter((o) => o.marcherId === a.marcherId);
-        const over = theirs.filter((o) => o.layer >= a.layer && meet(o, a));
-        const first = over.filter(
-            (o) => o.layer > a.layer && o.start < a.start && o.end < a.end,
-        );
-        const under = over.filter((o) => !first.includes(o));
-        if (under.length === 0) continue;
-        const layer = Math.max(...under.map((o) => o.layer)) + 1;
-        const blocked = under.find((o) => !o.pageMove);
-        if (blocked) return { blocked };
-        layers.set(a.id, layer);
-        let above = layer;
-        for (const o of [...first].sort((x, y) => x.layer - y.layer)) {
-            above += 1;
-            if (o.layer >= above) break;
-            const inTheWay = theirs.find(
-                (x) =>
-                    !first.includes(x) &&
-                    x.layer > o.layer &&
-                    x.layer <= above &&
-                    meet(x, o),
-            );
-            if (!o.pageMove || o.id === undefined || inTheWay)
-                return { blocked: inTheWay ?? o };
-            layers.set(o.id, above);
-        }
-    }
-    return { layers };
 }
 
 /**
@@ -552,10 +511,28 @@ export async function resizeTimelineInTransaction({
     if (refusal) refuse(refusal);
     // Over a page's own moves the rows go above them first, so the new range overlaps nothing on
     // their layer (I-A3) and overrides those moves there
-    const raised = growOverLayers(inputs.own, inputs.others, from, {
-        start,
-        end,
-    });
+    const to = { start, end };
+    const raised = growOverLayers(
+        inputs.own.filter((a) => !a.whole),
+        inputs.others,
+        from,
+        to,
+    );
+    // A ripple's rows go where they would if it were made with these counts: an earlier ripple they
+    // now run over still finishes first
+    const ripple = rippleLayers(
+        inputs.own
+            .filter((a) => a.whole)
+            .map((a) => ({ ...a, ...rowInNewRange(a, from, to) })),
+        inputs.others,
+    );
+    if ("blocked" in ripple)
+        refuse(text.t("timeline.refusals.resize.moveInTheWay"));
+    await raiseOtherRows(tx, ripple.layers, inputs.own);
+    for (const { id } of inputs.own) {
+        const layer = ripple.layers.get(id);
+        if (layer !== undefined) raised.set(id, layer);
+    }
     if (raised.size > 0)
         await updateTimelineAssignmentsInTransaction({
             tx,

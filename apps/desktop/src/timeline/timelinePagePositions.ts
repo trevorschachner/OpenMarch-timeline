@@ -3,9 +3,9 @@ import {
     type Resolver,
     type TimelineSnapshot,
 } from "@openmarch/core";
+import { readRippleRowPages } from "@/db-functions/moveRipple";
 import type { DbConnection } from "@/db-functions/types";
 import type Page from "@/global/classes/Page";
-import { ripplePages } from "./moveRipple";
 import { readShowTiming } from "./showTiming";
 import { pageEndBeat } from "./timelineCanvas";
 import { pageFlags } from "./timelinePlayhead";
@@ -36,6 +36,8 @@ export interface TimelinePageSnapshot {
     walks?: {
         host: TimelineSnapshot;
         resolver: Pick<Resolver, "spanInfos" | "positionAt" | "ftlEntry">;
+        /** The page box each ripple row is on, by assignment id; absent with none */
+        ripplePages?: ReadonlyMap<number, { readonly start: number }>;
     };
 }
 
@@ -51,7 +53,8 @@ export async function readTimelinePageSnapshot(
     const { snapshot: host } = await readTimelineTablesSnapshot(db);
     const resolver = createResolver(host);
     const { pages } = await readShowTiming(db);
-    return { resolver, pages, walks: { host, resolver } };
+    const ripplePages = await readRippleRowPages(db);
+    return { resolver, pages, walks: { host, resolver, ripplePages } };
 }
 
 /** How long sampling may hold the main thread before it yields, in milliseconds. */
@@ -97,55 +100,48 @@ export async function sampleTimelinePagePositions({
 /**
  * `positions` as they are taught: the spot each performer learns for a page. That is where it
  * stands at the page's flag, except in a ripple (UI-29), whose performers may still be on their
- * way there: one that arrives after the flag learns where it is going, and one that has already
- * left for the next page learns the spot it left. A spot reached only after the last page, where
- * an export ends, isn't used. Charts, which show the field at the flag, take the positions as
- * they are.
+ * way there, or not have left yet: one that arrives after the flag learns where it is going, and
+ * one that has already left for the next page learns the spot it left. A spot reached only after
+ * the last page, where an export ends, isn't used. Charts, which show the field at the flag, take
+ * the positions as they are.
  */
 export function taughtPagePositions(
     positions: readonly TimelinePagePosition[],
     { pages, walks }: Pick<TimelinePageSnapshot, "pages" | "walks">,
 ): readonly TimelinePagePosition[] {
-    const rippled = new Set(
-        walks?.host.assignments.flatMap((a) => (a.whole ? [a.marcher] : [])),
-    );
-    if (!walks || rippled.size === 0) return positions;
+    const ripples = walks?.ripplePages;
+    if (!walks || !ripples || ripples.size === 0) return positions;
     const boxes = pageFlags(pages).flatMap((f) =>
         f.range ? [{ ...f.range, pageId: f.page.id }] : [],
     );
     const showEnd = boxes[boxes.length - 1]?.end ?? 0;
     const spots = new Map<string, readonly [number, number]>();
-    for (const marcher of rippled) {
-        const pageOf = ripplePages(
-            walks.host.assignments
-                .filter((a) => a.marcher === marcher)
-                .map(({ id, start, end, whole }) => ({
-                    id,
-                    start,
-                    end,
-                    whole: whole === true,
-                })),
-            boxes,
-        );
+    const rippled = new Set(
+        walks.host.assignments.flatMap((a) =>
+            ripples.has(a.id) ? [a.marcher] : [],
+        ),
+    );
+    for (const marcher of rippled)
         for (const span of walks.resolver.spanInfos(marcher)) {
             if (!span.whole || span.assignmentId === null) continue;
-            const own = pageOf.get(span.assignmentId);
-            if (own === undefined) continue;
-            boxes.forEach((box, index) => {
-                if (!(span.start < box.end && box.end < span.end)) return;
-                const arrives =
-                    span.end === span.assignmentEnd && span.end <= showEnd;
-                if (index >= own && !arrives) return;
+            const own = ripples.get(span.assignmentId);
+            if (!own) continue;
+            const arrives =
+                span.end === span.assignmentEnd && span.end <= showEnd;
+            for (const box of boxes) {
+                if (span.end <= box.end) continue;
+                const before = box.start < own.start;
+                // Going there still, or yet to leave; on a page before, already gone
+                if (before ? span.start >= box.end : !arrives) continue;
                 spots.set(
                     `${marcher}:${box.pageId}`,
                     walks.resolver.positionAt(
                         marcher,
-                        index < own ? span.start : span.end,
+                        before ? span.start : span.end,
                     ),
                 );
-            });
+            }
         }
-    }
     return positions.map((row) => {
         const spot = spots.get(`${row.marcher_id}:${row.page_id}`);
         return spot ? { ...row, x: spot[0], y: spot[1] } : row;

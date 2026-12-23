@@ -69,32 +69,49 @@ describe("readRipple", () => {
 });
 
 describe("ripplePages", () => {
-    const whole = (id: number, start: number, end: number) => ({
-        id,
-        start,
-        end,
-        whole: true,
-    });
-    const move = (id: number, start: number, end: number) => ({
-        id,
-        start,
-        end,
-        whole: false,
-    });
+    const row = (
+        timelineId: number,
+        marcherId: number,
+        start: number,
+        end: number,
+        whole = true,
+    ) => ({ timelineId, marcherId, start, end, whole });
+    const pages = (rows: ReturnType<typeof row>[]) => [
+        ...ripplePages(rows, BOXES),
+    ];
 
     it("keeps a ripple that runs mostly over the next page on its own", () => {
         // Page 3 has the page's own move, so the ripple finishing over it is page 2's
-        expect(ripplePages([whole(1, 15, 23), move(2, 17, 25)], BOXES)).toEqual(
-            new Map([[1, 1]]),
-        );
+        expect(pages([row(5, 1, 15, 23), row(6, 1, 17, 25, false)])).toEqual([
+            [5, 1],
+        ]);
     });
 
     it("takes pages in order when ripples run into each other", () => {
-        expect(ripplePages([whole(1, 9, 19), whole(2, 19, 24)], BOXES)).toEqual(
-            new Map([
-                [1, 1],
-                [2, 2],
+        expect(pages([row(5, 1, 9, 19), row(6, 1, 19, 24)])).toEqual([
+            [5, 1],
+            [6, 2],
+        ]);
+    });
+
+    it("is one page for everyone, whoever leaves on the flag or after it", () => {
+        // Leaving on 1, 5, 9 and 13 of an 8 count page
+        const rows = [0, 1, 2, 3].map((k) => row(5, k, 9 + 4 * k, 13 + 4 * k));
+        expect(pages(rows)).toEqual([[5, 1]]);
+        // The next page's own moves are theirs too
+        expect(
+            pages([
+                ...rows,
+                ...[0, 1, 2, 3].map((k) => row(6, k, 17, 25, false)),
             ]),
-        );
+        ).toEqual([[5, 1]]);
+    });
+
+    it("is the page it leaves for when it starts a little before it", () => {
+        expect(pages([row(5, 1, 15, 21), row(5, 2, 16, 22)])).toEqual([[5, 2]]);
+    });
+
+    it("is none past the last page", () => {
+        expect(pages([row(5, 1, 25, 29)])).toEqual([]);
     });
 });

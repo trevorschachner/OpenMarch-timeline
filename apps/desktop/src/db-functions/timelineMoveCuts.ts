@@ -18,7 +18,7 @@ import {
 } from "./timelineSplitAtBeat";
 import { hasShapeRecipes, shapeRecipesOnly } from "./shapeRecipes";
 import { setTimelineTransitionDestinationInTransaction } from "./timelineTransitionsInTransaction";
-import { timelinesWithRange } from "./timelines";
+import { movesWithRange } from "./timelines";
 import { clearOwnPageMoves, sampleShape } from "./timelineMoveHelpers";
 import { memberRowsWhere, readTimeline } from "./timelineMemberRows";
 import { lanedSlots, slotKey } from "./timelineLanes";
@@ -194,7 +194,7 @@ class PlannedRanges {
 
     /** The ids of the moves over exactly `range`, oldest first. */
     async withRange(range: BeatRange): Promise<number[]> {
-        const stored = (await timelinesWithRange(this.tx, range))
+        const stored = (await movesWithRange(this.tx, range))
             .map((l) => l.id)
             .filter((id) => !this.changed.has(id));
         const planned = [...this.changed]
@@ -257,7 +257,7 @@ class PlannedRanges {
     /**
      * Whether move `id` would take over the move of `range` if it ran over it: some other move has
      * the range and all of them are newer, so `id` would be the oldest there, which is what makes
-     * a page box's move the page's own (`timelinesWithRange(...)[0]`).
+     * a page box's move the page's own (`movesWithRange(...)[0]`).
      */
     private async wouldTakeOver(
         id: number,

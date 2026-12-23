@@ -30,6 +30,7 @@ import {
     type TimelineMarcherMove,
     type TimelineMoveResult,
 } from "./timelineMoves";
+import { stillRipplingAt } from "./moveRipple";
 import { text } from "@/timeline/timelineText";
 
 /**
@@ -174,8 +175,14 @@ const readBoxState = async (
         if (list) list.push(row);
         else inBox.set(row.marcherId, [row]);
     }
+    // One whose ripple only leaves for the page after its flag has nothing over the box to tell
+    const late = await stillRipplingAt(tx, box.end, marcherIds);
     const locked = [...new Set(marcherIds)]
-        .filter((id) => !marcherSimpleOnBox(inBox.get(id) ?? [], box).simple)
+        .filter(
+            (id) =>
+                late.includes(id) ||
+                !marcherSimpleOnBox(inBox.get(id) ?? [], box).simple,
+        )
         .sort((x, y) => x - y);
     if (refuseLocked && locked.length > 0) {
         const labels: string[] = [];

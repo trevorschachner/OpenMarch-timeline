@@ -10,7 +10,8 @@ import { readPageGrid } from "./timelineRipple";
 import {
     createTimelinesInTransaction,
     findTimelineByRange,
-    timelinesWithRange,
+    movesWithRange,
+    rippleTimelineIds,
     type DatabaseTimeline,
 } from "./timelines";
 
@@ -52,7 +53,9 @@ export const pageMoveTakenOver = async (
         )
     )
         return undefined;
-    const page = (await timelinesWithRange(db, range)).find(
+    // A ripple is never a page's own move, so it takes nothing over (UI-29)
+    if ((await rippleTimelineIds(db)).has(timelineId)) return undefined;
+    const page = (await movesWithRange(db, range)).find(
         (t) => t.id !== timelineId,
     );
     return page && timelineId < page.id ? page : undefined;
@@ -98,7 +101,13 @@ export const readMoveWords = async (
         })
         .from(schema.timelines)
         .all();
-    return { boxes, moves };
+    const ripples = await rippleTimelineIds(db);
+    return {
+        boxes,
+        moves: moves.map((m) =>
+            ripples.has(m.id) ? { ...m, ripple: true } : m,
+        ),
+    };
 };
 
 type PageBoxes = readonly { start: number; end: number }[];
@@ -134,7 +143,11 @@ export const nextMoveNameInTransaction = async (
         })
         .from(schema.timelines)
         .all();
-    const labels = moveLabels(rows, pageBoxes ?? (await readPageBoxes(tx)));
+    const ripples = await rippleTimelineIds(tx);
+    const labels = moveLabels(
+        rows.map((r) => ({ ...r, ripple: ripples.has(r.id) })),
+        pageBoxes ?? (await readPageBoxes(tx)),
+    );
     let highest = 0;
     for (const row of rows) {
         const label = row.name ?? labels.get(row.id);

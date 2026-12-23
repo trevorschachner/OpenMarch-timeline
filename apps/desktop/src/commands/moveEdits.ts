@@ -9,6 +9,7 @@ import {
     mergeFits,
     mergeMovesInTransaction,
 } from "@/db-functions/timelineSplitMoves";
+import { rippleTimelineIds } from "@/db-functions/timelines";
 import { readShowTiming } from "@/timeline/showTiming";
 import { pageFlags } from "@/timeline/timelinePlayhead";
 import {
@@ -58,6 +59,7 @@ interface Move {
     readonly id: number;
     readonly start: number;
     readonly end: number;
+    readonly ripple: boolean;
     readonly marcherIds: ReadonlySet<number>;
 }
 
@@ -104,8 +106,10 @@ async function readMoves(db: DbConnection | DbTransaction) {
         if (!set) members.set(timeline, (set = new Set()));
         set.add(row.marcher);
     }
+    const ripples = await rippleTimelineIds(db);
     const moves: Move[] = timelines.map((t) => ({
         ...t,
+        ripple: ripples.has(t.id),
         marcherIds: members.get(t.id) ?? new Set(),
     }));
     return {

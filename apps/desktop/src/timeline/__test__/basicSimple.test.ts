@@ -130,6 +130,22 @@ describe("lockedMarchersByPage", () => {
         );
     });
 
+    it("locks one who only leaves for the page in a ripple at its flag or after it", () => {
+        const ripple = { whole: true, timelineId: 90 };
+        const rows = [
+            row(1, 9, 13, ripple),
+            row(2, 15, 19, ripple),
+            row(3, 18, 22, ripple),
+        ];
+        const locked = lockedMarchersByPage(rows, boxes);
+        expect(locked.get(1)).toEqual(
+            new Map([
+                [2, "crossesFlag"],
+                [3, "crossesFlag"],
+            ]),
+        );
+    });
+
     it("agrees with marcherSimpleOnBox on unsorted boxes and rows", () => {
         const shuffled = [boxes[2]!, boxes[0]!, boxes[1]!];
         const rows = [

@@ -7,7 +7,7 @@ import { transactionWithHistory } from "./history";
 import { mapDbErrors, refuse } from "./timelineErrors";
 import {
     findTimelineByRange,
-    timelinesWithRange,
+    movesWithRange,
     type DatabaseTimeline,
 } from "./timelines";
 import {
@@ -278,9 +278,9 @@ export const addMarchersToTimelineInTransaction = async ({
     const existing =
         (into === undefined
             ? undefined
-            : (await timelinesWithRange(tx, range)).find(
-                  (t) => t.id === into,
-              )) ?? (await findTimelineByRange(tx, range));
+            : // Nobody joins a ripple by being moved over its counts (UI-29)
+              (await movesWithRange(tx, range)).find((t) => t.id === into)) ??
+        (await findTimelineByRange(tx, range));
     const timelinesOf = await timelinesOfMarchers(tx, ids);
     // In any timeline over exactly this range: a file from before C-12 may hold two, and a
     // marcher in the newer one is in this timeline too (one transition per marcher per range)

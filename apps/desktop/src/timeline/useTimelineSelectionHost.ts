@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { schema } from "@/global/database/db";
+import { rippleTimelineIds } from "@/db-functions/timelines";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 import {
     useTimelineSelectionStore,
@@ -63,12 +64,14 @@ export async function readStoredTimelineMemberships(
                 .all()
         ).map((r) => r.timelineId),
     );
+    const ripples = await rippleTimelineIds(db);
     return timelines
         .sort((a, b) => a.start - b.start || a.id - b.id)
         .map((t) => ({
             ...t,
             marcherIds: members.get(t.id) ?? new Set(),
             ...(trails.has(t.id) ? { trail: true } : {}),
+            ...(ripples.has(t.id) ? { ripple: true } : {}),
         }));
 }
 
@@ -90,13 +93,18 @@ export function storedTimelineMembershipsFromTables(
         if (t.trail) trails.add(t.timelineId);
     }
     const members = new Map<number, Set<number>>();
+    // Ripples: everyone in them walks in their own counts (`rippleTimelineIds`)
+    const ripples = new Set<number>();
+    const plain = new Set<number>();
     for (const a of tables.assignments) {
         const timelineId = timelineOfTransition.get(a.transition);
         if (timelineId === undefined) continue;
+        (a.whole ? ripples : plain).add(timelineId);
         let set = members.get(timelineId);
         if (!set) members.set(timelineId, (set = new Set()));
         set.add(a.marcher);
     }
+    for (const id of plain) ripples.delete(id);
     return tables.timelines
         .map((t) => ({ id: t.id, start: t.start, end: t.end, name: t.name }))
         .sort((a, b) => a.start - b.start || a.id - b.id)
@@ -104,6 +112,7 @@ export function storedTimelineMembershipsFromTables(
             ...t,
             marcherIds: members.get(t.id) ?? new Set(),
             ...(trails.has(t.id) ? { trail: true } : {}),
+            ...(ripples.has(t.id) ? { ripple: true } : {}),
         }));
 }
 

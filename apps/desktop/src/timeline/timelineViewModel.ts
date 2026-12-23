@@ -282,6 +282,7 @@ export function moveLabels(
         readonly start: number;
         readonly end: number;
         readonly name?: string | null;
+        readonly ripple?: boolean;
     }[],
     pageBoxes: readonly { readonly start: number; readonly end: number }[],
 ): Map<number, string> {
@@ -300,12 +301,23 @@ interface StoredRange {
     readonly id: number;
     readonly start: number;
     readonly end: number;
+    /**
+     * It is a ripple (UI-29), which is only ever its performers': one that happens to run exactly
+     * over a page box is not the page's own move
+     */
+    readonly ripple?: boolean;
 }
+
+/** Whether `a` stands for a range before `b`: the older, and any other move before a ripple */
+const before = (a: StoredRange, b: StoredRange) =>
+    !a.ripple === !b.ripple ? a.id < b.id : !a.ripple;
+
+const notRipple = (t: StoredRange) => !t.ripple;
 
 /**
  * The oldest (lowest id) of `timelines` with exactly `range`, or `null`. A range may hold several
  * moves since UI-25 (a move split off a page's timeline keeps its range); over a page box the
- * oldest is the page's own timeline, the one the box stands for.
+ * oldest is the page's own timeline, the one the box stands for. A ripple comes after them all.
  */
 export function oldestOver<T extends StoredRange>(
     timelines: readonly T[],
@@ -316,7 +328,7 @@ export function oldestOver<T extends StoredRange>(
         if (
             t.start === range.start &&
             t.end === range.end &&
-            (oldest === null || t.id < oldest.id)
+            (oldest === null || before(t, oldest))
         )
             oldest = t;
     return oldest;
@@ -329,7 +341,7 @@ export function pageTimelineOver<T extends StoredRange>(
     range: { readonly start: number; readonly end: number },
 ): T | null {
     return pageBoxes.some((b) => b.start === range.start && b.end === range.end)
-        ? oldestOver(timelines, range)
+        ? oldestOver(timelines.filter(notRipple), range)
         : null;
 }
 
@@ -342,8 +354,9 @@ export function pageTimelineIds(
     pageBoxes: readonly { readonly start: number; readonly end: number }[],
 ): Set<number> {
     const ids = new Set<number>();
+    const moves = timelines.filter(notRipple);
     for (const box of pageBoxes) {
-        const page = oldestOver(timelines, box);
+        const page = oldestOver(moves, box);
         if (page) ids.add(page.id);
     }
     return ids;
@@ -355,11 +368,13 @@ export const isPageTimeline = (
     timelines: readonly StoredRange[],
     pageBoxes: readonly { readonly start: number; readonly end: number }[],
 ): boolean =>
+    notRipple(timeline) &&
     pageBoxes.some(
         (b) => b.start === timeline.start && b.end === timeline.end,
     ) &&
     // Nothing older over its range (`timeline` itself need not be in `timelines`)
-    (oldestOver(timelines, timeline)?.id ?? timeline.id) >= timeline.id;
+    (oldestOver(timelines.filter(notRipple), timeline)?.id ?? timeline.id) >=
+        timeline.id;
 
 /** The longest name a move keeps (UI-14); a longer one is cut to it. */
 export const MOVE_NAME_MAX_LENGTH = 80;

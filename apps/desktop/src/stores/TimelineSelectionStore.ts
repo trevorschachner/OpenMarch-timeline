@@ -76,6 +76,8 @@ export interface StoredTimelineMembership {
      * a trail yet are shown unavailable before they're tried (AP-T5)
      */
     readonly trail?: boolean;
+    /** It is a ripple (UI-29), which is never a page's own move */
+    readonly ripple?: boolean;
 }
 
 /** An isolated stored timeline (see the module comment) and the window to restore after it. */
