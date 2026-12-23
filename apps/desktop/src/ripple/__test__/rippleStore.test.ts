@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
     closeRipple,
     openRipple,
+    readingRipple,
     readSwipe,
     rippleTargetRead,
     setRippleTarget,
     type RippleTarget,
 } from "../rippleStore";
+import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 
 const STEP = 10;
 const REACH = 12;
@@ -63,6 +65,37 @@ describe("rippleTargetRead", () => {
         setRippleTarget(now);
         expect(await read).toBe(now);
         expect(await rippleTargetRead()).toBe(now);
+    });
+
+    const on = (start: number, end: number) =>
+        useTimelineSelectionStore.setState({
+            selection: { kind: "range", start, end },
+        });
+
+    it("waits again after an edit, and answers with what is read then", async () => {
+        openRipple();
+        setRippleTarget(target());
+        readingRipple(false);
+        const read = rippleTargetRead();
+        const now = target({ ids: [1] });
+        setRippleTarget(now);
+        expect(await read).toBe(now);
+    });
+
+    it("gives up on a page with nothing to ripple", async () => {
+        openRipple();
+        const read = rippleTargetRead();
+        setRippleTarget(null);
+        expect(await read).toBeNull();
+    });
+
+    it("gives up when the tool goes to another page first", async () => {
+        on(9, 17);
+        openRipple();
+        const read = rippleTargetRead();
+        on(17, 25);
+        setRippleTarget(target());
+        expect(await read).toBeNull();
     });
 
     it("gives up when the tool is put away", async () => {

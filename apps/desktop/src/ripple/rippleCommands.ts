@@ -32,6 +32,7 @@ import {
     setRippleDraft,
     useRippleStore,
     type RippleDraft,
+    type RippleTarget,
 } from "./rippleStore";
 
 const failure = () => tolgee.t("ripple.error", "Couldn't ripple them");
@@ -95,7 +96,9 @@ export async function ripplePerformers(
     }, null);
     if (!result) return null;
     await timelineResolverSettled();
-    void playRipple(result.ripple);
+    // Not when the tool has gone on to another page since
+    if (useRippleStore.getState().target?.box.start === args.box.start)
+        void playRipple(result.ripple);
     return result.marcherIds;
 }
 
@@ -151,13 +154,20 @@ export const RIPPLE_DRAFT_MS = 350;
 
 let writing: ReturnType<typeof setTimeout> | null = null;
 
+/** The counts being stepped for the ripple the tool is on; `null` when they're another's */
+export const draftOf = (
+    draft: RippleDraft | null,
+    target: RippleTarget | null,
+): RippleDraft | null =>
+    draft && draft.of.timelineId === target?.ripple?.timelineId ? draft : null;
+
 /** The counts shown for the ripple: those being stepped, or its own (`null` where they differ) */
 export function shownCounts(): {
     readonly gap: number | null;
     readonly counts: number | null;
 } | null {
     const { draft, target } = useRippleStore.getState();
-    return draft ?? target?.ripple ?? null;
+    return draftOf(draft, target) ?? target?.ripple ?? null;
 }
 
 const LIMITS = {
@@ -166,8 +176,9 @@ const LIMITS = {
 } as const;
 
 /** Whether the ripple's `which` can go `by` one more */
-export function canStepRipple(which: keyof RippleDraft, by: 1 | -1): boolean {
-    const { draft, target } = useRippleStore.getState();
+export function canStepRipple(which: "gap" | "counts", by: 1 | -1): boolean {
+    const { draft: any, target } = useRippleStore.getState();
+    const draft = draftOf(any, target);
     const now = shownCounts();
     if (!now || !target?.ripple) return false;
     // Everyone going together has no counts apart
@@ -178,14 +189,22 @@ export function canStepRipple(which: keyof RippleDraft, by: 1 | -1): boolean {
 }
 
 /** One count more or fewer apart, or each: shown now, and written once the presses stop */
-export function stepRipple(which: keyof RippleDraft, by: 1 | -1): void {
+export function stepRipple(which: "gap" | "counts", by: 1 | -1): void {
     if (!canStepRipple(which, by)) return;
     const now = shownCounts()!;
+    const { draft, target } = useRippleStore.getState();
+    // Counts stepped for another ripple are written for it first
+    if (draft && !draftOf(draft, target)) void writeRippleDraft();
+    const { timelineId, order, start } = target!.ripple!;
     const next = {
         gap: now.gap ?? DEFAULT_RIPPLE.gap,
         counts: now.counts ?? DEFAULT_RIPPLE.counts,
     };
-    setRippleDraft({ ...next, [which]: next[which] + by });
+    setRippleDraft({
+        ...next,
+        [which]: next[which] + by,
+        of: { timelineId, order, start, box: target!.box },
+    });
     if (writing) clearTimeout(writing);
     writing = setTimeout(() => void writeRippleDraft(), RIPPLE_DRAFT_MS);
 }
@@ -199,17 +218,20 @@ export function dropRippleDraft(): boolean {
     return true;
 }
 
-/** Writes the counts stepped, if any: at once when the tool is put away */
+/**
+ * Writes the counts stepped, if any, to the ripple they were stepped for: at once when the tool is
+ * put away
+ */
 export async function writeRippleDraft(): Promise<void> {
     if (writing) clearTimeout(writing);
     writing = null;
-    const { draft, target } = useRippleStore.getState();
-    const ripple = target?.ripple;
-    if (!draft || !ripple) return;
+    const { draft } = useRippleStore.getState();
+    if (!draft) return;
+    const { gap, counts, of } = draft;
     await ripplePerformers({
-        box: target.box,
-        order: ripple.order,
-        timing: { start: ripple.start, ...draft },
+        box: of.box,
+        order: of.order,
+        timing: { start: of.start, gap, counts },
     });
     // The tool has read what was written, unless another press came since
     if (useRippleStore.getState().draft === draft) setRippleDraft(null);

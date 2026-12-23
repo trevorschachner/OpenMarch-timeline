@@ -9,7 +9,10 @@
  */
 import { create } from "zustand";
 import type { ReadRipple } from "@/timeline/moveRipple";
-import type { PageBox } from "@/stores/TimelineSelectionStore";
+import {
+    useTimelineSelectionStore,
+    type PageBox,
+} from "@/stores/TimelineSelectionStore";
 import {
     straightened,
     swipedOver,
@@ -41,23 +44,35 @@ export interface RippleTarget {
 export interface RippleDraft {
     readonly gap: number;
     readonly counts: number;
+    /** The ripple they are for, which the tool may have moved on from by the time they're written */
+    readonly of: Pick<ShownRipple, "timelineId" | "order" | "start"> & {
+        readonly box: PageBox;
+    };
 }
 
 interface RippleState {
     readonly on: boolean;
-    /** `null` while it's off, or being read */
+    /** `null` while it's off or first read, and on a page with nothing to ripple */
     readonly target: RippleTarget | null;
+    /** The show is being read, so `target` may be out of date */
+    readonly reading: boolean;
     /** The swipe being drawn, in field units */
     readonly swipe: readonly XY[] | null;
     readonly draft: RippleDraft | null;
 }
 
-const OFF: RippleState = { on: false, target: null, swipe: null, draft: null };
+const OFF: RippleState = {
+    on: false,
+    target: null,
+    reading: false,
+    swipe: null,
+    draft: null,
+};
 
 export const useRippleStore = create<RippleState>(() => OFF);
 
 export const openRipple = (): void =>
-    useRippleStore.setState({ ...OFF, on: true });
+    useRippleStore.setState({ ...OFF, on: true, reading: true });
 
 /** Puts the tool away. True when it was on */
 export function closeRipple(): boolean {
@@ -67,17 +82,33 @@ export function closeRipple(): boolean {
 }
 
 export const setRippleTarget = (target: RippleTarget | null): void =>
-    useRippleStore.setState((s) => (s.on ? { target } : s));
+    useRippleStore.setState((s) => (s.on ? { target, reading: false } : s));
+
+/** The show changed under the tool; with `moved`, what it's about did too, so `target` goes */
+export const readingRipple = (moved: boolean): void =>
+    useRippleStore.setState((s) =>
+        s.on ? { reading: true, ...(moved ? { target: null } : {}) } : s,
+    );
+
+/** The counts being edited, as a key: what a swipe is drawn on */
+export const editWindow = (): string => {
+    const { selection } = useTimelineSelectionStore.getState();
+    return selection.kind === "range"
+        ? `${selection.start}:${selection.end}`
+        : selection.kind;
+};
 
 /**
- * What the tool is about once it's read, which a quick swipe can end before; `null` once the tool
- * is put away.
+ * What the tool is about once it's read, which a quick swipe can end before; `null` where there's
+ * nothing to ripple, and once the tool is put away or goes to another page.
  */
 export const rippleTargetRead = (): Promise<RippleTarget | null> =>
     new Promise((resolve) => {
-        const settled = ({ on, target }: RippleState): boolean => {
-            if (on && !target) return false;
-            resolve(target);
+        const drawnOn = editWindow();
+        const settled = ({ on, target, reading }: RippleState): boolean => {
+            const here = on && editWindow() === drawnOn;
+            if (here && reading) return false;
+            resolve(here ? target : null);
             return true;
         };
         if (settled(useRippleStore.getState())) return;

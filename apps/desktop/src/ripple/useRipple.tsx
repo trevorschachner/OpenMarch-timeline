@@ -3,7 +3,7 @@
  * it's on. Ripple (I) turns it on and off; its counts and Remove ripple are actions too, so the bar
  * on the field, the palette and the keys run the same thing.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
 import {
@@ -30,7 +30,9 @@ import { cancelOrderSweep } from "@/pathways/marcherOrderStore";
 import { usePathPenStore } from "@/pathways/pathPenStore";
 import {
     closeRipple,
+    editWindow,
     openRipple,
+    readingRipple,
     setRippleTarget,
     useRippleStore,
     type RippleTarget,
@@ -149,29 +151,45 @@ function useFollowShow(on: boolean): void {
     const beat = useTimelineSelectionStore((s) => s.playheadBeat);
     const boxes = useTimelineSelectionStore((s) => s.pageBoxes);
     const version = useTimelineResolverStore((s) => s.version);
+    const windowTimelineId = useTimelineSelectionStore(
+        (s) => s.windowTimelineId,
+    );
+    /** What the last read was about, and the show it read */
+    const last = useRef<string | null>(null);
+    const lastVersion = useRef(version);
     useEffect(() => {
-        if (!on) return;
+        if (!on) {
+            last.current = null;
+            return;
+        }
         // Home has nothing to ripple
         if (selection.kind !== "range") {
-            closeRipple();
+            finishRipple();
             return;
         }
         let current = true;
+        const about = [editWindow(), windowTimelineId, key].join("|");
+        if (about !== last.current || version !== lastVersion.current)
+            readingRipple(last.current !== null && about !== last.current);
+        last.current = about;
+        lastVersion.current = version;
         const read = () =>
             void readRippleTarget(key === "" ? [] : key.split(",").map(Number))
                 .then((target) => {
                     if (current) setRippleTarget(target);
                 })
-                .catch((e: unknown) =>
-                    console.error("Couldn't read who can ripple", e),
-                );
+                .catch((e: unknown) => {
+                    console.error("Couldn't read who can ripple", e);
+                    // Nothing waits for a read that failed
+                    if (current) setRippleTarget(null);
+                });
         read();
         const stop = subscribeHistoryChanges(read);
         return () => {
             current = false;
             stop();
         };
-    }, [on, key, selection, beat, boxes, version]);
+    }, [on, key, selection, windowTimelineId, beat, boxes, version]);
 }
 
 /**

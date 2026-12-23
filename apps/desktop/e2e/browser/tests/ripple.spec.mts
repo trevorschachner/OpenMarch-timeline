@@ -132,6 +132,40 @@ test("change: swiping across a line sends it off one count after another; the ba
     expect(await selectedDrillNumbers(page)).toHaveLength(LINE.length);
 });
 
+test("change: a count stepped just before going to another page is still this page's, and a swipe there ripples nobody who stands still", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-hint")).toBeVisible();
+    const { from, to } = await swipeEnds(page);
+    await swipe(page, from, to);
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    await played(page);
+
+    await page.getByTestId("ripple-counts-more").click();
+    await selectPage(show, "Page 1");
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 5));
+
+    // Nobody moves on Page 1, so there is nothing for a swipe to do, here or back on Page 2
+    await waitForIdle(page);
+    const there = await swipeEnds(page);
+    await swipe(page, there.from, there.to);
+    await selectPage(show, "Page 2");
+    await expect(page.getByTestId("ripple-bar")).toContainText(
+        /5\s*counts each/,
+    );
+    expect(await counts(show)).toEqual(rippled(1, 5));
+
+    // Nothing is left over to swallow the undo
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+});
+
 test.describe("by finger", () => {
     test.use({ touchScreen: true });
     test("change: a finger's swipe ripples them", async ({ show }) => {

@@ -33,7 +33,7 @@ import {
     type RippleDraft,
     type RippleTarget,
 } from "./rippleStore";
-import { canStepRipple, shownCounts } from "./rippleCommands";
+import { canStepRipple, draftOf, shownCounts } from "./rippleCommands";
 import type { XY } from "./rippleSwipe";
 
 const INK = "#1c1f26";
@@ -88,7 +88,8 @@ export function RippleOverlay({
     stepPx: number;
     isPlaying: boolean;
 }) {
-    const { on, target, swipe, draft } = useRippleStore();
+    const { on, target, swipe, draft: stepped } = useRippleStore();
+    const draft = draftOf(stepped, target);
     const version = useSyncExternalStore(
         marchers.subscribe,
         () => marchers.version,

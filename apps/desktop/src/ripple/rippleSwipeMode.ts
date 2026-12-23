@@ -8,7 +8,7 @@ import type {
     FieldMode,
     FieldPointer,
 } from "@/field/editor/fieldEditor";
-import { setRippleSwipe, useRippleStore } from "./rippleStore";
+import { editWindow, setRippleSwipe, useRippleStore } from "./rippleStore";
 import type { XY } from "./rippleSwipe";
 
 export class RippleSwipeMode implements FieldMode {
@@ -19,6 +19,8 @@ export class RippleSwipeMode implements FieldMode {
 
     private points: XY[] = [];
     private frame: number | null = null;
+    /** The counts edited when it began (`editWindow`) */
+    private drawnOn = "";
 
     /**
      * @param finish ripples them by the swipe drawn
@@ -36,6 +38,7 @@ export class RippleSwipeMode implements FieldMode {
     press(pointer: FieldPointer): void {
         this.began();
         this.points = [pointer.field];
+        this.drawnOn = editWindow();
     }
 
     move(pointer: FieldPointer): void {
@@ -57,6 +60,8 @@ export class RippleSwipeMode implements FieldMode {
     ): void {
         const swipe = [...this.points, pointer.field];
         this.cancel();
+        // Gone to another page meanwhile: it was drawn over where they stood on this one
+        if (this.drawnOn !== editWindow()) return;
         if (click === null && swipe.length > 2) this.finish(swipe);
     }
 
