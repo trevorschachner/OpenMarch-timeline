@@ -184,6 +184,22 @@ route's `to`. It reads only the lane's own destination, so the lane never reads 
 - These facts belong to one occupancy, not to the spot. Storing them on the row keeps each one
   with the occupancy it describes, so a second occupant of the same spot never inherits them.
 
+**Amended 2026-12-23: what is built, for ripples (`docs/timeline/ui.md` UI-29).** The column and
+`{"join":"whole"}` are in (migration 0032, file version 27), without `counts`:
+
+- **A whole row's counts are its own.** It leaves on `start_beat` and arrives on `end_beat` (spec
+  R-5′). `counts` would say the same thing twice, and the two could disagree. An early arrival is a
+  shorter row and a hold after it, which the resolver already does.
+- **It applies to every row that isn't following the leader**, with or without a lane, because a
+  ripple is mostly straight walks.
+- **Nothing else about a ripple is stored.** Its order, counts apart and counts each are read back
+  from the rows (`readRipple`), so moving the clip, stretching it or undoing can't leave a recipe
+  behind that no longer matches the motion.
+- **The rows are what is taught.** Every performer's leave and arrive counts are plain columns, so
+  the coordinate sheets, the `.om` file and On the Move read them without knowing about ripples: a
+  performer leaving with the page and moving 4 counts leaves on 1 and arrives on 5.
+- `cut_in`, `entry` and `offset` aren't written or read yet.
+
 ### 7. Copies now, links later
 
 - Every reuse writes a copy plus an app-data link that the resolver never reads: split by

@@ -1404,6 +1404,48 @@ from it. The spec still wins on the model; this file decides presentation.
     card on it), ending any isolation (_lead default_, V-342), with **Undo** on the toast as for
     Delete move.
 
+- **UI-29: ripples (project owner, 2026-12-23).** Performers leave one after another: a line ripples
+  to its next spots a count at a time. The owner asked for "the easiest thing in the world": drawn
+  on the field like the lights, anchored on counts, and stored so it can be taught in On the Move.
+  Items marked _(default)_ are ours, not the owner's.
+  - **One swipe.** **Ripple** (**I** _(default)_; the Paths tab) is on, and a swipe across the
+    performers sends each one off when the swipe comes nearest them. A straight swipe goes rank by
+    rank, an arc follows the arc, and past its ends it goes on straight, so a short flick is
+    enough. Performers within half a step of each other along it go together _(default)_. With
+    performers selected it is about those; with nobody selected, about those it passes over, who
+    are then selected. While swiping, each one shows the count it will leave on. A finger does the
+    same.
+  - **Two numbers.** After the swipe a bar on the field has **counts apart** (1) and **counts
+    each** (4) _(defaults)_, **Remove ripple** and **Done**. Each number shows under its performer
+    as the count of the page it leaves on. Presses show at once and are written together shortly
+    after the last one, as one undo step.
+  - **It plays once** after a swipe or a change, from a count before to a count after, and comes
+    back. A press stops it. With reduced motion it doesn't play.
+  - **Counts as taught** (project owner): leave on 1, arrive on X. A performer leaving with the page
+    and moving 4 counts leaves on 1 and arrives on 5.
+  - **What it is.** Its performers leave the page's move for a move of their own, one clip, whose
+    rows walk their whole path in their own counts (spec R-5′, ADR 0017 §6). Nothing else is stored.
+    Rippling performers of several moves gathers them into one. Swiping again keeps the counts and
+    changes the order. **Remove ripple** puts everyone back in the page's move.
+  - **It may run past the page's flag**, and start before the page. Nobody is cut short: a ripple
+    goes on a layer above what it runs over, and an earlier ripple still finishing stays above it.
+    Dragging a dot at the flag changes where the ripple takes that performer.
+  - **Its clip** reads "Ripple, 11 counts" unless it was renamed. Dragging it moves everyone's
+    counts; dragging an end gives everyone the same counts more or fewer, never under 1. It is the
+    one clip Basic shows, in a row under the page boxes that is there only while a show has ripples;
+    clicking it there goes to its page. A performer still walking at the page's flag is locked in
+    Basic like any other that crosses one.
+  - **What performers are taught** (`taughtPagePositions`). The coordinate sheets and the `.om` file
+    give a performer still walking at the flag the spot it is going to, and one that has already
+    left for the next page the spot it left. Drill charts show the field at the flag. The `.om`
+    file's exact paths already carry everyone's real leave and arrive counts.
+  - **Who can't.** Performers who stand still on the page, follow a leader or are locked: the swipe
+    passes over them.
+  - **Open:** two ripples through each other as one gesture (now: ripple one group, then the other);
+    different counts for different performers in one ripple (now: resize is the same for everyone);
+    a "leave on, arrive on" line in the sheets and in On the Move, which needs a field in
+    `@openmarch/schema`.
+
 ## Mapping the spec onto the view model
 
 The reference `TimelineViewModel` becomes a derived view: an adapter builds it

@@ -2110,6 +2110,49 @@
         "category": "path",
         "bindings": []
     },
+    "ripple": {
+        "label": "Ripple",
+        "category": "path",
+        "bindings": [
+            {
+                "mac": {
+                    "keys": [
+                        "I"
+                    ]
+                },
+                "other": {
+                    "keys": [
+                        "I"
+                    ]
+                }
+            }
+        ]
+    },
+    "rippleMoreApart": {
+        "label": "More counts apart",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleLessApart": {
+        "label": "Fewer counts apart",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleMoreCounts": {
+        "label": "More counts to move",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleFewerCounts": {
+        "label": "Fewer counts to move",
+        "category": "path",
+        "bindings": []
+    },
+    "removeRipple": {
+        "label": "Remove ripple",
+        "category": "path",
+        "bindings": []
+    },
     "pathPointCorner": {
         "label": "Corner point",
         "category": "path",

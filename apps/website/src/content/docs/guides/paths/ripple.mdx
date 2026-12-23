@@ -1,0 +1,89 @@
+---
+title: Ripple a line
+description: Make marchers leave one after another (a ripple, a wave, a domino, staggered starts), a set number of counts apart, and choose how many counts each one moves.
+type: how-to
+covers:
+  - apps/desktop/src/ripple
+  - apps/desktop/src/db-functions/moveRipple.ts
+  - apps/desktop/src/timeline/moveRipple.ts
+  - action:ripple
+  - action:rippleMoreApart
+  - action:rippleLessApart
+  - action:rippleMoreCounts
+  - action:rippleFewerCounts
+  - action:removeRipple
+  - i18n:ripple
+  - i18n:timeline.moveClip.ripple
+sidebar:
+  order: 2
+---
+
+import Media from "@/components/docs/Media.astro";
+import Kbd from "@/components/docs/Kbd.astro";
+import Ui from "@/components/docs/Ui.astro";
+import Term from "@/components/docs/Term.astro";
+import InShort from "@/components/docs/InShort.astro";
+import { Steps } from "@astrojs/starlight/components";
+
+<InShort>Place the marchers at their next set, select **Ripple** in the toolbar's Paths tab, and swipe across them on the field, or press I and swipe. They leave one after another in the direction of the swipe.</InShort>
+
+In a ripple, the marchers of a line don't all step off with the page. The first leaves on count 1, the next on count 2, and so on down the line, and each one takes the same number of counts to reach its spot.
+
+## Make a ripple
+
+<Steps>
+
+1. Select the page the marchers move on, and place them where they should end up.
+
+2. In the toolbar's <Ui k="toolbar.pathsTab" plain /> tab, select <Ui k="actions.ripple.ripple" />, or press <Kbd action="ripple" />.
+
+3. Swipe across the marchers on the field, starting from the one who leaves first. A number beside each one shows the count it leaves on.
+
+</Steps>
+
+<Media
+  id="paths-ripple"
+  alt="Page 3 is selected with flags F1 to F8 in a line. I is pressed, and a drag from F1 to F8 numbers them 1 to 8 as it passes. When it ends, the flags leave for their next spots one after another, F1 first, and a bar over the field reads 1 count apart, 4 counts each."
+/>
+
+The ripple plays once so you can see it. If marchers were selected, the swipe is about them only. If nobody was, it takes the marchers it passes over.
+
+The swipe doesn't have to be straight or reach the whole way: marchers leave in the order the swipe comes nearest them, and a short swipe carries on in the same direction. Swipe down a block to send it off rank by rank, or around an arc to follow the arc. Swipe the other way to turn the ripple around.
+
+Marchers who stand still on the page, follow a leader, or are locked aren't part of it.
+
+## Change the counts
+
+The bar over the field reads "1 count apart" and "4 counts each" to begin with. Change either number with the buttons beside it:
+
+- Counts apart: how long after one marcher the next one leaves. At 0 they all leave together.
+- Counts each: how many counts each marcher moves. A marcher who leaves on count 1 and moves 4 counts arrives on count 5.
+
+Longer lines and more counts can take a ripple past the page's flag. The last marchers then finish their moves on the next page's counts, and leave from there.
+
+Select <Ui k="ripple.doneButton" /> when you're finished. To come back to a ripple, select its page or its marchers and select <Ui k="actions.ripple.ripple" plain /> again.
+
+## Move or stretch a ripple
+
+A ripple has a bar of its own in the <Term id="timeline">timeline</Term>, named for its length, such as "Ripple, 11 counts". It's there in Basic too.
+
+- Drag the bar to make everyone leave and arrive earlier or later.
+- Drag either end to give every marcher more or fewer counts.
+
+## Remove a ripple
+
+Select <Ui k="actions.ripple.remove" /> on the bar over the field. The marchers go to the same spots, and leave and arrive with the page again.
+
+## Print and share it
+
+[Coordinate sheets](/guides/files/print-charts/) and [On the Move](/guides/files/on-the-move/) give each marcher the spot it's going to, even if it's still on its way when the page ends. Drill charts show where everyone is at the page's flag. On the Move plays each marcher's own counts. The sheets don't list the count each marcher leaves on yet.
+
+## On a tablet
+
+<Ui k="actions.ripple.ripple" plain /> is a button in the <Ui k="toolbar.pathsTab" plain /> tab. Swipe with a finger or Apple Pencil, and tap the buttons on the bar to change the counts.
+
+## Related
+
+- [Follow the leader](/guides/paths/follow-the-leader/): make a line walk one trail behind its leader.
+- [Make and change moves](/guides/timeline/moves/): change the timing of one group at a time.
+- [How the timeline works](/guides/timeline/how-the-timeline-works/): pages, moves and bars.
