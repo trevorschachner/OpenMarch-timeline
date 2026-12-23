@@ -235,14 +235,17 @@ const spansTimeline = (state: BoxState, row: BasicRow): boolean => {
     );
 };
 
-/** Sets `row`'s ending to `point`: its slot, or, for a row shorter than its timeline, a new move. */
+/**
+ * Sets `row`'s ending to `point`: its slot, or, for a row shorter than its timeline that isn't on
+ * its own counts (R-5′), a new move.
+ */
 const setEnding = (
     plan: PointPlan,
     state: BoxState,
     row: BasicRow,
     point: XY,
 ) => {
-    if (spansTimeline(state, row)) {
+    if (row.whole || spansTimeline(state, row)) {
         plan.setDestinations.push({ row, point });
         return;
     }
@@ -383,7 +386,12 @@ const planPoint = async (
         return;
     }
 
-    const ending = rows.find((r) => r.end === beat);
+    // A performer in a ripple stands where it arrived until the flag, so moving it there moves
+    // where the ripple takes it
+    const last = rows[rows.length - 1];
+    const ending =
+        rows.find((r) => r.end === beat) ??
+        (beat === box.end && last?.whole ? last : undefined);
     // Kept still: its own ending here already sets it, a stay included, which the clear below
     // would take for a move back onto its start
     if (ending && still) return;

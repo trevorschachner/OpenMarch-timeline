@@ -15,7 +15,7 @@ import type {
     TransitionRow,
     XY,
 } from "@openmarch/core";
-import { asc, sql } from "drizzle-orm";
+import { asc, getTableColumns, sql } from "drizzle-orm";
 // The schema itself, not the renderer's `@/global/database/db`: the main process loads this module
 // (through `sourceTimelinePositions`, for the previous-show import).
 import * as schema from "@om-electron/database/migrations/schema";
@@ -117,6 +117,17 @@ export const laneFromRow = (row: LaneDbRow): LaneRow => ({
         row.adjust === null ? null : (JSON.parse(row.adjust) as AdjustProfile),
 });
 
+/**
+ * `timeline_assignments.path_timing` of a row that walks its whole path in its own counts (ADR
+ * 0017 §6, spec R-5′): it leaves on its start and arrives on its end.
+ */
+export const WHOLE_PATH_TIMING = JSON.stringify({ join: "whole" });
+
+/** Whether a stored `path_timing` is one (`WHOLE_PATH_TIMING`); the change log tests it in SQL. */
+export const isWholeTiming = (pathTiming: string | null): boolean =>
+    pathTiming !== null &&
+    (JSON.parse(pathTiming) as { join?: unknown } | null)?.join === "whole";
+
 export const assignmentFromRow = (row: AssignmentDbRow): AssignmentRow => ({
     id: row.id,
     marcher: row.marcher_id,
@@ -125,6 +136,7 @@ export const assignmentFromRow = (row: AssignmentDbRow): AssignmentRow => ({
     start: row.start_beat,
     end: row.end_beat,
     layer: row.layer,
+    ...(isWholeTiming(row.path_timing) ? { whole: true } : {}),
 });
 
 export const slotDestinationFromRow = (
@@ -288,14 +300,17 @@ export interface TimelineTables {
 export interface TimelineTableReadOptions {
     /** Whether `timeline_routes` has `exact_path` (migration 0029); without it every route is drawn */
     exactPaths?: boolean;
+    /** Whether `timeline_assignments` has `path_timing` (migration 0032); without it no row has any */
+    rowTiming?: boolean;
 }
 
 /** The seven reads of a cold build, in the order a snapshot assembles them. */
 function timelineTableQueries(
     db: DbConnection | DbTransaction,
-    { exactPaths = true }: TimelineTableReadOptions = {},
+    { exactPaths = true, rowTiming = true }: TimelineTableReadOptions = {},
 ) {
     const R = schema.timeline_routes;
+    const A = schema.timeline_assignments;
     return [
         db
             .select({
@@ -308,9 +323,14 @@ function timelineTableQueries(
         db.select().from(schema.timeline_shapes),
         db.select().from(schema.timeline_transitions),
         db
-            .select()
-            .from(schema.timeline_assignments)
-            .orderBy(asc(schema.timeline_assignments.id)),
+            .select({
+                ...getTableColumns(A),
+                path_timing: rowTiming
+                    ? A.path_timing
+                    : sql<string | null>`NULL`,
+            })
+            .from(A)
+            .orderBy(asc(A.id)),
         db.select().from(schema.timeline_slot_destinations),
         db
             .select({

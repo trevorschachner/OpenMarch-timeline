@@ -34,11 +34,13 @@ import {
     ARC_MODEL_USER_VERSION,
     EXACT_PATH_USER_VERSION,
     ORDER_MODEL_USER_VERSION,
+    ROW_TIMING_USER_VERSION,
     PROP_FACING_USER_VERSION,
     VISIBLE_USER_VERSION,
     CAMERA_SHOT_USER_VERSION,
 } from "@om-electron/database/fileVersion";
 import * as schema from "@om-electron/database/migrations/schema";
+import { isWholeTiming } from "@/timeline/timelineRows";
 import type { DbConnection, DbTransaction } from "./types";
 
 /** A row of `timeline_lanes`. */
@@ -282,6 +284,10 @@ export const markPropFacingModelInTransaction = (tx: DbTransaction) =>
 export const markVisibleModelInTransaction = (tx: DbTransaction) =>
     raiseFileVersion(tx, VISIBLE_USER_VERSION);
 
+/** Writes the row-timing file version (27) with a file's first row on its own counts (R-5′). */
+export const markRowTimingModelInTransaction = (tx: DbTransaction) =>
+    raiseFileVersion(tx, ROW_TIMING_USER_VERSION);
+
 /** Writes the camera-shot file version (25) with a file's first camera lane cut (ADR 0021 D-10) */
 export const markCameraShotModelInTransaction = (tx: DbTransaction) =>
     raiseFileVersion(tx, CAMERA_SHOT_USER_VERSION);
@@ -304,16 +310,27 @@ export async function retimeExactPathsInTransaction(
     const R = schema.timeline_routes;
     const L = schema.timeline_lanes;
     const T = schema.timeline_transitions;
+    const A = schema.timeline_assignments;
     const rows = await tx
         .select({
             routeId: R.id,
             exact: R.exact_path,
             start: T.start_beat,
             end: T.end_beat,
+            rowStart: A.start_beat,
+            rowEnd: A.end_beat,
+            pathTiming: A.path_timing,
         })
         .from(R)
         .innerJoin(L, eq(L.route_id, R.id))
         .innerJoin(T, eq(T.id, L.transition_id))
+        .leftJoin(
+            A,
+            and(
+                eq(A.transition_id, L.transition_id),
+                eq(A.slot_index, L.slot_index),
+            ),
+        )
         .where(
             ids === null
                 ? isNotNull(R.exact_path)
@@ -324,7 +341,11 @@ export async function retimeExactPathsInTransaction(
     const rewritten: number[] = [];
     for (const row of rows) {
         const path = JSON.parse(row.exact!) as ExactPath;
-        const ticks = (row.end - row.start) * TICKS_PER_BEAT;
+        // A performer on its own counts (R-5′) walks the path in those
+        const counts = isWholeTiming(row.pathTiming)
+            ? row.rowEnd! - row.rowStart!
+            : row.end - row.start;
+        const ticks = counts * TICKS_PER_BEAT;
         if (path.keys[path.keys.length - 1]!.tick === ticks || !(ticks >= 1))
             continue;
         await tx

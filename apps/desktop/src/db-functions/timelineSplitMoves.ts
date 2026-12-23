@@ -43,6 +43,8 @@ import {
     routeRefusal,
 } from "./timelineRoutes";
 import { lanesOfTransitions } from "./timelineLanes";
+import { isWholeTiming } from "@/timeline/timelineRows";
+import { rowInNewRange } from "@/timeline/rowRange";
 
 /**
  * Splitting a move and merging moves back (docs/timeline/ui.md UI-25, project owner 2026-10-16).
@@ -154,7 +156,7 @@ const refuseLanesMovingWhole = async (
 };
 
 /** Moves transitions to timeline `timelineId`, as they are (same range, C-11). */
-const moveTransitionsTo = async (
+export const moveTransitionsTo = async (
     tx: DbTransaction,
     transitionIds: readonly number[],
     timelineId: number,
@@ -451,6 +453,7 @@ export const splitMarchersIntoNewMoveInTransaction = async ({
                 startBeat: assignment.start_beat,
                 endBeat: assignment.end_beat,
                 layer: assignment.layer,
+                pathTiming: assignment.path_timing,
             })),
         });
     }
@@ -691,8 +694,15 @@ async function badFit(
         [...new Set(ids)].sort((a, b) => a - b);
     const fitted = sourceRows.map(({ assignment: a }) => ({
         row: a,
-        start: a.start_beat === source.start_beat ? counts.start : a.start_beat,
-        end: a.end_beat === source.end_beat ? counts.end : a.end_beat,
+        ...rowInNewRange(
+            {
+                start: a.start_beat,
+                end: a.end_beat,
+                whole: isWholeTiming(a.path_timing),
+            },
+            { start: source.start_beat, end: source.end_beat },
+            counts,
+        ),
     }));
     const partway = fitted.filter(
         (f) => f.start >= f.end || f.start < counts.start || f.end > counts.end,

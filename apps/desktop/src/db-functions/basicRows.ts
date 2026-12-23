@@ -30,6 +30,9 @@ export async function readBasicRows(
             laned: sql<boolean>`EXISTS (SELECT 1 FROM timeline_lanes l WHERE l.transition_id = ${a.transition_id} AND l.slot_index = ${a.slot_index})`.mapWith(
                 Boolean,
             ),
+            whole: sql<boolean>`coalesce(json_extract(${a.path_timing}, '$.join') = 'whole', 0)`.mapWith(
+                Boolean,
+            ),
         })
         .from(a)
         .innerJoin(t, eq(a.transition_id, t.id));

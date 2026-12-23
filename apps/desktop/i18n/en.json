@@ -4243,6 +4243,15 @@
                 "notOneMove": "{marcher} can't join the rest of the line in one move here, so nothing was changed",
                 "noWindow": "Move the playhead past the start flag to drag out a trail",
                 "reverseAlong": "Reverse leader is off for a trail dragged out of a line. Drag the trail out of the other end instead."
+            },
+            "moveRipple": {
+                "nobody": "Swipe across the marchers to ripple.",
+                "beforeShow": "A ripple can't start before the show does.",
+                "locked": "{count, plural, =1 {{marchers} is locked. Unlock it to ripple it.} other {{marchers} are locked. Unlock them to ripple them.}}",
+                "followTheLeader": "{count, plural, =1 {{marchers} follows the leader on this page, so it can't ripple.} other {{marchers} follow the leader on this page, so they can't ripple.}}",
+                "still": "{count, plural, =1 {{marchers} doesn't move on this page. Set where it goes first.} other {{marchers} don't move on this page. Set where they go first.}}",
+                "otherMove": "{count, plural, =1 {{marchers} is still in another move when this ripple ends for it. Start the ripple later, or give it more counts.} other {{marchers} are still in another move when this ripple ends for them. Start the ripple later, or give it more counts.}}",
+                "inTheWay": "Another move on these marchers is in the way of the ripple. Start it at another count, or make it shorter."
             }
         },
         "expertHolds": {

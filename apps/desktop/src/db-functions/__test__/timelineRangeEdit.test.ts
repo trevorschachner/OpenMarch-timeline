@@ -420,6 +420,7 @@ describeDbTests("timeline range edit (R-E1) and write-path storage", (it) => {
                 start: a.start_beat,
                 end,
                 layer: a.layer,
+                whole: 0,
             });
             const [a1, , , a4] = before;
 

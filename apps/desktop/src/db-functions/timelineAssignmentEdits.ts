@@ -87,7 +87,7 @@ const refuseTooManySlots = (slots: number) => {
         );
 };
 
-/** Deletes `rows` and inserts each again with its new slot, keeping its marcher, beats and layer. */
+/** Deletes `rows` and inserts each again with its new slot, keeping its marcher, beats, layer and timing. */
 const reinsertWithSlots = async (
     tx: DbTransaction,
     rows: readonly DatabaseTimelineAssignment[],
@@ -112,6 +112,7 @@ const reinsertWithSlots = async (
             startBeat: r.start_beat,
             endBeat: r.end_beat,
             layer: r.layer,
+            pathTiming: r.path_timing,
         })),
     });
 };

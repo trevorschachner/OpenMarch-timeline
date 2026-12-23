@@ -30,6 +30,8 @@ export interface BasicRow {
     pathStyle: string;
     /** Its slot walks a drawn path (a lane, spec v0.10 D-20), so Basic leaves it alone */
     laned?: boolean;
+    /** It walks its whole path in these counts (R-5′), as in a ripple */
+    whole?: boolean;
 }
 
 export type SimpleVerdict =

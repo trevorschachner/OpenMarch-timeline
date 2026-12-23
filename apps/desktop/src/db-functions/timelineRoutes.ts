@@ -40,7 +40,7 @@ import {
     type XY,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { readTimelineTables } from "@/timeline/timelineRows";
+import { isWholeTiming, readTimelineTables } from "@/timeline/timelineRows";
 import { moveName } from "@/timeline/timelineRangeWords";
 import { text, type TimelineTextArg } from "@/timeline/timelineText";
 import type { DbConnection, DbTransaction } from "./types";
@@ -461,15 +461,10 @@ export async function drawRouteInTransaction({
     const resolver = createResolver((await readTimelineTables(tx)).snapshot);
     const founding = resolver
         .spanInfos(marcherId)
-        .find(
-            (s) =>
-                s.assignmentId === row.id &&
-                s.start === transition.start_beat &&
-                s.kind === "founding",
-        );
+        .find((s) => s.assignmentId === row.id && s.kind === "founding");
     if (!founding)
         refuse(routeRefusal.takenOverAtStart(await marcherName(tx, marcherId)));
-    const from = resolver.explain(marcherId, transition.start_beat).origin;
+    const from = resolver.explain(marcherId, founding.start).origin;
     const to = await destinationOf(tx, transition, row.slot_index);
 
     // The route's points: kept ids stay, new points get fresh ones. A spot on a group path gets a
@@ -751,6 +746,9 @@ export async function planRouteCut(
 ): Promise<RouteCut> {
     const row = rows[0]!;
     const m = row.marcher_id;
+    // A performer on its own counts (R-5′) with a drawn path isn't cut yet
+    if (rows.some((r) => isWholeTiming(r.path_timing)))
+        refuse(routeRefusal.notYet(await moveNameOf(tx, t.timeline_id)));
     // A row starting after the move starts is a join now and would become founding after the
     // cut, walking the route; a second row would be cut blind. Neither is drawn by AP-R1.
     if (rows.some((r) => r.start_beat !== t.start_beat))

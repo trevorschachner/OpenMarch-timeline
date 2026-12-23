@@ -30,6 +30,8 @@ import {
     sweepOrphanRoutesInTransaction,
 } from "./timelineLanes";
 import { text } from "@/timeline/timelineText";
+import { isWholeTiming } from "@/timeline/timelineRows";
+import { rowInNewRange } from "@/timeline/rowRange";
 
 /**
  * The refusal for an edit that would make a laned transition follow the leader (AP-R6, spec v0.10
@@ -359,11 +361,12 @@ export const updateTimelineTransitionsInTransaction = async ({
  * Changes a timeline's range, and with it the range of every transition it owns (C-11), with the
  * R-E1 procedure (spec section 6). Every anchored assignment moves too: a row that started at the
  * old start moves to the new start, and a row that ended at the old end moves to the new end.
- * Unanchored rows stay where they are. The statements:
+ * Unanchored rows stay where they are, except a ripple's: rows on their own counts (R-5′) follow
+ * both edges, keeping their order (`rowInNewRange`). The statements:
  *
  * 1. the timeline, then its transitions, become the union of the old and new ranges (skipped if
  *    that is the old range);
- * 2. one UPDATE per anchored assignment, to its new bounds;
+ * 2. one UPDATE per assignment that moves, to its new bounds;
  * 3. the transitions, then the timeline, become the new range (skipped if the union already is).
  *
  * Each row moves inside the union, which contains its old and new range, so every intermediate
@@ -377,7 +380,6 @@ export const updateTimelineTransitionsInTransaction = async ({
  * group and one change batch. A target equal to the current range writes nothing, so don't make it the only write of
  * an edit.
  */
-// eslint-disable-next-line max-lines-per-function
 export const setTimelineRangeInTransaction = async ({
     tx,
     timelineId,
@@ -390,14 +392,63 @@ export const setTimelineRangeInTransaction = async ({
     end: number;
 }): Promise<typeof schema.timelines.$inferSelect> => {
     const L = schema.timelines;
-    const T = schema.timeline_transitions;
-    const A = schema.timeline_assignments;
     const timeline = await tx
         .select()
         .from(L)
         .where(eq(L.id, timelineId))
         .get();
     if (!timeline) refuse(`timeline ${timelineId} does not exist`);
+    const from = { start: timeline.start_beat, end: timeline.end_beat };
+    if (start === from.start && end === from.end) return timeline;
+    return await retimeMoveInTransaction({
+        tx,
+        timeline,
+        start,
+        end,
+        rowTo: (a) => {
+            const to = rowInNewRange(
+                {
+                    start: a.start_beat,
+                    end: a.end_beat,
+                    whole: isWholeTiming(a.path_timing),
+                },
+                from,
+                { start, end },
+            );
+            return { start_beat: to.start, end_beat: to.end };
+        },
+    });
+};
+
+type AssignmentRow = typeof schema.timeline_assignments.$inferSelect;
+
+/** What a retimed move's row becomes; a column left out stays. */
+type RetimedRow = Partial<
+    Pick<AssignmentRow, "start_beat" | "end_beat" | "layer" | "path_timing">
+>;
+
+/**
+ * The R-E1 procedure (`setTimelineRangeInTransaction`) with each row going where `rowTo` says: the
+ * move and its transitions grow to the union of the old and new ranges, the rows move inside it,
+ * and it shrinks to the new range. A ripple writes its performers' counts this way.
+ */
+export const retimeMoveInTransaction = async ({
+    tx,
+    timeline,
+    start,
+    end,
+    rowTo,
+}: {
+    tx: DbTransaction;
+    timeline: typeof schema.timelines.$inferSelect;
+    start: number;
+    end: number;
+    rowTo: (row: AssignmentRow) => RetimedRow;
+}): Promise<typeof schema.timelines.$inferSelect> => {
+    const L = schema.timelines;
+    const T = schema.timeline_transitions;
+    const A = schema.timeline_assignments;
+    const timelineId = timeline.id;
     const s0 = timeline.start_beat;
     const e0 = timeline.end_beat;
     const owned = await tx
@@ -406,7 +457,6 @@ export const setTimelineRangeInTransaction = async ({
         .where(eq(T.timeline_id, timelineId))
         .orderBy(asc(T.id))
         .all();
-    if (start === s0 && end === e0) return timeline;
     const ids = owned.map((t) => t.id);
     const unionStart = Math.min(s0, start);
     const unionEnd = Math.max(e0, end);
@@ -426,14 +476,14 @@ export const setTimelineRangeInTransaction = async ({
     };
 
     return await mapDbErrors(async () => {
-        // 1. Grow to the union, the container first, so every anchored row can move inside it
+        // 1. Grow to the union, the container first, so every row can move inside it
         let row = timeline;
         if (unionStart !== s0 || unionEnd !== e0) {
             row = await setTimeline(unionStart, unionEnd);
             await setTransitions(unionStart, unionEnd);
         }
 
-        // 2. Move each anchored row, one statement per row
+        // 2. Move each row, one statement per row
         const rows =
             ids.length === 0
                 ? []
@@ -444,13 +494,14 @@ export const setTimelineRangeInTransaction = async ({
                       .orderBy(asc(A.id))
                       .all();
         for (const a of rows) {
-            const newStart = a.start_beat === s0 ? start : a.start_beat;
-            const newEnd = a.end_beat === e0 ? end : a.end_beat;
-            if (newStart === a.start_beat && newEnd === a.end_beat) continue;
-            await tx
-                .update(A)
-                .set({ start_beat: newStart, end_beat: newEnd })
-                .where(eq(A.id, a.id));
+            const to = rowTo(a);
+            if (
+                Object.entries(to).every(
+                    ([k, v]) => a[k as keyof typeof a] === v,
+                )
+            )
+                continue;
+            await tx.update(A).set(to).where(eq(A.id, a.id));
         }
 
         // 3. Settle on the target, the container last; tr_range_check rejects a stranded row
@@ -459,8 +510,7 @@ export const setTimelineRangeInTransaction = async ({
             row = await setTimeline(start, end);
         }
         // 4. EP-T: an exact path keeps its move's length in ticks (ADR 0018 §5, retime)
-        if (end - start !== e0 - s0)
-            await retimeExactPathsInTransaction(tx, ids);
+        await retimeExactPathsInTransaction(tx, ids);
         return row;
     });
 };

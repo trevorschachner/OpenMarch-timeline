@@ -133,20 +133,12 @@ async function readMembers(
             );
         const founding = resolver
             .spanInfos(marcherId)
-            .find(
-                (s) =>
-                    s.assignmentId === row.id &&
-                    s.start === transition.start_beat &&
-                    s.kind === "founding",
-            );
+            .find((s) => s.assignmentId === row.id && s.kind === "founding");
         if (!founding)
             refuse(
                 routeRefusal.takenOverAtStart(await marcherName(tx, marcherId)),
             );
-        const origin = resolver.explain(
-            marcherId,
-            transition.start_beat,
-        ).origin;
+        const origin = resolver.explain(marcherId, founding.start).origin;
         out.push({
             marcherId,
             row,

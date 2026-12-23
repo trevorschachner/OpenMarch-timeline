@@ -41,6 +41,11 @@ import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { beatWhere } from "@/timeline/timelineRangeWords";
 import { createTimelineAssignmentsInTransaction } from "./timelineAssignments";
 import {
+    raiseOtherRows,
+    readResizeInputs,
+    rippleLayers,
+} from "./timelineResize";
+import {
     updateTimelineTransitionsInTransaction,
     type ModifiedTimelineTransitionArgs,
 } from "./timelineTransitionsInTransaction";
@@ -73,6 +78,32 @@ export interface ShiftTimelineResult {
 }
 
 /**
+ * The layers a ripple's rows need once shifted by `delta`, by row id; none for any other move. An
+ * earlier ripple that has to go above them is raised here (`raiseOtherRows`).
+ */
+const rippleLayersAfterShift = async (
+    tx: DbTransaction,
+    timelineId: number,
+    delta: number,
+): Promise<ReadonlyMap<number, number>> => {
+    const inputs = await readResizeInputs(tx, timelineId);
+    const own = (inputs?.own ?? []).filter((a) => a.whole);
+    if (!inputs || own.length === 0) return new Map();
+    const raised = rippleLayers(
+        own.map((a) => ({
+            ...a,
+            start: a.start + delta,
+            end: a.end + delta,
+        })),
+        inputs.others,
+    );
+    if ("blocked" in raised)
+        refuse(text.t("timeline.refusals.resize.moveInTheWay"));
+    await raiseOtherRows(tx, raised.layers, own);
+    return raised.layers;
+};
+
+/**
  * Moves a spec timeline and every transition and assignment in it by `delta` beats (ui.md: a clip
  * move moves its whole timeline). Shapes, destinations and homes don't move, so every position
  * moves in time only: the resolver at `b + delta` answers what it answered at `b`.
@@ -82,7 +113,8 @@ export interface ShiftTimelineResult {
  * - `E-ARGS`: a missing timeline, a delta that isn't a whole number, or one that would take the
  *   timeline before beat 0 or past the largest beat;
  * - `E-A3`: a moved assignment that would overlap the same marcher's assignment at the same layer
- *   in another timeline.
+ *   in another timeline. A ripple (rows on their own counts, R-5′) goes above a page's own moves
+ *   and other ripples instead (`rippleLayers`), so it can run past a page either way.
  *
  * The statements are ordered so that every intermediate state passes the row triggers (U-3), so
  * undo, which replays them in reverse, lands only on valid states too. For a shift right
@@ -170,14 +202,16 @@ export const shiftTimelineInTransaction = async ({
             .where(eq(transitions.timeline_id, timelineId))
             .all()
     ).map((t) => t.id);
-    const moved =
+    const layers = await rippleLayersAfterShift(tx, timelineId, delta);
+    const moved = (
         transitionIds.length === 0
             ? []
             : await tx
                   .select()
                   .from(assignments)
                   .where(inArray(assignments.transition_id, transitionIds))
-                  .all();
+                  .all()
+    ).map((a) => ({ ...a, layer: layers.get(a.id) ?? a.layer }));
 
     // E-A3: a moved row against the same marcher's rows at its layer in other timelines
     if (moved.length > 0) {
@@ -245,6 +279,7 @@ export const shiftTimelineInTransaction = async ({
                 .set({
                     start_beat: a.start_beat + delta,
                     end_beat: a.end_beat + delta,
+                    layer: a.layer,
                 })
                 .where(eq(assignments.id, a.id));
 

@@ -7,7 +7,7 @@ import {
     type XY,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { readTimelineTables } from "@/timeline/timelineRows";
+import { isWholeTiming, readTimelineTables } from "@/timeline/timelineRows";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { beatWhere, countsText, moveName } from "@/timeline/timelineRangeWords";
 import { text, timelineTextForLog } from "@/timeline/timelineText";
@@ -676,6 +676,7 @@ async function writeFirstHalfTransition(
                 startBeat: f.start,
                 endBeat: f.end,
                 layer: f.row.layer,
+                pathTiming: f.row.path_timing,
             })),
         });
     }
@@ -707,14 +708,20 @@ function firstHalfOf(
 ): FirstHalfOf {
     const m = row.marcher_id;
     const end = Math.min(row.end_beat, beat);
+    // The counts its walk is over: a performer on its own counts (R-5′) arrives by its own row's
+    // end, in the first half too
+    const whole =
+        isWholeTiming(row.path_timing) && t.path_style !== "follow_the_leader";
+    const until = whole ? end : beat;
+    const arrival = whole ? row.end_beat : t.end_beat;
     const arc = t.path_style === "arc";
     const params =
         arc && t.path_params !== null
             ? (JSON.parse(t.path_params) as PathParams)
             : null;
     const bulge = params?.bulge ?? 0;
-    /** The fraction of the transition's counts from `start` that `beat` is */
-    const partBy = (start: number) => (beat - start) / (t.end_beat - start);
+    /** The fraction of the walk's counts from `start` that `until` is */
+    const partBy = (start: number) => (until - start) / (arrival - start);
     /**
      * The bulge of a first-half row whose span starts at `start`, `null` for a straight line (an
      * arc of bulge 0 too, so the first half stays direct and Basic can edit it, as before #591)
@@ -737,12 +744,12 @@ function firstHalfOf(
         };
     if (t.path_style === "follow_the_leader") noteChange(m, pieces[0]!.start);
     else if (arc && bulge !== 0 && last.end > beat) noteChange(m, beat);
-    /** Where piece `p`'s span would be at `beat`, on its own path */
+    /** Where piece `p`'s span would be at `until`, on its own path */
     const reachedBy = (p: { start: number; end: number }) =>
         extrapolateAlongArc(
             resolver.explain(m, p.start).origin,
             resolver.positionAt(m, p.end),
-            (p.end - p.start) / (t.end_beat - p.start),
+            (p.end - p.start) / (arrival - p.start),
             partBy(p.start),
             bulge,
         );
@@ -756,7 +763,7 @@ function firstHalfOf(
     // With earlier pieces of its own, the row's main part starts at its last piece
     const start = earlier.length > 0 ? last.start : row.start_beat;
     const point =
-        beat <= last.end ? resolver.positionAt(m, beat) : reachedBy(last);
+        until <= last.end ? resolver.positionAt(m, until) : reachedBy(last);
     // Its span starts where its last piece shows, even when the row starts hidden
     return {
         main: { row, start, end, point, bulge: bulgeFrom(last.start) },

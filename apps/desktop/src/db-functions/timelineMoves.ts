@@ -1,7 +1,7 @@
 import { and, eq, gt, gte, inArray, lt } from "drizzle-orm";
 import { createResolver, validateDestination, type XY } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { readTimelineTables } from "@/timeline/timelineRows";
+import { isWholeTiming, readTimelineTables } from "@/timeline/timelineRows";
 import { pageEndBeat } from "@/timeline/timelineCanvas";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { DbConnection, DbTransaction } from "./types";
@@ -22,7 +22,7 @@ import {
 import { deleteTimelinesInTransaction, timelinesWithRange } from "./timelines";
 import { readPageGrid, type PageGrid } from "./timelineRipple";
 import { readBasicRows } from "./basicRows";
-import { heldArrivalLock } from "@/timeline/basicSimple";
+import { heldArrivalLock, type BasicRow } from "@/timeline/basicSimple";
 import {
     basicLockedRefusal,
     TimelineEditRefusedError,
@@ -521,6 +521,7 @@ export const moveMarchersInTimelineInTransaction = async ({
             slotIndex: a.slot_index,
             end: a.end_beat,
             layer: a.layer,
+            pathTiming: a.path_timing,
             shapeId: t.dest_shape_id,
             pathStyle: t.path_style,
             slotCount: t.slot_count,
@@ -541,7 +542,12 @@ export const moveMarchersInTimelineInTransaction = async ({
             row,
         ]);
 
-    // R-2: the highest layer among each marcher's rows covering the last moment before the end
+    // R-2: the highest layer among each marcher's rows covering the last moment before the end:
+    // the move's, or its own row's for a performer on its own counts (R-5′)
+    const arrivalOf = (marcherId: number) => {
+        const own = byMarcher.get(marcherId)?.[0];
+        return own && isWholeTiming(own.pathTiming) ? own.end : endBeat;
+    };
     const covering = await tx
         .select({
             marcherId: a.marcher_id,
@@ -554,13 +560,15 @@ export const moveMarchersInTimelineInTransaction = async ({
             and(
                 inArray(a.marcher_id, marcherIds),
                 lt(a.start_beat, endBeat),
-                gte(a.end_beat, endBeat),
+                gt(a.end_beat, timeline.start_beat),
             ),
         )
         .all();
     // The winning row at the end, per marcher, so a refusal can name the move in the way
     const top = new Map<number, (typeof covering)[number]>();
     for (const row of covering) {
+        const end = arrivalOf(row.marcherId);
+        if (row.start >= end || row.end < end) continue;
         const best = top.get(row.marcherId);
         if (!best || row.layer > best.layer) top.set(row.marcherId, row);
     }
@@ -587,7 +595,8 @@ export const moveMarchersInTimelineInTransaction = async ({
                 }),
             );
         const row = own[0]!;
-        if (row.end !== endBeat)
+        // A performer on its own counts (R-5′) arrived sooner and stands on its spot since
+        if (row.end !== endBeat && !isWholeTiming(row.pathTiming))
             refuse(
                 text.t("timeline.refusals.positions.stopsEarly", {
                     marcher: await marcherLabel(tx, move.marcherId),
@@ -688,6 +697,30 @@ const timelineOfMarchers = async (
     for (const { marcherId, timelineId } of rows)
         if (!out.has(marcherId)) out.set(marcherId, timelineId);
     return out;
+};
+
+/**
+ * The ripple each of `marcherIds` arrives in during `range`, where that is where it stays to the
+ * range's end: its last row over the range walks its whole path in its own counts (R-5′) and ends
+ * in it. Moving the marcher at the range's end then moves where the ripple takes it, rather than
+ * adding a move after it.
+ */
+const rippleArrivals = async (
+    tx: DbTransaction,
+    range: BeatRange,
+    marcherIds: readonly number[],
+): Promise<Map<number, number>> => {
+    const last = new Map<number, BasicRow>();
+    for (const row of await readBasicRows(tx, { marcherIds })) {
+        if (row.start >= range.end || row.end <= range.start) continue;
+        const best = last.get(row.marcherId);
+        if (!best || row.end > best.end) last.set(row.marcherId, row);
+    }
+    return new Map(
+        [...last]
+            .filter(([, row]) => row.whole && row.end <= range.end)
+            .map(([id, row]) => [id, row.timelineId]),
+    );
 };
 
 /** Whether `range` is exactly the box of a page after home in `grid`. */
@@ -856,6 +889,8 @@ export const moveMarchersInRangeInTransaction = async ({
     // Membership by range, not by one timeline: a file from before C-12 may hold two over it
     const sameRange = (await timelinesWithRange(tx, range)).map((t) => t.id);
     const timelineOf = await timelineOfMarchers(tx, sameRange, marcherIds);
+    for (const [id, timelineId] of await rippleArrivals(tx, range, marcherIds))
+        if (!timelineOf.has(id)) timelineOf.set(id, timelineId);
     const grid = await readPageGrid(tx);
     const box = isPageBox(grid, range);
 
@@ -936,6 +971,8 @@ export const moveMarchersInRangeInTransaction = async ({
             (await timelinesWithRange(tx, range)).map((t) => t.id),
             marcherIds,
         );
+        for (const [id, t] of await rippleArrivals(tx, range, marcherIds))
+            if (!fresh.has(id)) fresh.set(id, t);
         timelineOf.clear();
         for (const [id, t] of fresh) timelineOf.set(id, t);
     }

@@ -10,6 +10,8 @@ import { pageTakeoverRefusal, readPageBoxes } from "./timelineMoveNames";
 import { pageTimelineIds } from "@/timeline/timelineViewModel";
 import { ensureCountsInTransaction } from "./endlessCounts";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
+import { isWholeTiming } from "@/timeline/timelineRows";
+import { rowInNewRange } from "@/timeline/rowRange";
 
 /**
  * Resizing a move: dragging a clip's start or end edge changes its timeline's range
@@ -82,15 +84,19 @@ export interface ResizeRow {
     readonly start: number;
     readonly end: number;
     readonly layer: number;
+    /** The marcher walks its whole path in these counts (R-5′), as in a ripple */
+    readonly whole?: boolean;
 }
 
 /** A row of the same marchers in another timeline. */
 export interface ResizeOtherRow extends ResizeRow {
+    readonly id?: number;
     readonly timelineId: number;
     /**
      * The row is in a page's own timeline (the one its page box stands for, UI-25). A move grows
      * over those whatever their layer: it goes above them (`growOverLayers`), and the page's
-     * move for that marcher catches up after it (owner, 2026-10-16)
+     * move for that marcher catches up after it (owner, 2026-10-16). Another ripple's rows count
+     * as one too, so two ripples can overlap
      */
     readonly pageMove?: boolean;
 }
@@ -133,6 +139,8 @@ const tighter = (
  *   later than the move (E7), or empty a row anchored at the start that ends early. Growing
  *   earlier, it stops at the end of another row of a moved marcher at the same or a higher layer
  *   (E5). Rows at lower layers are grown over: the move overrides them (E4).
+ * - **A ripple's rows** (`whole`, R-5′) follow both edges, so an edge stops where someone would have
+ *   less than one count to move, or would themselves reach another move.
  * - **End edge.** The mirror image, stopping at the start of such a row (E3). It stays after
  *   beat 1, show time 0, so a move starting on the zero-length beat 0 keeps a count (fork #1764).
  *
@@ -187,8 +195,17 @@ export function timelineResizeLimits({
         stop: { kind: "show" },
     };
     for (const a of own) {
-        const anchoredStart = a.start === start;
-        const anchoredEnd = a.end === end;
+        const minimum = { kind: "minimum" } as const;
+        if (a.whole) {
+            const counts = a.end - a.start;
+            startMax = tighter(startMax, start + counts - 1, minimum, false);
+            endMin = tighter(endMin, end - counts + 1, minimum, true);
+        }
+        // A ripple's row is that much inside the move's edges, and moves with them
+        const lead = a.whole ? a.start - start : 0;
+        const tail = a.whole ? end - a.end : 0;
+        const anchoredStart = a.whole || a.start === start;
+        const anchoredEnd = a.whole || a.end === end;
         // E7: rows that don't touch an edge stay put (R-E1), so an edge can't cross them, and a
         // row anchored at one edge mustn't become empty
         if (!anchoredStart)
@@ -219,15 +236,19 @@ export function timelineResizeLimits({
                 { kind: "member", beat: a.start },
                 true,
             );
-        const canRise = canRiseOverPageMoves(a, others, { start, end });
+        const canRise = canRiseOverPageMoves(
+            a,
+            others,
+            a.whole ? a : { start, end },
+        );
         // E3, E5: the marcher's other moves that would collide or win over the grown part
         for (const o of others) {
             if (o.marcherId !== a.marcherId || o.layer < a.layer) continue;
             if (o.pageMove && canRise) continue;
-            if (anchoredStart && o.end <= start)
-                startMin = tighter(startMin, o.end, moveStop(o), true);
-            if (anchoredEnd && o.start >= end)
-                endMax = tighter(endMax, o.start, moveStop(o), false);
+            if (anchoredStart && o.end <= start + lead)
+                startMin = tighter(startMin, o.end - lead, moveStop(o), true);
+            if (anchoredEnd && o.start >= end - tail)
+                endMax = tighter(endMax, o.start + tail, moveStop(o), false);
         }
     }
     return {
@@ -242,7 +263,7 @@ export function timelineResizeLimits({
 
 /** `timelineResizeLimits`' inputs for a stored timeline, read; `null` if it doesn't exist. */
 // eslint-disable-next-line max-lines-per-function
-async function readResizeInputs(
+export async function readResizeInputs(
     db: DbConnection | DbTransaction,
     timelineId: number,
 ): Promise<{
@@ -283,11 +304,13 @@ async function readResizeInputs(
             ? []
             : await db
                   .select({
+                      id: A.id,
                       marcherId: A.marcher_id,
                       start: A.start_beat,
                       end: A.end_beat,
                       layer: A.layer,
                       timelineId: T.timeline_id,
+                      pathTiming: A.path_timing,
                   })
                   .from(A)
                   .innerJoin(T, eq(A.transition_id, T.id))
@@ -328,9 +351,12 @@ async function readResizeInputs(
             start: a.start_beat,
             end: a.end_beat,
             layer: a.layer,
+            ...(isWholeTiming(a.path_timing) ? { whole: true } : {}),
         })),
-        others: others.map((o) =>
-            pages.has(o.timelineId) ? { ...o, pageMove: true } : o,
+        others: others.map(({ pathTiming, ...o }) =>
+            pages.has(o.timelineId) || isWholeTiming(pathTiming)
+                ? { ...o, pageMove: true }
+                : o,
         ),
         // Only moves with one of the same marchers: the rest may share the range (L-4). But not a
         // newer page's own move, which landing on its counts would take over (UI-25)
@@ -369,13 +395,13 @@ export function growOverLayers(
 ): Map<number, number> {
     const out = new Map<number, number>();
     for (const a of own) {
-        if (!canRiseOverPageMoves(a, others, from)) continue;
+        if (!canRiseOverPageMoves(a, others, a.whole ? a : from)) continue;
         // The part of the new range this row gains (R-E1: rows anchored at a moved edge follow it)
+        const next = rowInNewRange(a, from, to);
         const grown: { start: number; end: number }[] = [];
-        if (a.start === from.start && to.start < from.start)
-            grown.push({ start: to.start, end: from.start });
-        if (a.end === from.end && to.end > from.end)
-            grown.push({ start: from.end, end: to.end });
+        if (next.start < a.start)
+            grown.push({ start: next.start, end: a.start });
+        if (next.end > a.end) grown.push({ start: a.end, end: next.end });
         let layer = a.layer;
         for (const o of others)
             if (
@@ -388,6 +414,68 @@ export function growOverLayers(
         if (layer !== a.layer) out.set(a.id, layer);
     }
     return out;
+}
+
+/**
+ * The layer each of a ripple's rows needs at the counts it is given (`rows`), by assignment id, for
+ * those that need another, or the move in the way (`blocked`). Rows go above a page's own moves
+ * and other ripples they run over (`ResizeOtherRow.pageMove`), as a grown move does
+ * (`growOverLayers`), so nobody is cut off: they finish, then the other move catches up. A row
+ * stays under a move already above it that began earlier and ends sooner: that one finishes first,
+ * and goes a layer up itself (its row is in `layers` too) when there is no room under it.
+ */
+export function rippleLayers(
+    rows: readonly (ResizeRow & { readonly id: number })[],
+    others: readonly ResizeOtherRow[],
+): { layers: Map<number, number> } | { blocked: ResizeOtherRow } {
+    const layers = new Map<number, number>();
+    const meet = (a: ResizeRow, b: ResizeRow) =>
+        a.start < b.end && b.start < a.end;
+    for (const a of rows) {
+        const theirs = others.filter((o) => o.marcherId === a.marcherId);
+        const over = theirs.filter((o) => o.layer >= a.layer && meet(o, a));
+        const first = over.filter(
+            (o) => o.layer > a.layer && o.start < a.start && o.end < a.end,
+        );
+        const under = over.filter((o) => !first.includes(o));
+        if (under.length === 0) continue;
+        const layer = Math.max(...under.map((o) => o.layer)) + 1;
+        const blocked = under.find((o) => !o.pageMove);
+        if (blocked) return { blocked };
+        layers.set(a.id, layer);
+        let above = layer;
+        for (const o of [...first].sort((x, y) => x.layer - y.layer)) {
+            above += 1;
+            if (o.layer >= above) break;
+            const inTheWay = theirs.find(
+                (x) =>
+                    !first.includes(x) &&
+                    x.layer > o.layer &&
+                    x.layer <= above &&
+                    meet(x, o),
+            );
+            if (!o.pageMove || o.id === undefined || inTheWay)
+                return { blocked: inTheWay ?? o };
+            layers.set(o.id, above);
+        }
+    }
+    return { layers };
+}
+
+/**
+ * Writes the layers `rippleLayers` gave rows of other moves than the ripple's own (`own`), highest
+ * first, so no two of a marcher's rows meet on a layer in between.
+ */
+export async function raiseOtherRows(
+    tx: DbTransaction,
+    layers: ReadonlyMap<number, number>,
+    own: readonly { readonly id: number }[],
+): Promise<void> {
+    const mine = new Set(own.map((a) => a.id));
+    const A = schema.timeline_assignments;
+    for (const [id, layer] of [...layers].sort((a, b) => b[1] - a[1]))
+        if (!mine.has(id))
+            await tx.update(A).set({ layer }).where(eq(A.id, id));
 }
 
 /**

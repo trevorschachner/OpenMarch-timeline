@@ -15,6 +15,8 @@ export interface NewTimelineAssignmentArgs {
     endBeat: number;
     /** Defaults to 0 */
     layer?: number;
+    /** `path_timing`, as the row it copies stores it (`WHOLE_PATH_TIMING`, or none) */
+    pathTiming?: string | null;
 }
 
 export interface ModifiedTimelineAssignmentArgs {
@@ -24,6 +26,7 @@ export interface ModifiedTimelineAssignmentArgs {
     startBeat?: number;
     endBeat?: number;
     layer?: number;
+    pathTiming?: string | null;
 }
 
 /**
@@ -51,6 +54,7 @@ export const createTimelineAssignmentsInTransaction = async ({
                     start_beat: a.startBeat,
                     end_beat: a.endBeat,
                     layer: a.layer ?? 0,
+                    path_timing: a.pathTiming ?? null,
                 })
                 .returning()
                 .get(),
@@ -61,7 +65,7 @@ export const createTimelineAssignmentsInTransaction = async ({
 };
 
 /**
- * Rows per multi-row INSERT in the bulk paths. Six values a row stays far below SQLite's limit of
+ * Rows per multi-row INSERT in the bulk paths. Seven values a row stays far below SQLite's limit of
  * 32,766 bound parameters, and the statement text stays small.
  */
 export const BULK_INSERT_ROWS = 500;
@@ -103,6 +107,7 @@ export const insertTimelineAssignmentsBulkInTransaction = async ({
                         start_beat: a.startBeat,
                         end_beat: a.endBeat,
                         layer: a.layer ?? 0,
+                        path_timing: a.pathTiming ?? null,
                     })),
                 )
                 .run(),
@@ -126,6 +131,7 @@ export const updateTimelineAssignmentsInTransaction = async ({
         if (m.startBeat !== undefined) set.start_beat = m.startBeat;
         if (m.endBeat !== undefined) set.end_beat = m.endBeat;
         if (m.layer !== undefined) set.layer = m.layer;
+        if (m.pathTiming !== undefined) set.path_timing = m.pathTiming;
         const row = await mapDbErrors(async () =>
             Object.keys(set).length === 0
                 ? await tx

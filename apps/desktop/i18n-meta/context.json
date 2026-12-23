@@ -5825,5 +5825,12 @@
     "music.importFailed.title": "Title of the dialog shown in the New show setup when a MusicXML score can't be imported. {fileName} is the file's name.",
     "music.importFailed.body": "Body of the dialog shown in the New show setup when a MusicXML score can't be imported. The error details show under it. Sending the report means leaving (closing) the New show setup, which asks first.",
     "music.importFailed.notNow": "Button that closes the failed MusicXML import dialog without sending anything.",
-    "music.importSomethingWrong": "Button on the message after a MusicXML score was imported, and in the \"Check these in the score\" dialog; opens the bug report drawer on \"A score didn't import right\" with the score file attached."
+    "music.importSomethingWrong": "Button on the message after a MusicXML score was imported, and in the \"Check these in the score\" dialog; opens the bug report drawer on \"A score didn't import right\" with the score file attached.",
+    "timeline.refusals.moveRipple.nobody": "Shown in a toast when a ripple (performers leaving one after another) can't be made. Nobody was chosen.",
+    "timeline.refusals.moveRipple.beforeShow": "Shown in a toast when a ripple (performers leaving one after another) can't be made. Its first performer would leave before the music starts.",
+    "timeline.refusals.moveRipple.locked": "Shown in a toast when a ripple (performers leaving one after another) can't be made. {marchers} is a list of names such as \"T1, T2 and 3 more\".",
+    "timeline.refusals.moveRipple.followTheLeader": "Shown in a toast when a ripple (performers leaving one after another) can't be made. {marchers} is a list of names; they walk behind a leader along one path, so can't leave on their own counts.",
+    "timeline.refusals.moveRipple.still": "Shown in a toast when a ripple (performers leaving one after another) can't be made. {marchers} is a list of names; they stand still on the page, so there is no move to time.",
+    "timeline.refusals.moveRipple.otherMove": "Shown in a toast when a ripple (performers leaving one after another) can't be made. {marchers} is a list of names; another move of theirs runs on after the ripple takes them to their spot.",
+    "timeline.refusals.moveRipple.inTheWay": "Shown in a toast when a ripple (performers leaving one after another) can't be made. The counts it needs overlap another move of the same performers."
 }

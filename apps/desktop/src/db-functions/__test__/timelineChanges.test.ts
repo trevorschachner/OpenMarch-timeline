@@ -420,6 +420,7 @@ describeDbTests("timeline change-log wrapper", (it) => {
                     start: 0,
                     end: 16,
                     layer: 0,
+                    whole: 0,
                 };
                 const moved = { transition: 2, slot: 0, x: 5, y: 0 };
                 const placed = { transition: 2, slot: 0, x: 0, y: 0 };
