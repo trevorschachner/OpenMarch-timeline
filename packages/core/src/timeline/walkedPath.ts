@@ -1070,6 +1070,10 @@ export function createWalkedPaths(
         return out;
     }
 
+    /** The beat a span's progress runs to (R-5, R-5′) */
+    const arrivalOf = (span: SpanInfo, t: TransitionRow): Beat =>
+        span.whole ? span.assignmentEnd! : t.end;
+
     /** The pieces of one span's walk over progress [0, 1] (the resolver's `evalSpan`, R-20 item 2). */
     function spanPieces(span: SpanInfo, t: TransitionRow): Piece[] {
         // R-4: a span starts where the resolver has its marcher at the span's first beat
@@ -1131,8 +1135,9 @@ export function createWalkedPaths(
             if (!(b1 > b0)) continue;
             const t = host.transitions[span.transitionId];
             if (!t) continue;
-            // R-5: progress runs from the span's start to its transition's end
-            const length = t.end - span.start;
+            // R-5: progress runs from the span's start to its transition's end, or to its own
+            // row's when it walks its whole path in its own counts (R-5′)
+            const length = arrivalOf(span, t) - span.start;
             if (!(length > 0)) continue;
             const p0 = (b0 - span.start) / length;
             const p1 = Math.min(1, (b1 - span.start) / length);
@@ -1176,7 +1181,11 @@ export function createWalkedPaths(
         if (span.kind !== "founding" || span.transitionId === null) return null;
         const t = host.transitions[span.transitionId];
         // R-5: a span a higher layer cuts short walks only part of the path
-        if (!t || t.style === "follow_the_leader" || span.end !== t.end)
+        if (
+            !t ||
+            t.style === "follow_the_leader" ||
+            span.end !== arrivalOf(span, t)
+        )
             return null;
         const lane = laneOf(t.id, span.slot!);
         const exact = lane && host.routes?.[lane.route]?.exact;

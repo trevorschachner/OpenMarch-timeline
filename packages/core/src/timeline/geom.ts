@@ -10,10 +10,12 @@ import type {
     AdjustAnchor,
     AdjustProfile,
     AssignmentRow,
+    Beat,
     DestPath,
     Diagnostic,
     FlatSpan,
     FtlTrail,
+    PathStyle,
     ShapeRow,
     SpanKind,
     TransitionRow,
@@ -297,6 +299,31 @@ export function flatten<
     return out;
 }
 
+/** Whether row `row` walks its whole path in its own counts (R-5′) on a transition of `style`. */
+export const isWhole = (
+    row: { readonly whole?: boolean },
+    style: PathStyle,
+): boolean => row.whole === true && style !== "follow_the_leader";
+
+/**
+ * The beat a row's progress runs to (R-5, D-7): its transition's end, or its own when it walks
+ * its whole path in its own counts (R-5′). Never the span's end, so a steal still leaves the
+ * marcher partway.
+ */
+export const arrivalBeat = (
+    row: { readonly whole?: boolean; readonly end: Beat },
+    t: Pick<TransitionRow, "style" | "end">,
+): Beat => (isWhole(row, t.style) ? row.end : t.end);
+
+/**
+ * The beat a row's founding span starts on (R-3): its transition's start, or its own when it
+ * walks its whole path in its own counts (R-5′).
+ */
+export const foundingBeat = (
+    row: { readonly whole?: boolean; readonly start: Beat },
+    t: Pick<TransitionRow, "style" | "start">,
+): Beat => (isWhole(row, t.style) ? row.start : t.start);
+
 /**
  * R-3: classify a span. `spans` is the marcher's full flattened list (the
  * same objects, so identity decides join versus resume).
@@ -304,10 +331,12 @@ export function flatten<
 export function classifySpan<R extends { id: number; transition: number }>(
     sp: FlatSpan<R & { layer: number }>,
     spans: readonly FlatSpan<R & { layer: number }>[],
-    transitionStart: (transitionId: number) => number,
+    /** The beat a founding span of `row` starts on (`foundingBeat`) */
+    foundingStart: (transitionId: number, row: R & { layer: number }) => number,
 ): SpanKind {
     if (!sp.row) return "hold";
-    if (sp.start === transitionStart(sp.row.transition)) return "founding";
+    if (sp.start === foundingStart(sp.row.transition, sp.row))
+        return "founding";
     const rowId = sp.row.id;
     const firstOfRow = spans.find((x) => x.row && x.row.id === rowId);
     return firstOfRow === sp ? "join" : "resume";

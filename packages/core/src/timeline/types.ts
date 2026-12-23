@@ -29,6 +29,11 @@ export interface SpanInfo {
     assignmentEnd: Beat | null;
     transitionId: number | null;
     slot: number | null;
+    /**
+     * Set when the span's row walks its whole path in its own counts (R-5′): progress runs to
+     * `assignmentEnd`, not to the transition's end. Absent otherwise, and on follow-the-leader.
+     */
+    whole?: true;
 }
 
 export type OrderSource =
@@ -317,6 +322,13 @@ export interface AssignmentRow {
     start: Beat;
     end: Beat;
     layer: number;
+    /**
+     * R-5′ (`path_timing.join = "whole"`, ADR 0017 §6): the marcher walks the whole path in the
+     * row's own counts, leaving at `start` and arriving at `end`, instead of arriving where the
+     * transition ends. A ripple is a move whose rows are whole at staggered counts. Absent for no;
+     * not read on a follow-the-leader transition, whose members share one trail.
+     */
+    whole?: boolean;
 }
 
 /** The post-commit state the resolver reads. */

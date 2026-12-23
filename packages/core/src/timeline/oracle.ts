@@ -13,13 +13,16 @@
  */
 import {
     adjustDiagnostics,
+    arrivalBeat,
     classifySpan,
     clamp01,
     ftlDestPath,
     ftlDestination,
     destinationsOf,
     flatten,
+    foundingBeat,
     groupSchedule,
+    isWhole,
     lerp,
     makeTrail,
     makeAlongTrail,
@@ -106,7 +109,7 @@ export function createOracle(db: TimelineSnapshot): Oracle {
 
     // R-3
     const kind = (sp: OracleSpan): SpanKind =>
-        classifySpan(sp, spans(sp.m), (id) => T(id).start);
+        classifySpan(sp, spans(sp.m), (id, row) => foundingBeat(row, T(id)));
 
     // R-4
     const oMemo = new Map<OracleSpan, XY>();
@@ -146,7 +149,8 @@ export function createOracle(db: TimelineSnapshot): Oracle {
                 e.startDist[q]! + (e.endDist[q]! - e.startDist[q]!) * p,
             );
         }
-        const p = clamp01((b - sp.start) / (t.end - sp.start)); // R-5
+        // R-5, R-5′
+        const p = clamp01((b - sp.start) / (arrivalBeat(sp.row, t) - sp.start));
         const o = origin(sp);
         if (t.style === "follow_the_leader") {
             // R-11
@@ -311,6 +315,9 @@ export function createOracle(db: TimelineSnapshot): Oracle {
         assignmentEnd: sp.row?.end ?? null,
         transitionId: sp.row?.transition ?? null,
         slot: sp.row?.slot ?? null,
+        ...(sp.row && isWhole(sp.row, T(sp.row.transition).style)
+            ? { whole: true as const }
+            : {}),
     });
 
     function diagnostics(): Diagnostic[] {

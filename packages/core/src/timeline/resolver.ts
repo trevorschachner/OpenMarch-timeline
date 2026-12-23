@@ -23,11 +23,14 @@
  * - All arithmetic and caches are Float64 (spec 10.1).
  */
 import {
+    arrivalBeat,
     clamp01,
     ftlDestPath,
     ftlDestination,
     destinationsOf,
     flatten,
+    foundingBeat,
+    isWhole,
     lerp,
     makeTrail,
     makeAlongTrail,
@@ -159,6 +162,7 @@ function assignmentFromImage(img: RowImage): AssignmentRow {
         start: num(img, "start", t),
         end: num(img, "end", t),
         layer: num(img, "layer", t),
+        ...(img["whole"] ? { whole: true } : {}),
     };
 }
 
@@ -455,11 +459,11 @@ export function createCachedResolver(host: TimelineSnapshot): CachedResolver {
         if (!l) throw new Error(`marcher ${m} not found`);
         return l;
     };
-    /** R-3 founding: the span starts at its transition's start. */
+    /** R-3 founding: the span starts at its transition's start, or a whole row's own (R-5′). */
     const founding = (s: RSpan): boolean => {
         if (!s.row) return false;
         const t = tMaybe(s.row.transition);
-        return !!t && s.start === t.start;
+        return !!t && s.start === foundingBeat(s.row, t);
     };
     function kind(s: RSpan): SpanKind {
         if (!s.row) return "hold";
@@ -595,9 +599,16 @@ export function createCachedResolver(host: TimelineSnapshot): CachedResolver {
         ensure(["e", tid]);
         return entries.get(tid)!;
     }
-    /** Progress p (R-5) of span `s` at beat `b`; for a founding span this equals R-10's p. */
-    const progress = (s: RSpan, t: TransitionRow, b: Beat) =>
-        clamp01((b - s.start) / (t.end - s.start));
+    /**
+     * Progress p (R-5, R-5′) of span `s` of row `row` at beat `b`; for a founding span this equals
+     * R-10's p, unless the row walks its whole path in its own counts.
+     */
+    const progress = (
+        s: RSpan,
+        row: AssignmentRow,
+        t: TransitionRow,
+        b: Beat,
+    ) => clamp01((b - s.start) / (arrivalBeat(row, t) - s.start));
 
     function evalSpan(s: RSpan, b: Beat): XY {
         if (!s.row) return origin(s); // R-6
@@ -624,7 +635,7 @@ export function createCachedResolver(host: TimelineSnapshot): CachedResolver {
                 e.startDist[q]! + (e.endDist[q]! - e.startDist[q]!) * p,
             );
         }
-        const p = progress(s, t, b); // R-5
+        const p = progress(s, s.row, t, b); // R-5
         const o = origin(s);
         if (t.style === FTL) return lerp(o, entry(t.id).target.get(s.m)!, p); // R-11
         const dst = dests.get(t.id)![s.row.slot]!;
@@ -972,6 +983,9 @@ export function createCachedResolver(host: TimelineSnapshot): CachedResolver {
         assignmentEnd: s.row?.end ?? null,
         transitionId: s.row?.transition ?? null,
         slot: s.row?.slot ?? null,
+        ...(s.row && isWhole(s.row, T(s.row.transition).style)
+            ? { whole: true as const }
+            : {}),
     });
     const publicEntry = (tid: number, e: Entry): FtlEntryInfo => ({
         transitionId: tid,
@@ -1108,7 +1122,7 @@ export function createCachedResolver(host: TimelineSnapshot): CachedResolver {
         let ftl: Explanation["ftl"];
         if (s.row) {
             const t = T(s.row.transition);
-            prog = progress(s, t, b);
+            prog = progress(s, s.row, t, b);
             transitionDiagnostics(t, diags);
             const d = spanDiagnostic(s, k);
             if (d) diags.push(d);
