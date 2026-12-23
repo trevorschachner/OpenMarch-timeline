@@ -1,5 +1,4 @@
 import {
-    act,
     cleanup,
     fireEvent,
     render,
@@ -31,8 +30,6 @@ import { useVenueFieldStyle } from "@/hooks/queries/useVenueFieldStyle";
 import { toggleFieldShown } from "@/field/fieldShow";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { registerActionHandler } from "@/shortcuts/registry";
-import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
-import { useRippleStore } from "@/ripple/rippleStore";
 import FieldDisplayBar from "../FieldDisplayBar";
 
 /** The field's display bar: start flag positions, and Show on field's one flat panel. */
@@ -155,38 +152,6 @@ describe("FieldDisplayBar", () => {
         fireEvent.click(box);
         expect(useFieldSelectToolStore.getState().tool).toBe("box");
     });
-
-    it.each(["pointer", "touch"] as const)(
-        "has Ripple on the field whichever tab is open (%s): lit while on, greyed at home",
-        (mode) => {
-            useInputModeStore.setState({ mode });
-            const run = vi.fn();
-            const off = registerActionHandler("ripple", {
-                run,
-                isEnabled: () => true,
-            });
-            useTimelineSelectionStore.setState({ selection: { kind: "home" } });
-            open();
-            const button = () => screen.getByRole("button", { name: "Ripple" });
-            expect(button()).toBeDisabled();
-            act(() => {
-                useTimelineSelectionStore.setState({
-                    selection: { kind: "range", start: 1, end: 9 },
-                });
-            });
-            fireEvent.click(button());
-            expect(run).toHaveBeenCalledTimes(1);
-            expect(button().getAttribute("aria-pressed")).toBe("false");
-            act(() => {
-                useRippleStore.setState({ on: true });
-            });
-            expect(button().getAttribute("aria-pressed")).toBe("true");
-            act(() => {
-                useRippleStore.setState({ on: false });
-            });
-            off();
-        },
-    );
 
     it("leaves the Select tool to the pill in the touch layout", () => {
         useInputModeStore.setState({ mode: "touch" });

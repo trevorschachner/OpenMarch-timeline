@@ -166,14 +166,15 @@ test("change: a count stepped just before going to another page is still this pa
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 });
 
-test("change: Ripple is a button on the field, and in the menu of the performers selected", async ({
+test("change: Ripple is in the Paths tab beside Follow, and in the menu of the performers selected", async ({
     show,
 }) => {
     const { page } = show;
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expectCanvasMatchesShow(show);
-    // The app opens on another tab than Paths, at home, where nobody moves
-    const button = page.getByTestId("field-ripple");
+    await page.getByTestId("toolbar-paths-tab").click();
+    // The app opens at home, where nobody moves
+    const button = page.getByTestId("toolbar-ripple");
     await expect(button).toBeVisible();
     await expect(button).toBeDisabled();
     await selectPage(show, "Page 2");
@@ -209,28 +210,6 @@ test.describe("by finger", () => {
         // It plays once, and the counts come back when it is over
         await expect(page.getByTestId("ripple-count")).toHaveCount(0);
         await played(page);
-    });
-});
-
-test.describe("on a tablet", () => {
-    test.use({
-        touchScreen: true,
-        initScript: "localStorage.setItem('openmarch:inputMode', 'touch');",
-    });
-    test("Ripple's button on the field gives way where the field is too short for it", async ({
-        show,
-    }) => {
-        const { page } = show;
-        const button = page.getByTestId("field-ripple");
-        await page.setViewportSize({ width: 1180, height: 820 });
-        await waitForIdle(page);
-        await expect(button).toBeVisible();
-        const box = (await button.boundingBox())!;
-        expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
-        await page.setViewportSize({ width: 744, height: 500 });
-        await waitForIdle(page);
-        await expect(button).toBeHidden();
-        await expect(page.getByTestId("field-display-bar")).toBeVisible();
     });
 });
 

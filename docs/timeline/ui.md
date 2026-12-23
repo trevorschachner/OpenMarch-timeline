@@ -1408,10 +1408,10 @@ from it. The spec still wins on the model; this file decides presentation.
   to its next spots a count at a time. The owner asked for "the easiest thing in the world": drawn
   on the field like the lights, anchored on counts, and stored so it can be taught in On the Move.
   Items marked _(default)_ are ours, not the owner's.
-  - **In reach where the drill is written.** Ripple is a button on the field, at its top right by Box
-    and Lasso, whichever toolbar tab is open _(default)_: the owner looked for one and found only the
-    key. It is also in the Paths tab with its name, in the field's right-click menu with two or more
-    selected, and in the command palette.
+  - **Where it is** (project owner): with the other tools for how performers get to a page, in the
+    Paths tab, beside Path and Follow. Not on the field, whose own buttons are for selecting and
+    display. Like Set order, which is also a drag through performers, it is in the field's
+    right-click menu too with two or more selected _(default)_.
   - **One swipe.** **Ripple** (**I** _(default)_) is on, and a swipe across the
     performers sends each one off when the swipe comes nearest them. A straight swipe goes rank by
     rank, an arc follows the arc, and past its ends it goes on straight, so a short flick is

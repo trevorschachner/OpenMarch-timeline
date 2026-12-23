@@ -17,9 +17,10 @@ export default function PathsTab() {
     const performers = useUnlockedOnly(selected);
     return (
         <div className="flex w-full flex-wrap items-center gap-8">
-            <PathPenButton performers={performers.length} />
+            <PathPenButton performers={performers.length}>
+                <RippleButton />
+            </PathPenButton>
             <RecordPathToolButton performers={performers.length} />
-            <RippleButton />
             <OrderButtons performers={performers.length} />
         </div>
     );
