@@ -84,6 +84,14 @@
  *   written as 25 with its first shot (`addCameraCut`). Sequences without shots don't raise it. A
  *   file without a shot stays at the version it had, and the number is not lowered when the last
  *   one goes.
+ * - 26 is taken by shapes at a count (`shape-count/host`) and by cues that follow a tag
+ *   (`tag-cues/follow`), neither merged here. This build refuses it as unknown
+ *   (`UNKNOWN_USER_VERSIONS`).
+ * - 27: a marcher's own counts in a move (ADR 0017 §6, spec R-5′; migration 0032): a row may walk
+ *   its whole path in its own counts (`timeline_assignments.path_timing`), as a ripple's do. A
+ *   build that doesn't know it would stop those marchers partway, so a file is written as 27 with
+ *   its first such row. A file without one stays at the version it had, and the number is not
+ *   lowered when the last one goes.
  */
 import type { DatabaseSync } from "node:sqlite";
 import { recoverParkedFloorInTransaction } from "./parkedFloor";
@@ -125,6 +133,8 @@ export const PROP_FACING_USER_VERSION = 22;
 export const VISIBLE_USER_VERSION = 24;
 /** Version of a file with a camera lane cut: a shot on a camera sequence (ADR 0021 D-10, #1519). */
 export const CAMERA_SHOT_USER_VERSION = 25;
+/** Version of a file with a marcher on its own counts in a move, as in a ripple (spec R-5′). */
+export const ROW_TIMING_USER_VERSION = 27;
 
 /** Oldest version this build opens. Older files must go through 0.0.10 first. */
 export const MIN_SUPPORTED_USER_VERSION = PAGE_MODEL_USER_VERSION;
@@ -136,10 +146,10 @@ export const MIN_SUPPORTED_USER_VERSION = PAGE_MODEL_USER_VERSION;
  * open its lab files.
  */
 export const UNKNOWN_USER_VERSIONS: readonly number[] = [
-    15, 16, 17, 18, 20, 23,
+    15, 16, 17, 18, 20, 23, 26,
 ];
 /** Newest version this build opens. Anything higher was written by a newer release. */
-export const MAX_SUPPORTED_USER_VERSION = CAMERA_SHOT_USER_VERSION;
+export const MAX_SUPPORTED_USER_VERSION = ROW_TIMING_USER_VERSION;
 
 /** Whether a newer build wrote `userVersion`: above the newest, or a number this build skips */
 export const isTooNewUserVersion = (userVersion: number): boolean =>

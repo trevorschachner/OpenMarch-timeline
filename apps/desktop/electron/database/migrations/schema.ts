@@ -769,8 +769,18 @@ export const timeline_assignments = sqliteTable(
         start_beat: integer().notNull(),
         end_beat: integer().notNull(),
         layer: integer().notNull().default(0),
+        /**
+         * How this occupancy is timed (ADR 0017 §6, spec R-5′), as JSON, or NULL: it arrives where
+         * its transition ends. `{"join":"whole"}`: the marcher walks its whole path in the row's
+         * own counts. A ripple is a move whose rows are whole at staggered counts
+         */
+        path_timing: text(),
     },
     (table) => [
+        check(
+            "timeline_assignments_path_timing_check",
+            sql`path_timing IS NULL OR json_valid(path_timing)`,
+        ),
         integerTypeCheck("timeline_assignments", "marcher_id"),
         integerTypeCheck("timeline_assignments", "transition_id"),
         integerTypeCheck("timeline_assignments", "slot_index"),

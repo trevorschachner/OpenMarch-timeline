@@ -42,7 +42,8 @@ import {
 export const FIRST_TIMELINE_MIGRATION_TAG = "0018_drop_page_era";
 
 /**
- * Timeline-only migrations that change a table the page conversion writes (`timeline_transitions`),
+ * Timeline-only migrations that change a table the page conversion writes (`timeline_transitions`,
+ * `timeline_assignments`),
  * or add one the timeline reads beside it (`timeline_lanes`, which the resolver's cold build reads).
  * The converter writes through this build's schema before the timeline-only migrations run, so
  * these also run, unrecorded, after a page-model file's page-era migrations, both on open
@@ -61,6 +62,9 @@ export const CONVERTER_SCHEMA_MIGRATION_TAGS = [
     // Exact paths (ADR 0018 step 3): a column on `timeline_routes`, which the resolver's cold
     // build selects with the rest of the table. Safe twice (`addColumnGuard.ts`)
     "0029_timeline_exact_paths",
+    // A marcher's own counts in a move (spec R-5′): a column on `timeline_assignments`, which the
+    // converter writes. Safe twice (`addColumnGuard.ts`)
+    "0032_row_path_timing",
 ];
 
 /** The migrations folder, also found from a built `dist-electron/main`. */

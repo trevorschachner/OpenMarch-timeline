@@ -642,6 +642,7 @@ describeDbTests("timeline schema and triggers", (it) => {
                         start: 16,
                         end: 32,
                         layer: 0,
+                        whole: 0,
                     },
                 },
                 {
@@ -655,6 +656,7 @@ describeDbTests("timeline schema and triggers", (it) => {
                         start: 16,
                         end: 32,
                         layer: 0,
+                        whole: 0,
                     },
                     after: {
                         id: 7,
@@ -664,6 +666,7 @@ describeDbTests("timeline schema and triggers", (it) => {
                         start: 16,
                         end: 32,
                         layer: 1,
+                        whole: 0,
                     },
                 },
                 {
@@ -677,6 +680,7 @@ describeDbTests("timeline schema and triggers", (it) => {
                         start: 16,
                         end: 32,
                         layer: 1,
+                        whole: 0,
                     },
                     after: null,
                 },

@@ -5,7 +5,11 @@ import { DatabaseSync } from "node:sqlite";
  * (migration 0024): a file opened with an older migrations folder, as some migration tests do,
  * logs transitions without it.
  */
-const buildTriggers = (transitionRoute = true, routeExact = true) => ({
+const buildTriggers = (
+    transitionRoute = true,
+    routeExact = true,
+    rowTiming = true,
+) => ({
     prevent_first_beat_modification: `
             CREATE TRIGGER IF NOT EXISTS prevent_first_beat_modification
                 BEFORE UPDATE ON beats
@@ -55,7 +59,7 @@ const buildTriggers = (transitionRoute = true, routeExact = true) => ({
             END;
     `,
     ...timelineInvariantTriggers(),
-    ...timelineChangeLogTriggers(transitionRoute, routeExact),
+    ...timelineChangeLogTriggers(transitionRoute, routeExact, rowTiming),
 });
 const triggers = buildTriggers();
 
@@ -80,6 +84,10 @@ const hasTransitionRoute = (dbConnection: DatabaseSync): boolean =>
 /** Whether the file's `timeline_routes` has `exact_path` (migration 0029). */
 const hasRouteExact = (dbConnection: DatabaseSync): boolean =>
     hasColumn(dbConnection, "timeline_routes", "exact_path");
+
+/** Whether the file's `timeline_assignments` has `path_timing` (migration 0032). */
+const hasRowTiming = (dbConnection: DatabaseSync): boolean =>
+    hasColumn(dbConnection, "timeline_assignments", "path_timing");
 
 /**
  * Views that depend on tables created by migrations. Dropped before migrations run (so a table
@@ -437,6 +445,7 @@ function exactReal(column: string): string {
 function timelineChangeLogTriggers(
     transitionRoute = true,
     routeExact = true,
+    rowTiming = true,
 ): Record<string, string> {
     const loggedTables: {
         table: string;
@@ -502,7 +511,12 @@ function timelineChangeLogTriggers(
             rowId: (r) => `${r}.id`,
             image: (r) =>
                 `json_object('id', ${r}.id, 'marcher', ${r}.marcher_id, 'transition', ${r}.transition_id, ` +
-                `'slot', ${r}.slot_index, 'start', ${r}.start_beat, 'end', ${r}.end_beat, 'layer', ${r}.layer)`,
+                `'slot', ${r}.slot_index, 'start', ${r}.start_beat, 'end', ${r}.end_beat, 'layer', ${r}.layer` +
+                // R-5′: whether it walks its whole path in its own counts, when the file has the
+                // column (migration 0032)
+                (rowTiming
+                    ? `, 'whole', coalesce(json_extract(${r}.path_timing, '$.join') = 'whole', 0))`
+                    : `)`),
         },
         {
             // Logged under the transition id: the resolver recomputes that transition's
@@ -573,6 +587,7 @@ export const recreateChangeLogTriggers = (dbConnection: DatabaseSync) =>
             timelineChangeLogTriggers(
                 hasTransitionRoute(dbConnection),
                 hasRouteExact(dbConnection),
+                hasRowTiming(dbConnection),
             ),
         ),
     );
@@ -687,6 +702,7 @@ export const createAllTriggers = (dbConnection: DatabaseSync) => {
             buildTriggers(
                 hasTransitionRoute(dbConnection),
                 hasRouteExact(dbConnection),
+                hasRowTiming(dbConnection),
             ),
         ),
     )) {

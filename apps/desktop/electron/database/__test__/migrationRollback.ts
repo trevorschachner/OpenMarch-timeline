@@ -102,6 +102,20 @@ const restoreUpstreamTable = (db: DatabaseSync, table: string) => {
             db.exec(object.sql);
 };
 
+/**
+ * Takes 0032's column (a marcher's own counts in a move, ADR 0017 §6) off `timeline_assignments`,
+ * once the change-log and history triggers that name it are off the table (they are rebuilt on open)
+ */
+export const rollBackRowTiming = (db: DatabaseSync) =>
+    db.exec(`
+        DROP TRIGGER IF EXISTS timeline_log_assignments_ins;
+        DROP TRIGGER IF EXISTS timeline_log_assignments_upd;
+        DROP TRIGGER IF EXISTS timeline_log_assignments_del;
+        DROP TRIGGER IF EXISTS timeline_assignments_ut;
+        DROP TRIGGER IF EXISTS timeline_assignments_dt;
+        ALTER TABLE timeline_assignments DROP COLUMN path_timing;
+    `);
+
 /** Pieces of `timeline_transitions`' DDL that 0024 added, removed again by its rollback */
 const ROUTE_DDL_PIECES = [
     "\t`route_id` integer,\n",
@@ -276,6 +290,7 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
     30: (db) => dropTables(db, ["performer_figures"]),
     // Camera sequences and their shots (ADR 0021): shots first, they name the sequences
     31: (db) => dropTables(db, ["cinema_shots", "cinema_sequences"]),
+    32: (db) => rollBackRowTiming(db),
 };
 
 /**
