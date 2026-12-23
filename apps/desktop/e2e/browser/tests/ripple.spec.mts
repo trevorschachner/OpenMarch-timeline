@@ -217,3 +217,61 @@ test.describe("in Basic", () => {
             .toEqual(rippled(1, 4).map(([s, e]) => [s! + 2, e! + 2]));
     });
 });
+
+test.describe("in Basic, running past its page", () => {
+    test.use({
+        appSettings: { optOutAnalytics: true, editorMode: "basic" },
+        seedSql: seedShowSql({
+            beats: 16,
+            pageStarts: [1, 9],
+            measureStarts: [1, 5, 9, 13],
+            marchers: LINE.map((id) => ({
+                id,
+                section: "Trumpet",
+                prefix: "T",
+                order: id,
+            })),
+            positions: [lineAt(300), lineAt(450), lineAt(450)],
+        }),
+    });
+    test("change: the next page is placed as usual, and the last one still finishes the ripple first", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 1");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        const { from, to } = await swipeEnds(page);
+        await swipe(page, from, to);
+        // T8 leaves on the page's last count, and arrives three counts into the next
+        const last = async () =>
+            await show.query<{ s: number; e: number; x: number; y: number }>(
+                `SELECT a.start_beat AS s, a.end_beat AS e, d.x, d.y
+                 FROM timeline_assignments a
+                 JOIN timeline_slot_destinations d
+                   ON d.transition_id = a.transition_id
+                  AND d.slot_index = a.slot_index
+                 WHERE a.marcher_id = 8 AND a.path_timing IS NOT NULL`,
+            );
+        await expect.poll(async () => (await last()).length).toBe(1);
+        const ripple = await last();
+        // Page 1's flag is at 9
+        expect(ripple[0]!.e).toBe(12);
+        await page.getByTestId("ripple-done").click();
+        await page.keyboard.press("Escape");
+
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        const dot = async () =>
+            (await drawnMarchers(page)).find((m) => m.id === 8)!.screen;
+        const at = await dot();
+        await swipe(page, at, { x: at.x, y: at.y - 60 });
+        await waitForIdle(page);
+        await expect
+            .poll(async () => Math.round((await dot()).y - at.y))
+            .toBeLessThan(-40);
+        expect(await last()).toEqual(ripple);
+    });
+});
