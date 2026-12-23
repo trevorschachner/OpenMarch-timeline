@@ -15,7 +15,13 @@ import type {
     TransitionRow,
     XY,
 } from "@openmarch/core";
-import { asc, getTableColumns, sql } from "drizzle-orm";
+import {
+    asc,
+    getTableColumns,
+    sql,
+    type SQL,
+    type SQLWrapper,
+} from "drizzle-orm";
 // The schema itself, not the renderer's `@/global/database/db`: the main process loads this module
 // (through `sourceTimelinePositions`, for the previous-show import).
 import * as schema from "@om-electron/database/migrations/schema";
@@ -123,7 +129,11 @@ export const laneFromRow = (row: LaneDbRow): LaneRow => ({
  */
 export const WHOLE_PATH_TIMING = JSON.stringify({ join: "whole" });
 
-/** Whether a stored `path_timing` is one (`WHOLE_PATH_TIMING`); the change log tests it in SQL. */
+/** Whether a stored `path_timing` is one (`WHOLE_PATH_TIMING`), in SQL: 1 or 0 */
+export const wholeTimingSql = (pathTiming: SQLWrapper): SQL<number> =>
+    sql<number>`coalesce(json_extract(${pathTiming}, '$.join') = 'whole', 0)`;
+
+/** Whether a stored `path_timing` is one (`WHOLE_PATH_TIMING`) */
 export const isWholeTiming = (pathTiming: string | null): boolean =>
     pathTiming !== null &&
     (JSON.parse(pathTiming) as { join?: unknown } | null)?.join === "whole";

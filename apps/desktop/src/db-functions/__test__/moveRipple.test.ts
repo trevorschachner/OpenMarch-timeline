@@ -14,7 +14,14 @@ import {
     timelineResolverSettled,
     useTimelineResolverStore,
 } from "@/timeline/timelineStore";
+import {
+    readTimelinePageSnapshot,
+    sampleTimelinePagePositions,
+    taughtPagePositions,
+    type TimelinePagePosition,
+} from "@/timeline/timelinePagePositions";
 import { performRedo, performUndo } from "../history";
+import { readHeldMarkArrivals } from "../timelineHeldArrival";
 import {
     readRippleCandidates,
     readRippleMove,
@@ -472,7 +479,7 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
                     close(show.at(id, late.end + k), dots[k]!);
                     close(show.at(id, next.end), ends[k]!);
                 });
-                for (const _ of order) await performUndo(db);
+                for (let i = 0; i < order.length; i++) await performUndo(db);
                 await timelineResolverSettled();
             }
         });
@@ -700,6 +707,100 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
             await timelineResolverSettled();
             close(show.at(b, box.start + 1), from);
             close(show.at(b, box.start + 4), to);
+        });
+    });
+
+    describe("what they are taught", () => {
+        const dots = async (db: DbConnection) => {
+            const snap = await readTimelinePageSnapshot(db);
+            const flags = await sampleTimelinePagePositions(snap);
+            const pick = (rows: readonly TimelinePagePosition[]) => {
+                const of = new Map(
+                    rows.map((r) => [
+                        `${r.marcher_id}:${r.page_id}`,
+                        [r.x, r.y] as const,
+                    ]),
+                );
+                return (id: number, page: Page) => of.get(`${id}:${page.id}`)!;
+            };
+            return {
+                atFlag: pick(flags),
+                taught: pick(taughtPagePositions(flags, snap)),
+            };
+        };
+
+        it("one still walking at the flag learns the spot it is going to", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b] = ids(marchersAndPages, 2) as [number, number];
+            await sendTo(db, show, 2, [a, b], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            const length = box.end - box.start;
+            const to = show.at(b, box.end);
+            const spots = await dots(db);
+            // The second one leaves two counts before the flag and arrives two after it
+            await ripple(db, {
+                box,
+                order: [[a], [b]],
+                timing: { start: box.start, gap: length - 2, counts: 4 },
+            });
+            const page = show.pages[2]!;
+            const after = await dots(db);
+            close(after.taught(b, page), to);
+            close(after.atFlag(b, page), show.at(b, box.end));
+            expect(after.atFlag(b, page)).not.toEqual(after.taught(b, page));
+            // Everything else is taught as before
+            close(after.taught(a, page), spots.taught(a, page));
+            close(
+                after.taught(b, show.pages[1]!),
+                spots.taught(b, show.pages[1]!),
+            );
+        });
+
+        it("one that has already left for the next page learns the spot it left", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b] = ids(marchersAndPages, 2) as [number, number];
+            await sendTo(db, show, 2, [a, b], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            await ripple(db, {
+                box,
+                order: [[a], [b]],
+                timing: { start: box.start - 2, gap: 2, counts: 5 },
+            });
+            // It cut its way there short, so that is the furthest it got
+            const from = show.at(a, box.start - 2);
+            const { taught, atFlag } = await dots(db);
+            const before = show.pages[1]!;
+            close(taught(a, before), from);
+            expect(atFlag(a, before)).not.toEqual(taught(a, before));
+        });
+
+        it("a hold after an early arrival grows out of it", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b] = ids(marchersAndPages, 2) as [number, number];
+            await sendTo(db, show, 2, [a, b], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            const { timelineId } = await ripple(db, {
+                box,
+                order: [[a], [b]],
+            });
+            const [row] = await rowsOf(db, timelineId);
+            await db.insert(schema.timeline_held_marks).values({
+                marcher_id: a,
+                start_beat: row!.end,
+                end_beat: box.end,
+            });
+            const [mark] = await readHeldMarkArrivals(db);
+            expect(mark).toMatchObject({ marcherId: a, start: row!.end });
+            expect(mark!.arrivalId).not.toBeNull();
         });
     });
 });

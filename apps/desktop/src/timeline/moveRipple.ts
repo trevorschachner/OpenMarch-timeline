@@ -42,6 +42,21 @@ export const taughtCount = (
     box: { readonly start: number },
 ): number => beat - firstCount(box) + 1;
 
+/**
+ * The count of the page it falls in that the moment `beat` starts, among the page boxes `boxes` in
+ * show order: a performer leaving with page 3 leaves on 1, and one before it on the last counts of
+ * page 2. Past the last page the counts go on.
+ */
+export const countOn = (
+    beat: number,
+    boxes: readonly RippleWindow[],
+): number => {
+    const box =
+        boxes.find((b) => beat >= firstCount(b) && beat < b.end) ??
+        boxes[boxes.length - 1];
+    return box ? taughtCount(beat, box) : beat;
+};
+
 /** Each performer's counts; those in one step of `order` go together. */
 export function rippleWindows(
     order: readonly (readonly number[])[],
@@ -60,6 +75,8 @@ export function rippleWindows(
 export interface ReadRipple {
     /** Who leaves together, in the order they leave */
     readonly order: readonly (readonly number[])[];
+    /** The beat each performer leaves on */
+    readonly leaves: ReadonlyMap<number, number>;
     readonly start: number;
     readonly end: number;
     /** Counts apart, or `null` where they differ */
@@ -83,6 +100,7 @@ export function readRipple(
         values.every((v) => v === values[0]) ? values[0]! : null;
     return {
         order: [...steps.values()],
+        leaves: new Map(rows.map((r) => [r.marcherId, r.start])),
         start: starts[0]!,
         end: Math.max(...rows.map((r) => r.end)),
         gap:
@@ -133,17 +151,18 @@ export function ripplePages(
     // best[j]: the ripples so far on the first j free pages
     let best: Best[] = Array.from({ length: free.length + 1 }, () => none);
     for (const ripple of ripples) {
-        const next: Best[] = [best[0]!];
+        const before = best;
+        const next: Best[] = [before[0]!];
         free.forEach(({ box, index }, j) => {
-            let pick = best[j + 1]!;
+            let pick = before[j + 1]!;
             if (better(next[j]!, pick) > 0) pick = next[j]!;
             const shared = overlapOf(ripple, box);
             if (shared > 0) {
-                const before = best[j]!;
+                const last = before[j]!;
                 const here: Best = {
-                    placed: before.placed + 1,
-                    shared: before.shared + shared,
-                    pages: [...before.pages, [ripple.id, index]],
+                    placed: last.placed + 1,
+                    shared: last.shared + shared,
+                    pages: [...last.pages, [ripple.id, index]],
                 };
                 if (better(here, pick) > 0) pick = here;
             }

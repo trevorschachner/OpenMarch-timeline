@@ -5,8 +5,10 @@ import {
 } from "@openmarch/core";
 import type { DbConnection } from "@/db-functions/types";
 import type Page from "@/global/classes/Page";
+import { ripplePages } from "./moveRipple";
 import { readShowTiming } from "./showTiming";
 import { pageEndBeat } from "./timelineCanvas";
+import { pageFlags } from "./timelinePlayhead";
 import { readTimelineTablesSnapshot } from "./timelineRows";
 
 /**
@@ -90,4 +92,62 @@ export async function sampleTimelinePagePositions({
         }
     }
     return out;
+}
+
+/**
+ * `positions` as they are taught: the spot each performer learns for a page. That is where it
+ * stands at the page's flag, except in a ripple (UI-29), whose performers may still be on their
+ * way there: one that arrives after the flag learns where it is going, and one that has already
+ * left for the next page learns the spot it left. A spot reached only after the last page, where
+ * an export ends, isn't used. Charts, which show the field at the flag, take the positions as
+ * they are.
+ */
+export function taughtPagePositions(
+    positions: readonly TimelinePagePosition[],
+    { pages, walks }: Pick<TimelinePageSnapshot, "pages" | "walks">,
+): readonly TimelinePagePosition[] {
+    const rippled = new Set(
+        walks?.host.assignments.flatMap((a) => (a.whole ? [a.marcher] : [])),
+    );
+    if (!walks || rippled.size === 0) return positions;
+    const boxes = pageFlags(pages).flatMap((f) =>
+        f.range ? [{ ...f.range, pageId: f.page.id }] : [],
+    );
+    const showEnd = boxes[boxes.length - 1]?.end ?? 0;
+    const spots = new Map<string, readonly [number, number]>();
+    for (const marcher of rippled) {
+        const pageOf = ripplePages(
+            walks.host.assignments
+                .filter((a) => a.marcher === marcher)
+                .map(({ id, start, end, whole }) => ({
+                    id,
+                    start,
+                    end,
+                    whole: whole === true,
+                })),
+            boxes,
+        );
+        for (const span of walks.resolver.spanInfos(marcher)) {
+            if (!span.whole || span.assignmentId === null) continue;
+            const own = pageOf.get(span.assignmentId);
+            if (own === undefined) continue;
+            boxes.forEach((box, index) => {
+                if (!(span.start < box.end && box.end < span.end)) return;
+                const arrives =
+                    span.end === span.assignmentEnd && span.end <= showEnd;
+                if (index >= own && !arrives) return;
+                spots.set(
+                    `${marcher}:${box.pageId}`,
+                    walks.resolver.positionAt(
+                        marcher,
+                        index < own ? span.start : span.end,
+                    ),
+                );
+            });
+        }
+    }
+    return positions.map((row) => {
+        const spot = spots.get(`${row.marcher_id}:${row.page_id}`);
+        return spot ? { ...row, x: spot[0], y: spot[1] } : row;
+    });
 }

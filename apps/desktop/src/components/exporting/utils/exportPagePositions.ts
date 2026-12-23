@@ -5,6 +5,7 @@ import { withTimelineWriteLock } from "@/db-functions/history";
 import {
     readTimelinePageSnapshot,
     sampleTimelinePagePositions,
+    taughtPagePositions,
 } from "@/timeline/timelinePagePositions";
 import { exportWalkedPaths, type ExportWalkedPaths } from "./exportWalkedPaths";
 
@@ -140,9 +141,13 @@ export function assertExportMatchesSnapshot(
  * so they come from the same committed state; sampling runs after the lock is released, on the private
  * resolver, so a later edit can't change the export halfway. Never call it from inside a wrapped
  * write: it would wait for itself.
+ *
+ * With `taught`, each position is the spot the performer learns for the page
+ * (`taughtPagePositions`): the coordinate sheets' dots.
  */
 export async function readTimelineExportPositions(
     db: DbConnection,
+    { taught = false }: { taught?: boolean } = {},
 ): Promise<TimelineExportPositions> {
     const { snapshot, itemIds } = await withTimelineWriteLock(async () => ({
         snapshot: await readTimelinePageSnapshot(db),
@@ -155,9 +160,10 @@ export async function readTimelineExportPositions(
             ).map((row) => row.id),
         ),
     }));
+    const atFlags = await sampleTimelinePagePositions(snapshot);
     return {
         positions: pagePositionMapFromRows(
-            await sampleTimelinePagePositions(snapshot),
+            taught ? taughtPagePositions(atFlags, snapshot) : atFlags,
         ),
         pageIds: snapshot.pages.map((page) => page.id),
         marcherIds: snapshot.resolver
@@ -183,12 +189,15 @@ export async function readExportPositions({
     db,
     rendered,
     showChangedMessage,
+    taught,
 }: {
     db: DbConnection;
     rendered: Parameters<typeof assertExportMatchesSnapshot>[1];
     showChangedMessage?: string;
+    /** The dots performers learn, not where they are at the flag (`taughtPagePositions`) */
+    taught?: boolean;
 }): Promise<ExportPositions> {
-    const timeline = await readTimelineExportPositions(db);
+    const timeline = await readTimelineExportPositions(db, { taught });
     assertExportMatchesSnapshot(timeline, rendered, showChangedMessage);
     return { ...timeline.positions, walkedPaths: timeline.walkedPaths };
 }

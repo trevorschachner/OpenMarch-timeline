@@ -227,7 +227,9 @@ export function lockedMarchersByPage(
 
 /**
  * The beats inside `box` where `marcherId` has a position of its own mid-page: the ends of its
- * moves strictly inside the box (not on either flag), ascending and distinct. For drawing ticks.
+ * moves strictly inside the box (not on either flag), ascending and distinct. For drawing ticks. A
+ * ripple's performer that is early at the page's spot (UI-29) has none there: that is the page's
+ * position, not one of its own.
  */
 export function pointsInBox(
     rows: readonly BasicRow[],
@@ -235,12 +237,12 @@ export function pointsInBox(
     box: Box,
 ): number[] {
     const beats = new Set<number>();
-    for (const row of rows)
-        if (
-            row.marcherId === marcherId &&
-            row.end > box.start &&
-            row.end < box.end
-        )
+    const own = rows.filter(
+        (r) => r.marcherId === marcherId && overlapsBox(r, box),
+    );
+    const last = Math.max(...own.map((r) => r.end));
+    for (const row of own)
+        if (row.end < box.end && !(row.whole && row.end === last))
             beats.add(row.end);
     return [...beats].sort((a, b) => a - b);
 }

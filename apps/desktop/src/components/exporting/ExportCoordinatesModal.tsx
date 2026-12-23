@@ -244,6 +244,7 @@ function CoordinateSheetExport() {
             const positions = await readExportPositions({
                 db,
                 rendered: { pages, marchers },
+                taught: true,
                 showChangedMessage: showChangedMessage(),
             });
 

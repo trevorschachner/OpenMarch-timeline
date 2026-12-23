@@ -195,4 +195,14 @@ describe("pointsInBox", () => {
         expect(pointsInBox(rows, 2, BOX)).toEqual([15]);
         expect(pointsInBox(rows, 3, BOX)).toEqual([]);
     });
+
+    it("leaves out where a ripple's performer arrives early: that is the page's spot", () => {
+        const early = [row(1, 10, 14, { whole: true })];
+        expect(pointsInBox(early, 1, BOX)).toEqual([]);
+        const split = [
+            row(1, 10, 12, { whole: true }),
+            row(1, 12, 14, { whole: true }),
+        ];
+        expect(pointsInBox(split, 1, BOX)).toEqual([12]);
+    });
 });

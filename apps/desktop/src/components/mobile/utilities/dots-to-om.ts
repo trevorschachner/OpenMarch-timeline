@@ -22,6 +22,7 @@ import { withTimelineWriteLock } from "@/db-functions/history";
 import {
     readTimelinePageSnapshot,
     sampleTimelinePagePositions,
+    taughtPagePositions,
     type TimelinePagePosition,
 } from "@/timeline/timelinePagePositions";
 import type { ExactPathEntry } from "@openmarch/schema";
@@ -333,7 +334,7 @@ type DotsData = Awaited<ReturnType<typeof readShowRows>> & {
 
 /**
  * The positions come from the resolver at each page's end beat
- * (docs/timeline/phases/07-page-parity.md P7.12). There is no per-page rotation or appearance
+ * (docs/timeline/phases/07-page-parity.md P7.12), as they are taught (`taughtPagePositions`). There is no per-page rotation or appearance
  * override (P7.14).
  *
  * Every read and the resolver build happen inside one `withTimelineWriteLock`, so the pages,
@@ -350,7 +351,10 @@ async function fetchDotsData(db: DB): Promise<DotsData> {
             showAudioOffset: await readShowAudioOffsetSeconds(db as never),
         }),
     );
-    const positionRows = await sampleTimelinePagePositions(snapshot);
+    const positionRows = taughtPagePositions(
+        await sampleTimelinePagePositions(snapshot),
+        snapshot,
+    );
     const fieldProps = rows.fieldPropsRow
         ? fieldPropertiesOf(rows.fieldPropsRow)
         : undefined;

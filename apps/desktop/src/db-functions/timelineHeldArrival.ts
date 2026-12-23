@@ -2,6 +2,7 @@ import { and, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import * as schema from "@om-electron/database/migrations/schema";
 import type { DbConnection, DbTransaction } from "./types";
 import { shapeRecipesOnly } from "./shapeRecipes";
+import { wholeTimingSql } from "@/timeline/timelineRows";
 import { holdStyleOf, type HoldStyle } from "@/timeline/holdStyle";
 
 /**
@@ -79,7 +80,8 @@ export const isInsideHeldMark = (mark: HeldMark, beat: number): boolean =>
 /**
  * **The arrival rule**, as a scalar SQL subquery: the id of the row of the marcher `marcher`
  * arriving at the count `beat`, or NULL. That is the marcher's highest-layer row ending at
- * `beat`, when its move (transition) ends there too. A mark starting at `beat` grows out of it,
+ * `beat`, when its move (transition) ends there too, or it walks its whole path in its own counts
+ * (R-5′: it is at its spot when its own counts end). A mark starting at `beat` grows out of it,
  * and a drag inside the mark edits it. One marcher's rows on one layer don't overlap (I-A3), so
  * there is at most one.
  */
@@ -87,7 +89,7 @@ export const arrivalRowSql = (marcher: SQL, beat: SQL): SQL => sql`(
     SELECT a.id FROM timeline_assignments a
       JOIN timeline_transitions t ON t.id = a.transition_id
      WHERE a.marcher_id = ${marcher} AND a.end_beat = ${beat}
-       AND t.end_beat = ${beat}
+       AND (t.end_beat = ${beat} OR ${wholeTimingSql(sql.raw("a.path_timing"))})
        AND a.layer = (
             SELECT MAX(b.layer) FROM timeline_assignments b
              WHERE b.marcher_id = ${marcher} AND b.end_beat = ${beat}
