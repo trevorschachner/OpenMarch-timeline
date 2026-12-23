@@ -468,11 +468,10 @@ export function buildTimelineClipTracks(
         .map((timeline) => {
             const transitions = transitionsByTimeline.get(timeline.id) ?? [];
             const ids = new Set(transitions.map((t) => t.id));
-            const members = new Set(
-                transitions.flatMap((t) =>
-                    (rowsByTransition.get(t.id) ?? []).map((r) => r.marcher),
-                ),
+            const rows = transitions.flatMap(
+                (t) => rowsByTransition.get(t.id) ?? [],
             );
+            const members = new Set(rows.map((r) => r.marcher));
             const { active, winners } = memberSpans(
                 members,
                 spansOf,
@@ -492,6 +491,9 @@ export function buildTimelineClipTracks(
                 // A stand-in, worded where it is shown (`describeMoveClips`)
                 label: timeline.name ?? `Timeline ${timeline.id}`,
                 ...(timeline.name == null ? { unnamed: true } : {}),
+                ...(rows.length > 0 && rows.every((r) => r.whole)
+                    ? { ripple: true }
+                    : {}),
                 color: timelineColor(timeline.id),
                 startBeatIndex: clip.start,
                 endBeatIndex: clip.end,

@@ -124,7 +124,9 @@ export type FieldTestGesture =
     /** The path pen drawing a path, or a path's corner dragged (pathways step 1) */
     | "path"
     /** Set order sweeping through a line's marchers (pathways step 4g) */
-    | "order";
+    | "order"
+    /** The Ripple tool's swipe across the performers (UI-29) */
+    | "ripple";
 
 /** How the field draws on this machine (the new field only, #205). */
 export type FieldTestQuality = {

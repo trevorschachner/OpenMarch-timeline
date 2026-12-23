@@ -96,6 +96,8 @@ export interface TimelineInput {
      * tests; the app words it when it shows it (`describeMoveClips`)
      */
     readonly unnamed?: boolean;
+    /** Its performers leave one after another (UI-29) */
+    readonly ripple?: boolean;
     readonly color: string;
     readonly startBeatIndex: number;
     readonly endBeatIndex: number;

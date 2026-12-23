@@ -785,9 +785,10 @@ const TimelineSurface = memo(function TimelineSurface({
                 : undefined,
         [playheadTick, onRemoveBasicPoint],
     );
+    // Basic gets no clips but ripples (UI-29), in rows under the page boxes
     const rows = useMemo(
-        () => (basic ? [] : packTimelineTracks(model.tracks)),
-        [basic, model.tracks],
+        () => packTimelineTracks(model.tracks),
+        [model.tracks],
     );
     // A move that stopped fitting a page box (the box was split, or a flag deleted) drops out of
     // the page row. A dropping clip draws in its own layer over the pinned header, so it is seen
@@ -844,14 +845,13 @@ const TimelineSurface = memo(function TimelineSurface({
     const waveformHeight = basic
         ? basicWaveformHeight
         : rowsLayout.waveformHeight;
-    const trackTop = basic
-        ? showWaveform
-            ? basicAudioTop + basicWaveformHeight + 4
-            : basicAudioTop
-        : rowsLayout.trackTop;
-    const timelineHeight = basic
-        ? TIMELINE_PAGE_ROW_BOTTOM + basicBodyHeight
-        : rowsLayout.timelineHeight;
+    const basicBottom = TIMELINE_PAGE_ROW_BOTTOM + basicBodyHeight;
+    const trackTop = basic ? basicBottom + 4 : rowsLayout.trackTop;
+    const timelineHeight = !basic
+        ? rowsLayout.timelineHeight
+        : rows.length > 0
+          ? trackTop + rows.length * rowPitch
+          : basicBottom;
     // The pane can be taller than the tracks (the splitter): the grid, page lines and playhead
     // fill it, the track rows keep their height. Only a pane with its own height: a fitted pane
     // is as tall as the surface (`TimelinePaneStretchContext`)
@@ -1249,7 +1249,7 @@ const TimelineSurface = memo(function TimelineSurface({
                     {basic && (
                         <TimelineBasicBodies
                             top={TIMELINE_PAGE_ROW_BOTTOM}
-                            height={timelineHeight - TIMELINE_PAGE_ROW_BOTTOM}
+                            height={basicBodyHeight}
                             width={width}
                         />
                     )}
@@ -1270,7 +1270,9 @@ const TimelineSurface = memo(function TimelineSurface({
                             lineTop={TIMELINE_PAGE_ROW_BOTTOM}
                             // The beat ticks are in the header's own canvas; Basic's along the
                             // floor of the box bodies (UI-19), below the header
-                            topTickY={timelineHeight - 7}
+                            topTickY={
+                                (basic ? basicBottom : timelineHeight) - 7
+                            }
                             showBeatTicks={basic}
                             bottomTickY={null}
                         />

@@ -47,6 +47,15 @@ import {
 } from "@/pathways/marcherOrderStore";
 import { OrderSweepMode } from "@/pathways/orderSweepMode";
 import { keepOrderSweep } from "@/pathways/marcherOrderCommands";
+import { RippleSwipeMode } from "@/ripple/rippleSwipeMode";
+import { closeRipple, useRippleStore } from "@/ripple/rippleStore";
+import {
+    rippleBySwipe,
+    stopRipplePlayback,
+    swipeReach,
+} from "@/ripple/rippleCommands";
+import { allMarcherRowsQueryOptions } from "@/hooks/queries/useMarchers";
+import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import {
     setFieldObjects,
     setFieldUnderlay,
@@ -118,6 +127,7 @@ export function useShapeFieldModes(
     useEffect(() => () => showSplit(null), [live, toolOpen]);
 
     const order = useOrderSweepMode(isPlaying);
+    const ripple = useRippleMode();
     // Record path: in Record mode (armed) and while a take counts in or records, it
     // takes every press, playing
     const recording = useRecordPathStore(
@@ -126,10 +136,13 @@ export function useShapeFieldModes(
             s.phase === "countIn" ||
             s.phase === "recording",
     );
-    // A tool opened by its key (O for Circle, P for the pen) while Set order is on closes Set
-    // order, rather than opening hidden behind it
+    // A tool opened by its key (O for Circle, P for the pen) while Set order or Ripple is on closes
+    // it, rather than opening hidden behind it
     useEffect(() => {
-        if (toolOpen || pathOpen) cancelOrderSweep();
+        if (toolOpen || pathOpen) {
+            cancelOrderSweep();
+            closeRipple();
+        }
     }, [toolOpen, pathOpen]);
 
     useEffect(() => {
@@ -140,8 +153,8 @@ export function useShapeFieldModes(
         editor.setMode(
             recording
                 ? recordPathMode
-                : order
-                  ? order
+                : (order ?? ripple)
+                  ? (order ?? ripple)
                   : pathOpen && !isPlaying
                     ? pathPenMode
                     : toolOpen
@@ -160,6 +173,7 @@ export function useShapeFieldModes(
         pathShown,
         isPlaying,
         order,
+        ripple,
         recording,
     ]);
     useEffect(() => () => editor.setMode(null), [editor]);
@@ -226,6 +240,33 @@ function useOrderSweepMode(isPlaying: boolean): OrderSweepMode | null {
         [queryClient],
     );
     return sweeping && !isPlaying ? mode : null;
+}
+
+/**
+ * The Ripple tool's mode while it's on (UI-29): it takes every press, playing too, since a swipe
+ * plays what it made and the next one may come before that ends
+ */
+function useRippleMode(): RippleSwipeMode | null {
+    const queryClient = useQueryClient();
+    const on = useRippleStore((s) => s.on);
+    const mode = useMemo(
+        () =>
+            new RippleSwipeMode(
+                (swipe) =>
+                    void rippleBySwipe(swipe, swipeReach(), (ids) =>
+                        setSelectedMarchers(
+                            (
+                                queryClient.getQueryData(
+                                    allMarcherRowsQueryOptions().queryKey,
+                                ) ?? []
+                            ).filter((m) => ids.includes(m.id)),
+                        ),
+                    ),
+                stopRipplePlayback,
+            ),
+        [queryClient],
+    );
+    return on ? mode : null;
 }
 
 function useShapeWaits(isPlaying: boolean, open: boolean): void {

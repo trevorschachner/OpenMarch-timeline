@@ -84,6 +84,8 @@ import { useShapeFocus } from "@/shapes/field/useShapeFocus";
 import { useFollowFocus } from "@/pathways/useFollowFocus";
 import { useOrderSweepFocus } from "@/pathways/marcherOrderStore";
 import MarcherOrderOverlay from "@/pathways/MarcherOrderOverlay";
+import { RippleOverlay } from "@/ripple/RippleOverlay";
+import { useRippleFocus } from "@/ripple/useRipple";
 import { useFieldItemWrites } from "@/field/fieldItemWrites";
 import {
     snapToRounding,
@@ -526,10 +528,12 @@ function ThreeFieldView() {
     const { dimming, look } = timeline;
     // Who's off the field at the beat drawn (Visible cues, fork #1245): hidden, or faint
     useFieldPresence(marchers, dimming, showCues);
-    // The Follow tool's line, or Set order's (pathways step 4g): everyone else fades
+    // The Follow tool's line, Set order's (pathways step 4g) or Ripple's performers: everyone else
+    // fades
     const followFocus = useFollowFocus();
     const sweepFocus = useOrderSweepFocus();
-    useShapeFocus(dimming, followFocus ?? sweepFocus);
+    const rippleFocus = useRippleFocus();
+    useShapeFocus(dimming, followFocus ?? sweepFocus ?? rippleFocus);
     // #824: while the Field panel is open the drill can't be picked, and while its lines are
     // edited the drill steps back
     const fieldEditing = useIsFieldEditMode() && !preview;
@@ -1100,6 +1104,14 @@ function ThreeFieldView() {
                         labels={orderLabels}
                         theme={fieldProperties.theme}
                         floor={orderFloor}
+                    />
+                )}
+                {/* The Ripple tool's swipe, counts and bar (UI-29) */}
+                {fieldProperties && !preview && (
+                    <RippleOverlay
+                        marchers={marchers}
+                        stepPx={fieldProperties.pixelsPerStep}
+                        isPlaying={isPlaying}
                     />
                 )}
                 {fieldProperties && (

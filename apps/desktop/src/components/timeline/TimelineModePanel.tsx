@@ -17,6 +17,8 @@ import {
     movePageFlagMutationOptions,
     useAddPageFlag,
 } from "@/hooks/queries/usePageFlags";
+import { readRippleBox } from "@/db-functions/moveRipple";
+import type { DbConnection } from "@/db-functions/types";
 import { allMarchersQueryOptions } from "@/hooks/queries/useMarchers";
 import { updatePagesMutationOptions } from "@/hooks/queries/usePages";
 import { usePerformHistoryAction } from "@/hooks/queries/useHistory";
@@ -226,7 +228,7 @@ export default function TimelineModePanel() {
     // Tempo mode's key guard, whichever transport is shown (tablet 3.5)
     useTempoModeKeys();
     // UI-19: Basic is this timeline with its page boxes holding the music, and none of the
-    // Expert parts (clips, the loop, isolation, moves): docs/timeline/research/basic-mode
+    // Expert parts (clips but ripples', the loop, isolation, moves): docs/timeline/research/basic-mode
     // Tempo mode: the timeline shows the tempo lanes in place of the clips, in Basic too
     const tempoMode = useTempoModeStore((s) => s.on);
     // The cue lanes under the drill rows (ADR 0015 D-7), hidden until shown
@@ -374,6 +376,8 @@ export default function TimelineModePanel() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- language: the words are tolgee.t's
         [clipTimelines, pages, storedTimelines, pageBoxes, language],
     );
+    // Basic has no moves but these: a ripple is dragged and stretched there too (UI-29)
+    const ripples = useMemo(() => offPage.filter((c) => c.ripple), [offPage]);
     // UI-14 round-2 review: a "Select marchers" selection doesn't follow you to another move
     useClearLeftoverMoveSelection();
     const commands = useTimelineCommands({
@@ -560,6 +564,11 @@ export default function TimelineModePanel() {
         if (next?.kind === "home") store.selectHome();
         else if (next?.kind === "range") {
             const { startBeatIndex: start, endBeatIndex: end } = next.range;
+            // In Basic a ripple's clip goes to its page: Basic edits pages, not counts between
+            if (basic && next.timelineId !== undefined) {
+                void selectRipplePage(db, next.timelineId);
+                return;
+            }
             store.selectRange(start, end, next.timelineId);
             // UI-17: a drawn range (Ctrl+drag) is the loop, and turns looping on, as dragging
             // Logic's cycle bar does; a page box or Shift+click takes a loop that is on to the
@@ -611,7 +620,13 @@ export default function TimelineModePanel() {
                     pages={pages}
                     measures={measures}
                     timelines={
-                        basic || tempoMode || !movesShown ? NO_CLIPS : offPage
+                        tempoMode
+                            ? NO_CLIPS
+                            : basic
+                              ? ripples
+                              : movesShown
+                                ? offPage
+                                : NO_CLIPS
                     }
                     movesHeader={MOVES_HEADER}
                     movesHiddenStrip={
@@ -640,10 +655,8 @@ export default function TimelineModePanel() {
                     holdFromPrevious={holdFromPrevious}
                     clearPage={clearPage}
                     onSelectionChange={changeSelection}
-                    onTimelineRangeCommit={
-                        basic ? undefined : commands.commitTimelineRange
-                    }
-                    clipResize={basic ? undefined : clipResize}
+                    onTimelineRangeCommit={commands.commitTimelineRange}
+                    clipResize={clipResize}
                     onOpenRange={
                         basic
                             ? undefined
@@ -884,6 +897,16 @@ export function PlayingTimeline({
         />
     );
 }
+
+/** Goes to the page ripple `timelineId` is on */
+const selectRipplePage = async (
+    database: DbConnection,
+    timelineId: number,
+): Promise<void> => {
+    const box = await readRippleBox(database, timelineId);
+    if (box)
+        useTimelineSelectionStore.getState().selectRange(box.start, box.end);
+};
 
 /** The fewest counts the timeline goes on past where playback stops */
 const MIN_PADDING_BEATS = 32;

@@ -458,6 +458,15 @@
             "orderKeywords": "order sequence leader tail first last line follow reverse numbers",
             "recenter": "Re-center group path",
             "recenterLoose": "Re-center path"
+        },
+        "ripple": {
+            "ripple": "Ripple",
+            "keywords": "ripple wave sequential delay stagger cascade domino one after another leave arrive counts",
+            "moreApart": "More counts apart",
+            "lessApart": "Fewer counts apart",
+            "moreCounts": "More counts to move",
+            "fewerCounts": "Fewer counts to move",
+            "remove": "Remove ripple"
         }
     },
     "analyticsOptIn": {
@@ -3979,7 +3988,8 @@
             "unnamed": "Timeline {id}",
             "overriddenBy": "Overridden by {move} on {where}",
             "overriddenSeparator": "; ",
-            "accessibleName": "{label}, move, {where}"
+            "accessibleName": "{label}, move, {where}",
+            "ripple": "Ripple, {count, plural, one {# count} other {# counts}}"
         },
         "pageFlagBlock": {
             "home": "Home",
@@ -7392,5 +7402,16 @@
             "field_performance_mode": "Field performance mode",
             "view3d_auto_open": "Open 3D View with show"
         }
+    },
+    "ripple": {
+        "hint": "Swipe across the performers",
+        "noneCan": "Nobody selected is moving on this page",
+        "countsApart": "{count, plural, one {count apart} other {counts apart}}",
+        "countsEach": "{count, plural, one {count each} other {counts each}}",
+        "done": "Finish rippling",
+        "doneButton": "Done",
+        "tip": "Ripple: swipe across performers, and they leave one after another",
+        "refuseHome": "Go to a page: performers ripple on their way to it",
+        "error": "Couldn't ripple them"
     }
 }

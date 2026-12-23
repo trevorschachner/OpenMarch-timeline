@@ -33,6 +33,8 @@ import {
     useMarcherOrderActions,
 } from "@/pathways/useMarcherOrder";
 import { useMarcherOrderStore } from "@/pathways/marcherOrderStore";
+import { RippleKeys, useRippleActions } from "@/ripple/useRipple";
+import { useRippleStore } from "@/ripple/rippleStore";
 import { useItemActionHandlers } from "./handlers/useItemActionHandlers";
 import { useFieldEditActionHandlers } from "./handlers/useFieldEditActionHandlers";
 import {
@@ -70,6 +72,7 @@ export function EditorActionHandlers() {
     useTimelineActionEffects();
     usePathPenActions();
     useMarcherOrderActions();
+    useRippleActions();
     // Mounted after the handlers above, so the open shape tool's keys are on top, and a selected
     // placed box's below them
     // An open shape waiting out of sight (#416) takes no keys: Escape, undo and the arrows act on
@@ -91,8 +94,11 @@ export function EditorActionHandlers() {
     );
     // Set order (pathways step 4g) takes Enter and Escape over a path while it's on
     const sweeping = useMarcherOrderStore((s) => s.sweep !== null);
+    // So does Ripple (UI-29); opening either closes the other
+    const rippling = useRippleStore((s) => s.on);
     if (fieldPanelOpen) return <FieldPanelKeys />;
     if (sweeping) return <OrderSweepKeys />;
+    if (rippling) return <RippleKeys />;
     if (pathOpen) return <PathPenKeys />;
     if (shapeToolOpen && !shapeHidden)
         return picking ? <ShapePickKeys /> : <ShapeToolKeys />;

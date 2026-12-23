@@ -1998,6 +1998,53 @@ const STATIC_ACTIONS = {
         ignoreRepeat: true,
     },
 
+    // UI-29: performers leave a page one after another. The tool, and its two counts and way out
+    // while it's on: the bar on the field has them, so the palette lists only the tool and Remove
+    ripple: {
+        labelKey: "actions.ripple.ripple",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: ["I"],
+        ignoreRepeat: true,
+    },
+    rippleMoreApart: {
+        labelKey: "actions.ripple.moreApart",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleLessApart: {
+        labelKey: "actions.ripple.lessApart",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleMoreCounts: {
+        labelKey: "actions.ripple.moreCounts",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleFewerCounts: {
+        labelKey: "actions.ripple.fewerCounts",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    removeRipple: {
+        labelKey: "actions.ripple.remove",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
+
     // Pathways step 2: the selected point of an open path made a corner, or smooth, as a Line's
     // Corner | Smooth (the point's menu, a double-click, the path's floating editor). No keys,
     // as a Line's corner type has none

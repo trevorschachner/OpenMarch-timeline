@@ -40,6 +40,7 @@ import {
     undoInOrderSweep,
 } from "./orderSweepRoom";
 import { usePathPenStore } from "./pathPenStore";
+import { closeRipple } from "@/ripple/rippleStore";
 
 /** Where each of `ids` stands at `beat` as the field edits it, skipping any the resolver lacks */
 function positionsAt(ids: readonly number[], beat: number): Map<number, XY> {
@@ -147,6 +148,7 @@ export function useMarcherOrderActions(): void {
                 if (opened !== generation.current) return;
                 // A shape tool or the pen open meanwhile would hide it: they close first
                 if (!makeRoomForOrderSweep()) return;
+                closeRipple();
                 const known =
                     remembered && remembered.length === ids.length
                         ? remembered

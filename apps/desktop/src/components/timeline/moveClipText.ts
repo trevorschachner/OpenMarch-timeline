@@ -1,6 +1,6 @@
 import tolgee from "@/global/singletons/Tolgee";
 import type { FlagPage } from "@/timeline/timelinePlayhead";
-import { moveLabels } from "@/timeline/timelineViewModel";
+import { autoMoveNumber, moveLabels } from "@/timeline/timelineViewModel";
 import type { TimelineInput } from "./Timeline";
 import { isolatedTimelineName } from "./TimelineIsolationBar";
 
@@ -14,7 +14,8 @@ type StoredRange = {
 /**
  * What the clips of moves say (docs/timeline/ui.md UI-14, round-2 review), for `TimelineModePanel`:
  *
- * - **Label:** the move's label (`moveLabels`: its name, "Move 2").
+ * - **Label:** the move's label (`moveLabels`: its name, "Move 2"), or "Ripple, 11 counts" for a
+ *   ripple nobody named (UI-29).
  * - **Accessible name:** "<label>, move, Page 3, counts 1–4", in counts as designers count, not
  *   beats. The clip adds ", selected" itself.
  * - **Description:** why a clip is dashed where it is, "Overridden by Move 4 on Page 3, counts
@@ -44,11 +45,18 @@ export function describeMoveClips<T extends TimelineInput>({
     const overridden = new Map<number, string>();
     const described = clips.map((clip) => {
         const id = clip.linkId === undefined ? undefined : Number(clip.linkId);
-        const label =
+        const named =
             (id === undefined ? undefined : labels.get(id)) ??
             (clip.unnamed && id !== undefined
                 ? tolgee.t("timeline.moveClip.unnamed", { id })
                 : clip.label);
+        // A ripple says so, unless it was given a name of its own
+        const label =
+            clip.ripple && autoMoveNumber(named) !== null
+                ? tolgee.t("timeline.moveClip.ripple", {
+                      count: clip.endBeatIndex - clip.startBeatIndex,
+                  })
+                : named;
         // A clip is always a move, even over a page box's range (UI-25)
         const where = isolatedTimelineName(
             { start: clip.startBeatIndex, end: clip.endBeatIndex },

@@ -1,0 +1,90 @@
+/**
+ * The Ripple tool on the field (docs/timeline/ui.md UI-29): while it's on it takes every edit press,
+ * and a drag across the performers says who leaves when. Letting go ripples them; a click, or a
+ * drag too short to have a direction, does nothing. Mouse, finger and pen draw it alike.
+ */
+import type {
+    FieldCursor,
+    FieldMode,
+    FieldPointer,
+} from "@/field/editor/fieldEditor";
+import { setRippleSwipe, useRippleStore } from "./rippleStore";
+import type { XY } from "./rippleSwipe";
+
+export class RippleSwipeMode implements FieldMode {
+    readonly ownsSelectionBox = true;
+    readonly locksSelection = true;
+    readonly blocksFieldMenu = true;
+    readonly gesture = { kind: "ripple" as const, always: false };
+
+    private points: XY[] = [];
+    private frame: number | null = null;
+
+    /**
+     * @param finish ripples them by the swipe drawn
+     * @param began a swipe began: what plays stops, so it's drawn over performers standing still
+     */
+    constructor(
+        private readonly finish: (swipe: readonly XY[]) => void,
+        private readonly began: () => void = () => {},
+    ) {}
+
+    claims(): boolean {
+        return useRippleStore.getState().on;
+    }
+
+    press(pointer: FieldPointer): void {
+        this.began();
+        this.points = [pointer.field];
+    }
+
+    move(pointer: FieldPointer): void {
+        if (this.points.length === 0) return;
+        this.points.push(pointer.field);
+        if (typeof requestAnimationFrame !== "function") {
+            this.show();
+            return;
+        }
+        this.frame ??= requestAnimationFrame(() => {
+            this.frame = null;
+            this.show();
+        });
+    }
+
+    release(
+        pointer: FieldPointer,
+        click: { double: boolean; ownFirst: boolean } | null,
+    ): void {
+        const swipe = [...this.points, pointer.field];
+        this.cancel();
+        if (click === null && swipe.length > 2) this.finish(swipe);
+    }
+
+    cancel(): void {
+        if (this.frame !== null) cancelAnimationFrame(this.frame);
+        this.frame = null;
+        this.points = [];
+        setRippleSwipe(null);
+    }
+
+    cursorAt(): FieldCursor {
+        return "crosshair";
+    }
+
+    drawing(): null {
+        return null;
+    }
+
+    subscribe(): () => void {
+        return () => {};
+    }
+
+    /** A click on empty field keeps the selection the ripple is about */
+    takeClick(): boolean {
+        return true;
+    }
+
+    private show(): void {
+        setRippleSwipe([...this.points]);
+    }
+}
