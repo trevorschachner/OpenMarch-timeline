@@ -111,6 +111,7 @@ import {
  *   a count, "Hold from last keyframe (3 of 5)", when it would change only some of them.
  * - **Hold style** (ADR 0015 D-5, #775), while a selected marcher is Held at the playhead: the
  *   show setting, stand, mark time or high mark time for that hold, the one in effect checked.
+ * - **Ripple** (UI-29), with two or more selected: the tool opens on them, for the swipe.
  * - A line's order (pathways step 4g), with two or more selected: **Set order**, **Reverse
  *   order** and **Clear order**.
  * - Splitting moves (timeline mode, not Basic): **Split selected marchers into a new move** and
@@ -216,8 +217,8 @@ const GROUPS: readonly (readonly MenuEntry[])[] = [
     STATE_GROUP,
     HOLD_STYLE_GROUP,
     ["splitSelectedIntoNewMove", "timelineSplitMoveAtPlayhead"],
-    // A line's order (pathways step 4g), shown with two or more selected
-    ["setMarcherOrder", "reverseMarcherOrder", "clearMarcherOrder"],
+    // Who leaves when (UI-29) and a line's order (pathways step 4g), shown with two or more selected
+    ["ripple", "setMarcherOrder", "reverseMarcherOrder", "clearMarcherOrder"],
     [
         "alignHorizontally",
         "alignVertically",
@@ -346,8 +347,9 @@ const MOVES: ReadonlySet<ActionId> = new Set([
     "timelineSplitMoveAtPlayhead",
 ]);
 
-/** A line's order (pathways step 4g): only with a line selected, two or more marchers */
+/** Ripple, and a line's order (pathways step 4g): only with two or more marchers selected */
 const ORDER: ReadonlySet<ActionId> = new Set([
+    "ripple",
     "setMarcherOrder",
     "reverseMarcherOrder",
     "clearMarcherOrder",

@@ -1,7 +1,10 @@
 import { afterEach, beforeAll, describe, expect } from "vitest";
 import { asc, eq, getTableName, sql } from "drizzle-orm";
 import tolgee from "@/global/singletons/Tolgee";
+import { fromOpenMarchSchemaFile, toOpenMarchFile } from "@openmarch/schema";
+import { TICKS_PER_BEAT } from "@openmarch/core";
 import { DbConnection, describeDbTests, schema } from "@/test/base";
+import { toOpenMarchSchema } from "@/components/mobile/utilities/dots-to-om";
 import { convertPagesToTimeline } from "@/test/convertPages";
 import { keepFixturesInPageMode } from "@/test/timelineMode";
 import { refusalText } from "@/test/refusalText";
@@ -1364,6 +1367,39 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
                 taught: pick(taughtPagePositions(flags, snap)),
             };
         };
+
+        it("the .om file On the Move reads says when each one leaves and arrives", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b, c] = ids(marchersAndPages) as [number, number, number];
+            await sendTo(db, show, 2, [a, b, c], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            // The last one arrives two counts into the next page
+            const gap = (box.end - box.start - 2) / 2;
+            await ripple(db, {
+                box,
+                order: [[b], [a], [c]],
+                timing: { start: box.start, gap, counts: 4 },
+            });
+            const bytes = await toOpenMarchFile(await toOpenMarchSchema(db), {
+                compressed: true,
+            });
+            const read = await fromOpenMarchSchemaFile(
+                new Uint8Array(bytes).buffer,
+            );
+            const counts = (id: number) =>
+                (read.exactPaths ?? [])
+                    .filter((e) => e.marcherId === String(id))
+                    .map((e) => [
+                        e.startTick / TICKS_PER_BEAT - box.start,
+                        e.endTick / TICKS_PER_BEAT - box.start,
+                    ]);
+            expect(counts(b)).toContainEqual([0, 4]);
+            expect(counts(a)).toContainEqual([gap, gap + 4]);
+            expect(counts(c)).toContainEqual([2 * gap, 2 * gap + 4]);
+        });
 
         it("one still walking at the flag learns the spot it is going to", async ({
             db,

@@ -1408,7 +1408,11 @@ from it. The spec still wins on the model; this file decides presentation.
   to its next spots a count at a time. The owner asked for "the easiest thing in the world": drawn
   on the field like the lights, anchored on counts, and stored so it can be taught in On the Move.
   Items marked _(default)_ are ours, not the owner's.
-  - **One swipe.** **Ripple** (**I** _(default)_; the Paths tab) is on, and a swipe across the
+  - **In reach where the drill is written.** Ripple is a button on the field, at its top right by Box
+    and Lasso, whichever toolbar tab is open _(default)_: the owner looked for one and found only the
+    key. It is also in the Paths tab with its name, in the field's right-click menu with two or more
+    selected, and in the command palette.
+  - **One swipe.** **Ripple** (**I** _(default)_) is on, and a swipe across the
     performers sends each one off when the swipe comes nearest them. A straight swipe goes rank by
     rank, an arc follows the arc, and past its ends it goes on straight, so a short flick is
     enough. Performers within half a step of each other along it go together _(default)_. With
@@ -1458,8 +1462,9 @@ from it. The spec still wins on the model; this file decides presentation.
     passes over them.
   - **Open:** two ripples through each other as one gesture (now: ripple one group, then the other);
     different counts for different performers in one ripple (now: resize is the same for everyone);
-    a "leave on, arrive on" line in the sheets and in On the Move, which needs a field in
-    `@openmarch/schema`.
+    a "leave on, arrive on" line in the sheets and in On the Move. The `.om` file already has both
+    counts for each performer's every move (`exactPaths`' `startTick` and `endTick`), so that is a
+    screen to design, not a format change.
 
 ## Mapping the spec onto the view model
 

@@ -361,6 +361,20 @@ describe("FieldContextMenu", () => {
         expect(item("alignVertically")).toBeNull();
     });
 
+    it("offers Ripple with two or more selected, greyed with why at home (UI-29)", () => {
+        const run = handle("ripple");
+        open({ selectedCount: 1 });
+        expect(item("ripple")).toBeNull();
+        cleanup();
+        open({ selectedCount: 2 });
+        fireEvent.click(item("ripple")!);
+        expect(run).toHaveBeenCalledTimes(1);
+        cleanup();
+        handle("ripple", { enabled: false, reason: "Go to a page" });
+        open({ selectedCount: 2 });
+        expect(item("ripple")).toHaveAttribute("aria-disabled", "true");
+    });
+
     it("offers editing the item right-clicked, first, only while one is selected", () => {
         for (const id of FIELD_MENU_ACTIONS) handle(id);
         handle("editSelectedItem", { enabled: false });
@@ -469,7 +483,12 @@ describe("FieldContextMenu", () => {
             ],
             ["splitSelectedIntoNewMove", "timelineSplitMoveAtPlayhead"],
             // Two selected: a line's order
-            ["setMarcherOrder", "reverseMarcherOrder", "clearMarcherOrder"],
+            [
+                "ripple",
+                "setMarcherOrder",
+                "reverseMarcherOrder",
+                "clearMarcherOrder",
+            ],
             [
                 "alignHorizontally",
                 "alignVertically",

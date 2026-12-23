@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { test, expect } from "../fixtures.mjs";
-import { longPress, tap } from "../app.mjs";
+import { longPress, tap, waitForIdle } from "../app.mjs";
 import { seedShowSql } from "../seed.mjs";
 
 // The compact touch transport (tablet plan 3.5, fork #888): in the touch
@@ -288,6 +288,8 @@ test('on a short screen (744 × 500) the "…" panel fits on screen and scrolls'
 }) => {
     const { page } = show;
     await page.setViewportSize({ width: 744, height: 500 });
+    // The row lays itself out again for the width a frame later, which moves "…"
+    await waitForIdle(page);
     const panel = await openMore(page);
     const box = (await panel.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(0);
