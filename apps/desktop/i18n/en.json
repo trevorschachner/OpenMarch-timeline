@@ -4168,7 +4168,8 @@
                 "inBoth": "{count, plural, =1 {{marchers} is in both {source} and {target}, so merging would give it two moves at once.} other {{marchers} are in both {source} and {target}, so merging would give them two moves at once.}}",
                 "partway": "{count, plural, =1 {{marchers} joins or leaves {source} partway, outside {target}'s counts. Resize {source} to {target}'s counts first.} other {{marchers} join or leave {source} partway, outside {target}'s counts. Resize {source} to {target}'s counts first.}}",
                 "fitCollides": "Fitting {source} to {target}'s counts would run {marchers} into {other}. Resize {source} to {target}'s counts first.",
-                "sameCounts": "{count, plural, =1 {{marchers} is already in {other}, over {target}'s counts, so merging would give it two moves over the same counts.} other {{marchers} are already in {other}, over {target}'s counts, so merging would give them two moves over the same counts.}}"
+                "sameCounts": "{count, plural, =1 {{marchers} is already in {other}, over {target}'s counts, so merging would give it two moves over the same counts.} other {{marchers} are already in {other}, over {target}'s counts, so merging would give them two moves over the same counts.}}",
+                "ripple": "A ripple can't be merged with a move that isn't one. Remove the ripple first, and its marchers go back to the page's move."
             },
             "casting": {
                 "tooManySlots": "this transition has {slots} slots; automatic casting handles up to {max}. Assign its slots one at a time instead",
@@ -4199,7 +4200,8 @@
             },
             "ripple": {
                 "noCounts": "this change would leave {what} with no counts; delete or shorten it first",
-                "outsideShow": "this change would move {what} outside the show"
+                "outsideShow": "this change would move {what} outside the show",
+                "otherPage": "this change would put {what} on another page. Move or remove the ripple first"
             },
             "keep": {
                 "wholePage": "Keep works on a whole page, not {counts}"
@@ -4262,7 +4264,8 @@
                 "still": "{count, plural, =1 {{marchers} doesn't move on this page. Set where it goes first.} other {{marchers} don't move on this page. Set where they go first.}}",
                 "otherMove": "{count, plural, =1 {{marchers} is still in another move when this ripple ends for it. Start the ripple later, or give it more counts.} other {{marchers} are still in another move when this ripple ends for them. Start the ripple later, or give it more counts.}}",
                 "inTheWay": "Another move on these marchers is in the way of the ripple. Start it at another count, or make it shorter.",
-                "onTheWay": "{count, plural, =1 {{marchers} is still on its way at this count. Go to the count it arrives on to move its spot.} other {{marchers} are still on their way at this count. Go to the count they arrive on to move their spots.}}"
+                "onTheWay": "{count, plural, =1 {{marchers} is still on its way at this count. Go to the count it arrives on to move its spot.} other {{marchers} are still on their way at this count. Go to the count they arrive on to move their spots.}}",
+                "missesNext": "{count, plural, =1 {{marchers} would still be in this ripple when its next move ends, so it would never get there. Make the ripple shorter, or start it sooner.} other {{marchers} would still be in this ripple when their next move ends, so they would never get there. Make the ripple shorter, or start it sooner.}}"
             }
         },
         "expertHolds": {

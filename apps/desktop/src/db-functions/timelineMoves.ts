@@ -14,11 +14,12 @@ import {
     updateTimelineSlotDestinationInTransaction,
 } from "./timelineTransitions";
 import { assertValid, refuse, TimelineWriteError } from "./timelineErrors";
+import { leaveRipplesInTransaction } from "./moveRipple";
 import {
-    leaveRipplesInTransaction,
+    readRippleRowPages,
     refuseStillRippling,
     stillRipplingAt,
-} from "./moveRipple";
+} from "./ripplePages";
 import {
     addMarchersToTimelineInTransaction,
     removeMarchersFromTimelineInTransaction,
@@ -712,16 +713,20 @@ const timelineOfMarchers = async (
  * The ripple each of `marcherIds` arrives in during `range`, where that is where it stays to the
  * range's end: its last row over the range walks its whole path in its own counts (R-5′) and ends
  * in it. Moving the marcher at the range's end then moves where the ripple takes it, rather than
- * adding a move after it.
+ * adding a move after it. Not a ripple in `others`, which is another page's: the marcher's spot at
+ * this one's flag is its own.
  */
 const rippleArrivals = async (
     tx: DbTransaction,
     range: BeatRange,
     marcherIds: readonly number[],
+    others: ReadonlySet<number>,
 ): Promise<Map<number, number>> => {
     const last = new Map<number, BasicRow>();
     for (const row of await readBasicRows(tx, { marcherIds })) {
         if (row.start >= range.end || row.end <= range.start) continue;
+        // One arriving right on the flag stands on the ripple's spot there
+        if (others.has(row.assignmentId) && row.end !== range.end) continue;
         const best = last.get(row.marcherId);
         if (!best || row.end > best.end) last.set(row.marcherId, row);
     }
@@ -898,10 +903,24 @@ export const moveMarchersInRangeInTransaction = async ({
     // Membership by range, not by one timeline: a file from before C-12 may hold two over it
     const sameRange = (await timelinesWithRange(tx, range)).map((t) => t.id);
     const timelineOf = await timelineOfMarchers(tx, sameRange, marcherIds);
-    for (const [id, timelineId] of await rippleArrivals(tx, range, marcherIds))
-        if (!timelineOf.has(id)) timelineOf.set(id, timelineId);
     const grid = await readPageGrid(tx);
     const box = isPageBox(grid, range);
+    // On a page, only its own ripple is its marchers' move there: one that runs into it from the
+    // page before, or leaves early for the next, is left whole (UI-29)
+    const otherRipples = new Set(
+        box
+            ? [...(await readRippleRowPages(tx))].flatMap(([id, page]) =>
+                  page.start === range.start ? [] : [id],
+              )
+            : [],
+    );
+    for (const [id, timelineId] of await rippleArrivals(
+        tx,
+        range,
+        marcherIds,
+        otherRipples,
+    ))
+        if (!timelineOf.has(id)) timelineOf.set(id, timelineId);
 
     // Where the marchers are now, read once and only when needed, before anything is written
     let resolver: ReturnType<typeof createResolver> | undefined;
@@ -912,9 +931,9 @@ export const moveMarchersInRangeInTransaction = async ({
     // Each marcher's rows over the box: one with any there may be taken out of them
     const overBox = new Set(
         box
-            ? (await rowsIn(tx, null, { marcherIds, range })).map(
-                  (r) => r.row.marcher_id,
-              )
+            ? (await rowsIn(tx, null, { marcherIds, range }))
+                  .filter((r) => !otherRipples.has(r.row.id))
+                  .map((r) => r.row.marcher_id)
             : [],
     );
     // Who a ripple only takes to the page's spot after its flag (UI-29), even with no row over the
@@ -973,6 +992,7 @@ export const moveMarchersInRangeInTransaction = async ({
         tx,
         marcherIds: takeOut.map((m) => m.marcherId),
         range,
+        leave: otherRipples,
     });
     const cleared = [...new Set([...out.removed, ...left])];
     if (cleared.length > 0) result.cleared = cleared.sort((x, y) => x - y);
@@ -997,7 +1017,12 @@ export const moveMarchersInRangeInTransaction = async ({
             (await timelinesWithRange(tx, range)).map((t) => t.id),
             marcherIds,
         );
-        for (const [id, t] of await rippleArrivals(tx, range, marcherIds))
+        for (const [id, t] of await rippleArrivals(
+            tx,
+            range,
+            marcherIds,
+            otherRipples,
+        ))
             if (!fresh.has(id)) fresh.set(id, t);
         timelineOf.clear();
         for (const [id, t] of fresh) timelineOf.set(id, t);

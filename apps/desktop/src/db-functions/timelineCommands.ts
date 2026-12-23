@@ -42,6 +42,8 @@ import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { beatWhere } from "@/timeline/timelineRangeWords";
 import { createTimelineAssignmentsInTransaction } from "./timelineAssignments";
 import { raiseOtherRows, readResizeInputs } from "./timelineResize";
+import { memberRows } from "./timelineMemberRows";
+import { readMissedArrivals, refuseMissedArrivals } from "./ripplePages";
 import {
     updateTimelineTransitionsInTransaction,
     type ModifiedTimelineTransitionArgs,
@@ -111,7 +113,8 @@ const rippleLayersAfterShift = async (
  *   timeline before beat 0 or past the largest beat;
  * - `E-A3`: a moved assignment that would overlap the same marcher's assignment at the same layer
  *   in another timeline. A ripple (rows on their own counts, R-5′) goes above a page's own moves
- *   and other ripples instead (`rippleLayers`), so it can run past a page either way.
+ *   and other ripples instead (`rippleLayers`), so it can run past a page either way, though not
+ *   past the end of its performers' next move (`refuseMissedArrivals`, after the writes).
  *
  * The statements are ordered so that every intermediate state passes the row triggers (U-3), so
  * undo, which replays them in reverse, lands only on valid states too. For a shift right
@@ -199,6 +202,10 @@ export const shiftTimelineInTransaction = async ({
             .where(eq(transitions.timeline_id, timelineId))
             .all()
     ).map((t) => t.id);
+    const members = (await memberRows(tx, timelineId)).map(
+        (r) => r.assignment.marcher_id,
+    );
+    const already = await readMissedArrivals(tx, members);
     const layers = await rippleLayersAfterShift(tx, timelineId, delta);
     const moved = (
         transitionIds.length === 0
@@ -293,6 +300,7 @@ export const shiftTimelineInTransaction = async ({
                 .where(eq(transitions.timeline_id, timelineId));
         await setTimelineRange(s + delta, e + delta);
     });
+    await refuseMissedArrivals(tx, members, already);
     return result;
 };
 

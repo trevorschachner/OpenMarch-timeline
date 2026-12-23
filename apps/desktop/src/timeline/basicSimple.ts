@@ -133,16 +133,24 @@ export function heldArrivalLock(
     return verdict.simple ? null : verdict.reason;
 }
 
+/** The page each ripple among `rows` is on (`ripplePages`), by timeline id */
+const pagesOfRipples = (
+    rows: readonly BasicRow[],
+    boxes: readonly Box[],
+): ReadonlyMap<number, number> =>
+    rows.some((r) => r.whole)
+        ? ripplePages(
+              rows.map((r) => ({ ...r, whole: r.whole === true })),
+              boxes,
+          )
+        : new Map();
+
 /** Who arrives after the flag of the page they ripple on (UI-29), each with that page's index */
 function lateRipplers(
     rows: readonly BasicRow[],
     boxes: readonly Box[],
+    pages: ReadonlyMap<number, number>,
 ): (readonly [marcherId: number, page: number])[] {
-    if (!rows.some((r) => r.whole)) return [];
-    const pages = ripplePages(
-        rows.map((r) => ({ ...r, whole: r.whole === true })),
-        boxes,
-    );
     return rows.flatMap((row) => {
         const page = row.whole ? pages.get(row.timelineId) : undefined;
         return page !== undefined && row.end > boxes[page]!.end
@@ -163,7 +171,8 @@ function lateRipplers(
  * locked by it: its flag edit is after the hold.
  *
  * One who only leaves for a page's spot at its flag or after it, in a ripple (UI-29), is locked on
- * that page too, as one still walking there is: it isn't there yet to be moved.
+ * that page too, as one still walking there is: it isn't there yet to be moved. On the pages after,
+ * a ripple it has finished by the flag locks nobody: it has arrived, and goes on from there.
  *
  * @param rows every row of the show (`readBasicRows`)
  * @param holds every Held hold of the show (`readHeldMarks`)
@@ -177,7 +186,8 @@ export function lockedMarchersByPage(
     boxes.forEach((_, i) => out.set(i, new Map()));
     if (boxes.length === 0 || rows.length === 0) return out;
 
-    for (const [marcherId, page] of lateRipplers(rows, boxes))
+    const ripples = pagesOfRipples(rows, boxes);
+    for (const [marcherId, page] of lateRipplers(rows, boxes, ripples))
         out.get(page)!.set(marcherId, "crossesFlag");
 
     // Box indices by start; disjoint boxes allow a binary search on their ends
@@ -224,7 +234,16 @@ export function lockedMarchersByPage(
         const perBox = new Map<number, BasicRow[]>();
         for (; i < sorted.length && sorted[i]!.marcherId === marcherId; i++) {
             const row = sorted[i]!;
+            const rippledOn = row.whole
+                ? ripples.get(row.timelineId)
+                : undefined;
             for (const b of boxesOver(row)) {
+                if (
+                    rippledOn !== undefined &&
+                    boxes[rippledOn]!.end <= boxes[b]!.start &&
+                    row.end < boxes[b]!.end
+                )
+                    continue;
                 const list = perBox.get(b);
                 if (list) list.push(row);
                 else perBox.set(b, [row]);
@@ -254,8 +273,8 @@ export function lockedMarchersByPage(
 /**
  * The beats inside `box` where `marcherId` has a position of its own mid-page: the ends of its
  * moves strictly inside the box (not on either flag), ascending and distinct. For drawing ticks. A
- * ripple's performer that is early at the page's spot (UI-29) has none there: that is the page's
- * position, not one of its own.
+ * ripple's performer that is early at the page's spot (UI-29) has none there, nor one that gets to
+ * the page before's late: that is the page's position, not one of its own.
  */
 export function pointsInBox(
     rows: readonly BasicRow[],
@@ -268,7 +287,10 @@ export function pointsInBox(
     );
     const last = Math.max(...own.map((r) => r.end));
     for (const row of own)
-        if (row.end < box.end && !(row.whole && row.end === last))
+        if (
+            row.end < box.end &&
+            !(row.whole && (row.end === last || row.start < box.start))
+        )
             beats.add(row.end);
     return [...beats].sort((a, b) => a - b);
 }

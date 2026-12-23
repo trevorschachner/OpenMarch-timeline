@@ -204,6 +204,46 @@ export function ripplePages(
     return out;
 }
 
+/** One of the show's rows with its layer, as `missedArrival` reads it */
+export interface LayeredPagedRow extends PagedRow {
+    readonly layer: number;
+}
+
+/**
+ * The first ripple row that keeps its performer from ever getting where a later move of theirs
+ * goes, and that move: the ripple is still running when the move ends, so it takes them on to its
+ * own page's spot instead. `null` when everyone gets everywhere. `rows` are as for `ripplePages`,
+ * whose answer for them is `pages`.
+ */
+export function missedArrival<T extends LayeredPagedRow>(
+    rows: readonly T[],
+    boxes: readonly RippleWindow[],
+    pages: ReadonlyMap<number, number> = ripplePages(rows, boxes),
+): { ripple: T; missed: T } | null {
+    const byMarcher = new Map<number, T[]>();
+    for (const row of rows) {
+        const own = byMarcher.get(row.marcherId);
+        if (own) own.push(row);
+        else byMarcher.set(row.marcherId, [row]);
+    }
+    for (const ripple of rows) {
+        const page = ripple.whole ? pages.get(ripple.timelineId) : undefined;
+        if (page === undefined || ripple.end <= boxes[page]!.end) continue;
+        const missed = byMarcher.get(ripple.marcherId)!.find(
+            (o) =>
+                o !== ripple &&
+                meet(o, ripple) &&
+                o.end > boxes[page]!.end &&
+                (o.end < ripple.end ||
+                    (o.end === ripple.end && o.layer < ripple.layer)) &&
+                // An earlier page's ripple is what this one takes over from
+                !(o.whole && (pages.get(o.timelineId) ?? page) <= page),
+        );
+        if (missed) return { ripple, missed };
+    }
+    return null;
+}
+
 /** A row of a performer's, as `rippleLayers` reads it */
 export interface LayerRow extends RippleWindow {
     readonly marcherId: number;

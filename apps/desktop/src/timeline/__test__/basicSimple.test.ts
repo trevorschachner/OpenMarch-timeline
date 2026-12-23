@@ -144,6 +144,8 @@ describe("lockedMarchersByPage", () => {
                 [3, "crossesFlag"],
             ]),
         );
+        // Both have arrived by the next flag, so the next page is theirs to edit
+        expect(locked.get(2)).toEqual(new Map());
     });
 
     it("agrees with marcherSimpleOnBox on unsorted boxes and rows", () => {

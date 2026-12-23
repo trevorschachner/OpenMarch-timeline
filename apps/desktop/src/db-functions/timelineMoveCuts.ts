@@ -507,14 +507,19 @@ export async function planRemovalFromRange({
     range,
     timelineId = null,
     intoOwnMove = false,
+    leave,
 }: {
     tx: DbTransaction;
     marcherIds: readonly number[];
     range: BeatRange;
     timelineId?: number | null;
     intoOwnMove?: boolean;
+    /** Assignments to leave as they are, by id */
+    leave?: ReadonlySet<number>;
 }): Promise<RemovalPlan> {
-    const rows = await rowsIn(tx, timelineId, { marcherIds, range });
+    const rows = (await rowsIn(tx, timelineId, { marcherIds, range })).filter(
+        (r) => !leave?.has(r.row.id),
+    );
     const stay = await membersThatStay(tx, rows);
     if (intoOwnMove && timelineId !== null)
         for (const marcherId of await partOfShapes(
@@ -733,18 +738,20 @@ export async function removeMarchersFromMoveForRangeInTransaction({
  * taken into a move of their own first and only that is cut (see the module comment). A marcher
  * that has to stay in any of those moves (a shape or follow-the-leader member, or one split by
  * marcher won't take into a move of its own) is left untouched everywhere and listed once in
- * `skipped`.
+ * `skipped`. The assignments in `leave` stay as they are, as if they weren't there.
  */
 export async function takeMarchersOutOfRangeInTransaction({
     tx,
     marcherIds,
     range,
+    leave,
 }: {
     tx: DbTransaction;
     marcherIds: readonly number[];
     range: BeatRange;
+    leave?: ReadonlySet<number>;
 }): Promise<RemoveFromRangeResult> {
-    const plan = await planRemovalFromRange({ tx, marcherIds, range });
+    const plan = await planRemovalFromRange({ tx, marcherIds, range, leave });
     return await carryOut(tx, plan, range);
 }
 

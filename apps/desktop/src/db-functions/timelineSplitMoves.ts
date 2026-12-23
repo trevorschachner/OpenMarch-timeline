@@ -8,6 +8,7 @@ import { setTimelineRangeInTransaction } from "./timelineTransitionsInTransactio
 import {
     createTimelinesInTransaction,
     deleteTimelinesInTransaction,
+    rippleTimelineIds,
     type DatabaseTimeline,
 } from "./timelines";
 import { createTimelineTransitionsInTransaction } from "./timelineTransitionsInTransaction";
@@ -519,8 +520,8 @@ export const mergeFits = (
  *
  * Refused (E-ARGS) before anything is written: a missing timeline, a move merged with itself, a
  * marcher in both (it would have two transitions in one move), a page's own timeline as the
- * source (the page box stands for it: merge the other move into the page instead), and, when
- * fitting, a marcher who joins or leaves the source partway at a count outside the target's, or
+ * source (the page box stands for it: merge the other move into the page instead), a ripple with
+ * a move that isn't one, and, when fitting, a marcher who joins or leaves the source partway at a count outside the target's, or
  * whose fitted row would overlap another of its moves on the same layer (E-A3).
  */
 // eslint-disable-next-line max-lines-per-function
@@ -545,6 +546,16 @@ export const mergeMovesInTransaction = async ({
     if (pageTimelineIds.has(sourceId))
         refuse(
             text.t("timeline.refusals.merge.pageMove", {
+                source: nameOf(sourceId),
+                target: nameOf(targetId),
+            }),
+        );
+    // A ripple's performers walk in their own counts, everyone else's with the move, so a move is
+    // one or the other (UI-29). Remove ripple is what puts them back with the page
+    const ripples = await rippleTimelineIds(tx);
+    if (ripples.has(sourceId) !== ripples.has(targetId))
+        refuse(
+            text.t("timeline.refusals.merge.ripple", {
                 source: nameOf(sourceId),
                 target: nameOf(targetId),
             }),

@@ -6,6 +6,7 @@ import { deleteTimelineTransitionsInTransaction } from "./timelineTransitions";
 import { rippleTimelineIds } from "./timelines";
 import { moveInSentence } from "@/timeline/timelineRangeWords";
 import {
+    missedArrival,
     rippleLayers,
     ripplePages,
     type OtherLayerRow,
@@ -67,7 +68,8 @@ export {
  * before it), counts inserted or deleted in between aside, and everyone else as many after them. So
  * moving a flag moves the next page's ripple along with it and leaves its own page's where it is.
  * A ripple that then meets another of its performers' moves goes above it, as when it was made
- * (`rippleLayers`). It goes with its page as the page's own moves do.
+ * (`rippleLayers`). It goes with its page as the page's own moves do. A change that would put it on
+ * another page, or have it outlast its performers' next move, is refused (`refuseLostRipples`).
  *
  * **When a page goes away** (deleted, or its start beat is deleted), its page moves go with it:
  * each shapeless transition whose assignments are all layer 0 and cover it, and that ends at the
@@ -611,6 +613,17 @@ export function planTimelineRipple(
         }
     }
 
+    if (ripples.whole.size > 0)
+        refuseLostRipples(before, after, {
+            rows: kept,
+            pageOf: ripples.pageOf,
+            newAssignment,
+            newLayer,
+            timelineOf: (a) => transitionOf.get(a.transition_id)!.timeline_id,
+            moveName: (a) => moveName(transitionOf.get(a.transition_id)!),
+            marcher: (id) => marcherLabels?.get(id) ?? String(id),
+        });
+
     const { newMark, droppedMarks } = planHeldMarks(
         map,
         marks,
@@ -702,6 +715,77 @@ function planRippleLayers(
         for (const [id, layer] of raised.layers) newLayer.set(id, layer);
     }
     return { newLayer };
+}
+
+/**
+ * Refuses a grid change that would lose what a ripple is for: one that ends up on another page
+ * though no page was added (`ripplePages` reads the page back, so moving the flag back wouldn't
+ * bring it back), and one that now outlasts its performer's next move (`missedArrival`).
+ */
+function refuseLostRipples(
+    before: PageGrid,
+    after: PageGrid,
+    {
+        rows,
+        pageOf,
+        newAssignment,
+        newLayer,
+        timelineOf,
+        moveName,
+        marcher,
+    }: {
+        rows: RippleRows["assignments"];
+        pageOf: ReadonlyMap<number, GridPage>;
+        newAssignment: ReadonlyMap<number, Range>;
+        newLayer: ReadonlyMap<number, number>;
+        timelineOf: (a: RippleRows["assignments"][number]) => number;
+        moveName: (a: RippleRows["assignments"][number]) => TimelineTextArg;
+        marcher: (id: number) => string;
+    },
+) {
+    const paged = (moved: boolean) =>
+        rows.map((a) => {
+            const [start, end] = moved
+                ? newAssignment.get(a.id)!
+                : [a.start_beat, a.end_beat];
+            return {
+                marcherId: a.marcher_id,
+                timelineId: timelineOf(a),
+                start,
+                end,
+                layer: (moved ? newLayer.get(a.id) : undefined) ?? a.layer,
+                whole: isWholeTiming(a.path_timing),
+                row: a,
+            };
+        });
+    const now = paged(true);
+    const boxes = after.pages.slice(1);
+    const pages = ripplePages(now, boxes);
+    const known = new Set(before.pages.map((p) => p.id));
+    if (after.pages.every((p) => known.has(p.id)))
+        for (const { timelineId, row } of now) {
+            const was = pageOf.get(timelineId);
+            const index = pages.get(timelineId);
+            if (
+                was &&
+                boxes.some((b) => b.id === was.id) &&
+                (index === undefined || boxes[index]!.id !== was.id)
+            )
+                refuse(
+                    text.t("timeline.refusals.ripple.otherPage", {
+                        what: moveName(row),
+                    }),
+                );
+        }
+    const lost = missedArrival(now, boxes, pages);
+    // One lost already isn't this change's doing
+    if (lost && !missedArrival(paged(false), before.pages.slice(1)))
+        refuse(
+            text.t("timeline.refusals.moveRipple.missesNext", {
+                count: 1,
+                marchers: marcher(lost.ripple.marcherId),
+            }),
+        );
 }
 
 /**

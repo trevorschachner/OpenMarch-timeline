@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, isNotNull, lt, or } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, or } from "drizzle-orm";
 import { createResolver, type XY } from "@openmarch/core";
 import { schema } from "@/global/database/db";
 import {
@@ -13,7 +13,6 @@ import {
     MAX_RIPPLE_GAP,
     readRipple,
     rippleLayers,
-    ripplePages,
     rippleWindows,
     type LayerRow,
     type ReadRipple,
@@ -22,13 +21,20 @@ import {
 } from "@/timeline/moveRipple";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { pageTimelineIds } from "@/timeline/timelineViewModel";
-import { text, textList } from "@/timeline/timelineText";
+import { text } from "@/timeline/timelineText";
 import type { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { refuse } from "./timelineErrors";
 import { ensureCountsInTransaction } from "./endlessCounts";
 import { lockedItemMarcherIdsInTransaction } from "./lockedItems";
-import { marcherLabels, readPageBoxes } from "./timelineMoveNames";
+import { readPageBoxes } from "./timelineMoveNames";
+import {
+    named,
+    readMissedArrivals,
+    readRipplePages,
+    refuseMissedArrivals,
+    rippleRowsOf,
+} from "./ripplePages";
 import {
     memberRows,
     memberRowsWhere,
@@ -63,7 +69,8 @@ import {
  *
  * **A ripple may run past its page, on either side.** Its rows go above the page moves they run
  * over (`rippleLayers`), so nobody is cut off: a performer still walking at the flag finishes, and
- * then has the counts left to get to the next page's spot.
+ * then has the counts left to get to the next page's spot. One that would leave none is refused
+ * (`refuseMissedArrivals`).
  */
 
 /** A performer's move on a page, as a ripple takes it. */
@@ -86,57 +93,6 @@ const rangeOf = (m: MemberRow): BeatRange => ({
     start: m.timeline.start_beat,
     end: m.timeline.end_beat,
 });
-
-/** The page box each ripple in the show is on (`ripplePages`), by timeline id */
-export const readRipplePages = async (
-    db: DbConnection | DbTransaction,
-): Promise<Map<number, BeatRange>> => {
-    const A = schema.timeline_assignments;
-    const T = schema.timeline_transitions;
-    const rippling = db
-        .select({ id: A.marcher_id })
-        .from(A)
-        .where(isNotNull(A.path_timing));
-    const rows = await db
-        .select({
-            marcherId: A.marcher_id,
-            timelineId: T.timeline_id,
-            start: A.start_beat,
-            end: A.end_beat,
-            pathTiming: A.path_timing,
-        })
-        .from(A)
-        .innerJoin(T, eq(A.transition_id, T.id))
-        .where(inArray(A.marcher_id, rippling))
-        .all();
-    if (rows.length === 0) return new Map();
-    const boxes = await readPageBoxes(db);
-    const pages = ripplePages(
-        rows.map(({ pathTiming, ...row }) => ({
-            ...row,
-            whole: isWholeTiming(pathTiming),
-        })),
-        boxes,
-    );
-    return new Map([...pages].map(([id, index]) => [id, boxes[index]!]));
-};
-
-/** The page box each ripple row in the show is on (`readRipplePages`), by assignment id */
-export const readRippleRowPages = async (
-    db: DbConnection | DbTransaction,
-): Promise<Map<number, BeatRange>> => {
-    const pages = await readRipplePages(db);
-    if (pages.size === 0) return new Map();
-    const rows = await memberRowsWhere(
-        db,
-        inArray(schema.timeline_transitions.timeline_id, [...pages.keys()]),
-    );
-    return new Map(
-        rows
-            .filter((r) => isWholeTiming(r.assignment.path_timing))
-            .map((r) => [r.assignment.id, pages.get(r.timeline.id)!]),
-    );
-};
 
 /**
  * Each performer's move on the page box `box`: of the moves it has there, the one over most of the
@@ -279,22 +235,6 @@ const refuseTiming = ({ start, gap, counts }: RippleTiming) => {
     // Beat 0 has no length, so nobody leaves before beat 1
     if (start < SHOW_START_BEAT)
         refuse(text.t("timeline.refusals.moveRipple.beforeShow"));
-};
-
-/** "T1, T2 and 3 more", for a refusal */
-const named = async (tx: DbTransaction, ids: readonly number[]) => {
-    const labels = await marcherLabels(tx, ids);
-    const names = ids.map((id) => labels.get(id) ?? String(id));
-    return textList(
-        names.length > 3
-            ? [
-                  ...names.slice(0, 3),
-                  text.t("timeline.where.moreMarchers", {
-                      count: names.length - 3,
-                  }),
-              ]
-            : names,
-    );
 };
 
 /** Refuses performers with nothing to ripple on the page, or who can't (`RippleCandidate`) */
@@ -481,8 +421,8 @@ const refuseMovedAfter = async (
  * Where they go, and by what path, stays.
  *
  * Refused (`E-ARGS`), and nothing written: nobody named, or someone twice; someone who stands
- * still, follows the leader or is locked; a split a shape or an order won't allow; and a ripple
- * another move of theirs is in the way of.
+ * still, follows the leader or is locked; a split a shape or an order won't allow; a ripple another
+ * move of theirs is in the way of; and one that outlasts a later move of theirs.
  */
 export async function rippleMovesInTransaction({
     tx,
@@ -501,6 +441,7 @@ export async function rippleMovesInTransaction({
     const plan = timing ?? timingOf([...rows.values()], box);
     refuseTiming(plan);
     const windows = rippleWindows(steps, plan);
+    const already = await readMissedArrivals(tx, ids);
     await refuseMovedAfter(tx, box, rows, windows);
     const range = {
         start: plan.start,
@@ -525,6 +466,7 @@ export async function rippleMovesInTransaction({
         }
         await moveInto(tx, own, into);
     }
+    await refuseMissedArrivals(tx, ids, already);
     return {
         timelineId: into!,
         marcherIds: ids,
@@ -543,50 +485,6 @@ export const rippleMoves = async ({
         rippleMovesInTransaction({ tx, ...args }),
     );
 
-/** The ripple rows of `marcherIds` on the page that ends at `flag`, however far they run */
-const rippleRowsOnPage = async (
-    tx: DbTransaction,
-    flag: number,
-    marcherIds: readonly number[],
-): Promise<MemberRow[]> => {
-    const pages = await readRippleRowPages(tx);
-    const ids = [...pages].flatMap(([id, page]) =>
-        page.end === flag ? [id] : [],
-    );
-    const A = schema.timeline_assignments;
-    return await memberRowsWhere(
-        tx,
-        and(inArray(A.id, ids), inArray(A.marcher_id, [...marcherIds])),
-    );
-};
-
-/**
- * Which of `marcherIds` haven't arrived where their ripple takes them by the flag of its page,
- * `flag`: still on their way, or yet to leave. Where one is drawn there isn't its spot on the page,
- * so an edit at the flag can't set it.
- */
-export const stillRipplingAt = async (
-    tx: DbTransaction,
-    flag: number,
-    marcherIds: readonly number[],
-): Promise<number[]> =>
-    (await rippleRowsOnPage(tx, flag, marcherIds))
-        .filter((r) => r.assignment.end_beat > flag)
-        .map((r) => r.assignment.marcher_id)
-        .sort((a, b) => a - b);
-
-/** Refuses moving `marcherIds` at the flag they are still on their way to (`stillRipplingAt`) */
-export const refuseStillRippling = async (
-    tx: DbTransaction,
-    marcherIds: readonly number[],
-): Promise<never> =>
-    refuse(
-        text.t("timeline.refusals.moveRipple.onTheWay", {
-            count: marcherIds.length,
-            marchers: await named(tx, marcherIds),
-        }),
-    );
-
 /**
  * Takes those of `marcherIds` who ripple on the page that ends at `flag` out of their ripple, all
  * of it: the counts it runs before the page or past it too. One the ripple walks into a shape
@@ -597,9 +495,10 @@ export async function leaveRipplesInTransaction(
     flag: number,
     marcherIds: readonly number[],
 ): Promise<number[]> {
-    const rows = (await rippleRowsOnPage(tx, flag, marcherIds)).filter(
-        (r) => r.transition.dest_shape_id === null,
-    );
+    const rows = (await rippleRowsOf(tx, marcherIds))
+        .filter(({ page }) => page.end === flag)
+        .map(({ row }) => row)
+        .filter((r) => r.transition.dest_shape_id === null);
     const from = new Map<number, number[]>();
     for (const r of rows)
         from.set(r.timeline.id, [

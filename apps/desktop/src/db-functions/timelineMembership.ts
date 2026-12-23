@@ -20,6 +20,7 @@ import {
 } from "./timelineAssignments";
 import { stealLayer } from "./timelineCommands";
 import { ensureCountsInTransaction } from "./endlessCounts";
+import { letRipplesFinish } from "./ripplePages";
 import {
     createRangeTimelineInTransaction,
     marcherLabels,
@@ -398,6 +399,7 @@ export const addMarchersToTimelineInTransaction = async ({
         timeline,
         members,
     );
+    await letRipplesFinish(tx, toAdd, range);
     return {
         timelineId: timeline.id,
         createdTimeline: existing === undefined,

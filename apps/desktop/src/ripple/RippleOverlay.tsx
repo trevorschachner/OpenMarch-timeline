@@ -204,7 +204,7 @@ function RippleBar({ target }: { target: RippleTarget | null }) {
     const shown = shownCounts();
     return (
         <div
-            className={`${EDITOR_BAR} text-body text-text pointer-events-auto absolute top-[calc(var(--field-top-inset,0px)+12px)] left-1/2 z-10 -translate-x-1/2 gap-6 whitespace-nowrap`}
+            className={`${EDITOR_BAR} text-body text-text touch:z-30 pointer-events-auto absolute top-[calc(var(--field-top-inset,0px)+12px)] left-1/2 z-10 -translate-x-1/2 gap-6 whitespace-nowrap`}
             ref={layerRef}
             data-testid="ripple-bar"
             data-field-layer="task"

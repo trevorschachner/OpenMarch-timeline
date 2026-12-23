@@ -1430,19 +1430,26 @@ from it. The spec still wins on the model; this file decides presentation.
   - **It may run past the page's flag**, and start before the page. Nobody is cut short: a ripple
     goes on a layer above what it runs over, and an earlier ripple still finishing stays above it.
     Dragging a dot at the flag changes where the ripple takes that performer; one still on its way
-    there, or yet to leave, is refused, which says to go to the count it arrives on.
+    there, or yet to leave, is refused, which says to go to the count it arrives on. A move added on
+    the next page goes under the ripple, whichever came first, so the performer finishes and then
+    goes on. A ripple may not outlast a performer's next move, who would then never get where that
+    move goes: making, dragging or stretching it so far is refused, and it stops a flag.
   - **It is on one page** (`ripplePages`), whoever is in it, though the last may only leave after the
     flag. Not stored: of the pages the first to leave moves over, the one whose first count it leaves
     nearest to, and never one where anyone in it has a page's own move or an earlier ripple. A
     ripple is never a page's own move (UI-25), even over exactly its counts.
   - **When pages change** it moves as one and keeps its counts: moving a flag takes the next page's
-    ripple along, and leaves its own page's alone. **Delete page and its moves** deletes the page's
-    ripple; **Clear this page** takes the marchers out of all of it.
+    ripple along, and leaves its own page's alone. A flag stops, and deleting counts is refused,
+    where the ripple would be read as another page's. **Delete page and its moves** deletes the
+    page's ripple; **Clear this page** takes the marchers out of all of it, and leaves the
+    neighboring pages' ripples whole.
+  - **It is a ripple or it isn't:** a ripple can't be merged with a move that isn't one. **Remove
+    ripple** is the way back into the page's move.
   - **Its clip** reads "Ripple, 11 counts" unless it was renamed. Dragging it moves everyone's
     counts; dragging an end gives everyone the same counts more or fewer, never under 1. It is the
     one clip Basic shows, in a row under the page boxes that is there only while a show has ripples;
-    clicking it there goes to its page. A performer still walking at the page's flag is locked in
-    Basic like any other that crosses one.
+    clicking it there goes to its page. A performer still walking at the page's flag is locked on
+    that page in Basic like any other that crosses one, and free on the next, where it arrives.
   - **What performers are taught** (`taughtPagePositions`). The coordinate sheets and the `.om` file
     give a performer still walking at the flag, or yet to leave, the spot it is going to, and one
     that has already left for the next page the spot it left. Drill charts show the field at the flag. The `.om`

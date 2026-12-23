@@ -7,6 +7,7 @@ import { refuse } from "./timelineErrors";
 import { setTimelineRangeInTransaction } from "./timelineTransitionsInTransaction";
 import { updateTimelineAssignmentsInTransaction } from "./timelineAssignments";
 import { rippleTimelineIds } from "./timelines";
+import { readMissedArrivals, refuseMissedArrivals } from "./ripplePages";
 import { pageTakeoverRefusal, readPageBoxes } from "./timelineMoveNames";
 import { pageTimelineIds } from "@/timeline/timelineViewModel";
 import { ensureCountsInTransaction } from "./endlessCounts";
@@ -488,7 +489,7 @@ export interface ResizeTimelineResult {
  * Changes a timeline's range to `[start, end)` (resize-move): every transition it owns and every
  * row anchored at a moved edge follow (R-E1). Refused (`E-ARGS`, nothing written) when the range
  * is outside `timelineResizeLimits`, or is the range of another timeline with one of the same
- * marchers (L-4).
+ * marchers (L-4), or a ripple would outlast its performers' next move (`refuseMissedArrivals`).
  */
 export async function resizeTimelineInTransaction({
     tx,
@@ -512,6 +513,8 @@ export async function resizeTimelineInTransaction({
     // Over a page's own moves the rows go above them first, so the new range overlaps nothing on
     // their layer (I-A3) and overrides those moves there
     const to = { start, end };
+    const members = inputs.own.map((a) => a.marcherId);
+    const already = await readMissedArrivals(tx, members);
     const raised = growOverLayers(
         inputs.own.filter((a) => !a.whole),
         inputs.others,
@@ -544,6 +547,7 @@ export async function resizeTimelineInTransaction({
     // A move may run past the show's end; the counts it lands on are stored (endless counts)
     await ensureCountsInTransaction({ tx, through: end });
     await setTimelineRangeInTransaction({ tx, timelineId, start, end });
+    await refuseMissedArrivals(tx, members, already);
     return { timelineId, from, to: { start, end } };
 }
 

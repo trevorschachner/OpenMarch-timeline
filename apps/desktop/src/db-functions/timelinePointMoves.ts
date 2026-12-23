@@ -30,7 +30,12 @@ import {
     type TimelineMarcherMove,
     type TimelineMoveResult,
 } from "./timelineMoves";
-import { stillRipplingAt } from "./moveRipple";
+import {
+    letRipplesFinish,
+    readRippleRowPages,
+    refuseStillRippling,
+    stillRipplingAt,
+} from "./ripplePages";
 import { text } from "@/timeline/timelineText";
 
 /**
@@ -126,7 +131,10 @@ const emptyPlan = (): PointPlan => ({
 
 /** What the plans read: each marcher's rows inside the box, and positions before the edit. */
 interface BoxState {
+    /** Its moves in the box, without a ripple of an earlier page it is still finishing there */
     rowsOf: (marcherId: number) => BasicRow[];
+    /** That ripple's row, if it has one: it arrives before the box ends (UI-29) */
+    finishing: (marcherId: number) => BasicRow | undefined;
     /** The resolver's, built on the first call (most edits read one; some read none) */
     positionAt: (marcherId: number, beat: number) => Promise<XY>;
     /** Each timeline's range, for the rows' timelines */
@@ -168,9 +176,18 @@ const readBoxState = async (
     if (!isPageBox(await readPageGrid(tx), box))
         refuse(`[${box.start}, ${box.end}) isn't a page's box`);
     const rows = await readBasicRows(tx, { marcherIds });
+    const ripples = await readRippleRowPages(tx);
     const inBox = new Map<number, BasicRow[]>();
+    const finishing = new Map<number, BasicRow>();
     for (const row of rows) {
         if (!(row.start < box.end && row.end > box.start)) continue;
+        const page = ripples.get(row.assignmentId);
+        if (page && page.end <= box.start && row.end < box.end) {
+            // Rows are in order of their starts: the last to arrive is the one it finishes
+            const best = finishing.get(row.marcherId);
+            if (!best || row.end > best.end) finishing.set(row.marcherId, row);
+            continue;
+        }
         const list = inBox.get(row.marcherId);
         if (list) list.push(row);
         else inBox.set(row.marcherId, [row]);
@@ -219,6 +236,7 @@ const readBoxState = async (
     return {
         rowsOf: (id) =>
             [...(inBox.get(id) ?? [])].sort((x, y) => x.start - y.start),
+        finishing: (id) => finishing.get(id),
         positionAt: async (id, beat) => {
             resolver ??= createResolver(
                 (await readTimelineTables(tx)).snapshot,
@@ -348,6 +366,7 @@ const holdAround = (
 
 /** Plans one marcher's position at `beat` (see the module comment). */
 const planPoint = async (
+    tx: DbTransaction,
     plan: PointPlan,
     state: BoxState,
     box: Box,
@@ -370,6 +389,14 @@ const planPoint = async (
     }
     const still = samePosition(point, await at(beat));
     if (still && !keepUnchanged) return;
+
+    // Where the ripple from the page before takes it is set at the count it arrives on
+    const finishing = state.finishing(marcherId);
+    if (finishing && beat <= finishing.end) {
+        if (beat < finishing.end) await refuseStillRippling(tx, [marcherId]);
+        plan.setDestinations.push({ row: finishing, point });
+        return;
+    }
 
     const inside = rows.find((r) => r.start < beat && beat < r.end);
     if (inside) {
@@ -589,7 +616,24 @@ export async function setPositionsAtBeatInTransaction({
     );
     const plan = emptyPlan();
     for (const move of moves)
-        await planPoint(plan, state, box, beat, move, clearPage, keepUnchanged);
+        await planPoint(
+            tx,
+            plan,
+            state,
+            box,
+            beat,
+            move,
+            clearPage,
+            keepUnchanged,
+        );
+    // Whoever is still finishing the last page's ripple does, before a move added here
+    if (plan.added.length > 0)
+        await letRipplesFinish(
+            tx,
+            [...new Set(plan.added.map((m) => m.marcherId))],
+            box,
+            Math.max(...plan.added.map((m) => m.layer)),
+        );
     return await writePlan(tx, plan);
 }
 
@@ -816,7 +860,8 @@ export async function splitMovesAtBeatInTransaction({
         const row = state
             .rowsOf(marcherId)
             .find((r) => r.start < beat && beat < r.end);
-        if (!row) continue;
+        // A ripple isn't cut at a flag: it runs past the new one (UI-29)
+        if (!row || row.whole) continue;
         plan.removed.push(row);
         const part = moveOf(row.timelineId);
         plan.added.push(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
     countOn,
+    missedArrival,
     readRipple,
     ripplePages,
     rippleWindows,
@@ -113,5 +114,46 @@ describe("ripplePages", () => {
 
     it("is none past the last page", () => {
         expect(pages([row(5, 1, 25, 29)])).toEqual([]);
+    });
+});
+
+describe("missedArrival", () => {
+    const row = (
+        timelineId: number,
+        start: number,
+        end: number,
+        layer: number,
+        whole = true,
+    ) => ({ timelineId, marcherId: 1, start, end, layer, whole });
+    const page3 = row(6, 17, 25, 0, false);
+
+    it("is a ripple that ends with the next page's move or after it, over it", () => {
+        for (const [end, missed] of [
+            [24, false],
+            [25, true],
+            [28, true],
+        ] as const)
+            expect(
+                missedArrival([row(5, 13, end, 1), page3], BOXES) !== null,
+            ).toBe(missed);
+        // Under it, the page's move is what they end on
+        expect(missedArrival([row(5, 13, 25, 0), page3], BOXES)).toBeNull();
+    });
+
+    it("isn't a ripple that takes over from the one before it", () => {
+        const rows = [row(5, 11, 19, 1), row(6, 17, 23, 0)];
+        expect(missedArrival(rows, BOXES)).toBeNull();
+        // Page 2's outlasts page 3's
+        expect(
+            missedArrival([row(5, 11, 24, 1), row(6, 17, 23, 0)], BOXES),
+        ).toMatchObject({
+            ripple: { timelineId: 5 },
+            missed: { timelineId: 6 },
+        });
+    });
+
+    it("isn't a ripple that leaves early for its page, over the page before's move", () => {
+        const early = [row(4, 9, 17, 0, false), row(6, 15, 19, 1)];
+        expect(missedArrival(early, BOXES)).toBeNull();
     });
 });

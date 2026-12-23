@@ -3,7 +3,7 @@ import {
     type Resolver,
     type TimelineSnapshot,
 } from "@openmarch/core";
-import { readRippleRowPages } from "@/db-functions/moveRipple";
+import { readRippleRowPages } from "@/db-functions/ripplePages";
 import type { DbConnection } from "@/db-functions/types";
 import type Page from "@/global/classes/Page";
 import { readShowTiming } from "./showTiming";
