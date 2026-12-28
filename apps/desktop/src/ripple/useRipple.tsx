@@ -1,7 +1,7 @@
 /**
  * The Ripple tool's actions (docs/timeline/ui.md UI-29), and what keeps it reading the show while
- * it's on. Ripple (I) turns it on and off; its counts, Shuffle and Remove ripple are actions too, so
- * the bar on the field, the palette and the keys run the same thing.
+ * it's on. Ripple (I) turns it on and off; its counts, how it's timed, Shuffle and Remove ripple are
+ * actions too, so the bar on the field, the palette and the keys run the same thing.
  */
 import { useEffect, useRef } from "react";
 import tolgee from "@/global/singletons/Tolgee";
@@ -22,6 +22,8 @@ import {
     type PageBox,
 } from "@/stores/TimelineSelectionStore";
 import { editingPositionAt } from "@/timeline/timelineIsolationPlan";
+import type { CountGrid } from "@/timeline/countGrid";
+import { firstCount } from "@/timeline/moveRipple";
 import { useTimelineResolverStore } from "@/timeline/timelineStore";
 import {
     makeRoomForOrderSweep,
@@ -45,6 +47,8 @@ import {
     canStepRipple,
     canStepPicked,
     dropRippleDraft,
+    pullByHand,
+    pullSteady,
     removeShownRipple,
     shuffleRipple,
     stepPicked,
@@ -53,7 +57,7 @@ import {
     type PickedCount,
     type RippleCount,
 } from "./rippleCommands";
-import type { XY } from "./rippleSwipe";
+import type { XY } from "./rippleLoop";
 
 /** The page the edit window ends in: the one its performers ripple on; `null` at home */
 export const ripplePageNow = (): PageBox | null => {
@@ -62,6 +66,30 @@ export const ripplePageNow = (): PageBox | null => {
     const { end } = selection;
     return pageBoxes.find((b) => b.start < end && end <= b.end) ?? null;
 };
+
+/**
+ * The beat the field shows while the tool is on and nothing plays, or `null` for the playhead's: at
+ * the page's flag, where its performers leave from, so the box is drawn over the form that goes.
+ */
+export function rippleHold(): number | null {
+    const { playheadBeat } = useTimelineSelectionStore.getState();
+    const page = ripplePageNow();
+    return page && playheadBeat === page.end ? firstCount(page) : null;
+}
+
+/** How long the page's first count lasts, in ms: what My hand is timed by */
+export function rippleCountMs(
+    grid: Pick<CountGrid, "timeAtBeat"> | undefined,
+): number {
+    const page = ripplePageNow();
+    if (!page || !grid) return USUAL_COUNT_MS;
+    const beat = firstCount(page);
+    const ms = (grid.timeAtBeat(beat + 1) - grid.timeAtBeat(beat)) * 1000;
+    return ms > 0 ? ms : USUAL_COUNT_MS;
+}
+
+/** A count at 120 beats a minute */
+const USUAL_COUNT_MS = 500;
 
 /** Reads what the tool is about, for the performers selected (`selected`, none: everyone) */
 export async function readRippleTarget(
@@ -77,14 +105,19 @@ export async function readRippleTarget(
         : ripplePageNow();
     if (!box || !resolver) return null;
     const candidates = await readRippleCandidates(db, box);
-    // A ripple that plays goes back to the playhead, where the next swipe is drawn
-    const beat = state.playback ? state.playheadBeat : displayedBeat(state);
+    // A ripple that plays goes back to where the field is held, or to the playhead
+    const beat =
+        rippleHold() ??
+        (state.playback ? state.playheadBeat : displayedBeat(state));
     const at = new Map<number, XY>();
-    for (const { marcherId, blocked } of candidates.values()) {
+    const to = new Map<number, XY>();
+    for (const { marcherId, blocked, end } of candidates.values()) {
         if (blocked !== null) continue;
         try {
             const [x, y] = editingPositionAt(resolver, marcherId, beat);
+            const [toX, toY] = editingPositionAt(resolver, marcherId, end);
             at.set(marcherId, { x, y });
+            to.set(marcherId, { x: toX, y: toY });
         } catch {
             // Not in the show at this beat
         }
@@ -112,6 +145,7 @@ export async function readRippleTarget(
     return {
         box,
         at,
+        to,
         ids,
         noneCan: selected.length > 0 && ids.length === 0,
         ripple: await only(rippled),
@@ -184,6 +218,15 @@ function useFollowShow(on: boolean): void {
     const windowTimelineId = useTimelineSelectionStore(
         (s) => s.windowTimelineId,
     );
+    useEffect(() => {
+        useTimelineSelectionStore
+            .getState()
+            .holdField(on ? rippleHold() : null);
+    }, [on, selection, beat, boxes]);
+    useEffect(
+        () => () => useTimelineSelectionStore.getState().holdField(null),
+        [],
+    );
     /** What the last read was about, and the show it read */
     const last = useRef<string | null>(null);
     const lastVersion = useRef(version);
@@ -255,6 +298,9 @@ export function RippleKeys() {
     useActionHandler("shuffleRipple", () => shuffleRipple(), {
         enabled: () => canShuffleRipple(),
     });
+    const byHand = useRippleStore((s) => s.hand);
+    useActionHandler("rippleSteady", pullSteady, { checked: !byHand });
+    useActionHandler("rippleMyHand", pullByHand, { checked: byHand });
     return stepping ? <RippleDraftKeys /> : null;
 }
 

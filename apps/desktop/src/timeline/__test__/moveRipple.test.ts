@@ -7,7 +7,7 @@ import {
     rippleWindows,
     taughtCount,
     atATime,
-    joinSteps,
+    groupsOf,
     shuffleSteps,
 } from "../moveRipple";
 
@@ -164,15 +164,28 @@ describe("missedArrival", () => {
 describe("groups in a ripple", () => {
     const LINE = [[1], [2], [3], [4], [5]];
 
-    it("joins steps by twos, the last with whoever is left", () => {
-        expect(joinSteps(LINE, 2)).toEqual([[1, 2], [3, 4], [5]]);
-        expect(joinSteps(LINE, 1)).toEqual(LINE);
-        expect(joinSteps(LINE, 9)).toEqual([[1, 2, 3, 4, 5]]);
+    it("takes them by twos, the last with whoever is left, or as they are", () => {
+        expect(groupsOf(LINE, 2)).toEqual([[1, 2], [3, 4], [5]]);
+        expect(groupsOf(LINE, 1)).toEqual(LINE);
+        expect(groupsOf(LINE, 9)).toEqual([[1, 2, 3, 4, 5]]);
+        expect(groupsOf([[1, 2], [3]], null)).toEqual([[1, 2], [3]]);
+    });
+
+    it("counts performers, whatever steps they are in", () => {
+        const ranks = [
+            [1, 2, 3, 4],
+            [8, 7, 6, 5],
+        ];
+        expect(groupsOf(ranks, 3)).toEqual([
+            [1, 2, 3],
+            [4, 8, 7],
+            [6, 5],
+        ]);
     });
 
     it("says how many leave at a time, the last few aside", () => {
         expect(atATime(LINE)).toBe(1);
-        expect(atATime(joinSteps(LINE, 2))).toBe(2);
+        expect(atATime(groupsOf(LINE, 2))).toBe(2);
         expect(atATime([[1, 2, 3]])).toBe(3);
         expect(atATime([[1], [2, 3]])).toBeNull();
         expect(atATime([[1, 2], [3], [4, 5]])).toBeNull();

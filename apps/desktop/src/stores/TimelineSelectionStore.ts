@@ -197,6 +197,11 @@ export interface TimelineSelectionState {
      * `null` otherwise. Read the field's beat with `fieldBeat`.
      */
     readonly startPeek: number | null;
+    /**
+     * A beat the paused field shows instead of the playhead, whose edit window stays: where a page's
+     * performers leave from, while the Ripple tool is on (UI-29). `null` otherwise.
+     */
+    readonly fieldHold: number | null;
     /** The start flag or the playhead being dragged by its line (UI-21), from where it began */
     readonly lineDrag: TimelineLineDrag | null;
 
@@ -314,6 +319,8 @@ export interface TimelineSelectionState {
     readonly setLoop: (loop: TimelineLoop | null) => void;
     /** Shows the start flag on the field (UI-26 arrow keys), or the playhead again with `false` */
     readonly peekStart: (peek: boolean) => void;
+    /** Used by the Ripple tool only: the paused field shows `beat`, or the playhead again (`null`) */
+    readonly holdField: (beat: number | null) => void;
     /** Used by `TimelineResolverHost` only: Expert (`true`) or Basic. */
     readonly setStartStays: (startStays: boolean) => void;
     /** Used by tempo mode only (`useTempoModeStore`): hides and parks the start flag, or not */
@@ -777,6 +784,7 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
             playback: null,
             scrubbing: false,
             startPeek: null,
+            fieldHold: null,
             lineDrag: null,
             isolate: (timelineId, restore) =>
                 set((s) => {
@@ -1326,6 +1334,8 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                     const startPeek = peek ? s.startBeat : null;
                     return startPeek === s.startPeek ? {} : { startPeek };
                 }),
+            holdField: (fieldHold) =>
+                set((s) => (s.fieldHold === fieldHold ? {} : { fieldHold })),
             setStartStays: (startStays) =>
                 set((s) => (s.startStays === startStays ? {} : { startStays })),
             setStartHidden: (hidden) =>
@@ -1366,6 +1376,7 @@ export const useTimelineSelectionStore = create<TimelineSelectionState>(
                     loop: null,
                     scrubbing: false,
                     startPeek: null,
+                    fieldHold: null,
                     lineDrag: null,
                 })),
         };
@@ -1384,14 +1395,19 @@ export const displayedBeat = (
 /**
  * The beat the paused field shows (UI-26): the line being dragged (the start flag while it is
  * dragged, and the playhead's line once it has swapped to become the start flag), the start flag
- * just after an arrow key moved it, or else `displayedBeat`.
+ * just after an arrow key moved it, the beat a tool holds it at (`fieldHold`), or else
+ * `displayedBeat`.
  */
 export const fieldBeat = (
     state: Pick<
         TimelineSelectionState,
-        "cursorBeat" | "playheadBeat" | "lineDrag" | "startPeek"
+        "cursorBeat" | "playheadBeat" | "lineDrag" | "startPeek" | "fieldHold"
     >,
-): number => state.lineDrag?.beat ?? state.startPeek ?? displayedBeat(state);
+): number =>
+    state.lineDrag?.beat ??
+    state.startPeek ??
+    state.fieldHold ??
+    displayedBeat(state);
 
 /** The stored timeline the selection resolves to (see `resolveStoredTimeline`). */
 export const useSelectedStoredTimeline = (): StoredTimelineMembership | null =>

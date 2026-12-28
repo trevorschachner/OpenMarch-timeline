@@ -85,6 +85,7 @@ import { useFollowFocus } from "@/pathways/useFollowFocus";
 import { useOrderSweepFocus } from "@/pathways/marcherOrderStore";
 import MarcherOrderOverlay from "@/pathways/MarcherOrderOverlay";
 import { RippleOverlay } from "@/ripple/RippleOverlay";
+import { RippleMarchers } from "@/ripple/RippleMarchers";
 import { useRippleFocus } from "@/ripple/useRipple";
 import { useFieldItemWrites } from "@/field/fieldItemWrites";
 import {
@@ -949,6 +950,7 @@ function ThreeFieldView() {
                             hiddenIds={hiddenIds}
                         />
                         <ModeMarchers editor={editor} marchers={marchers} />
+                        <RippleMarchers marchers={marchers} />
                         <PlayheadDriver
                             marchers={marchers}
                             isPlaying={isPlaying}
@@ -1106,7 +1108,7 @@ function ThreeFieldView() {
                         floor={orderFloor}
                     />
                 )}
-                {/* The Ripple tool's swipe, counts and bar (UI-29) */}
+                {/* The Ripple tool's box, counts and bar (UI-29) */}
                 {fieldProperties && !preview && (
                     <RippleOverlay
                         marchers={marchers}

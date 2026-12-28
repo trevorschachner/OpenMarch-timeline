@@ -1412,43 +1412,55 @@ from it. The spec still wins on the model; this file decides presentation.
     Paths tab, beside Path and Follow. Not on the field, whose own buttons are for selecting and
     display. Like Set order, which is also a drag through performers, it is in the field's
     right-click menu too with two or more selected _(default)_.
-  - **One swipe.** **Ripple** (**I** _(default)_) is on, and a swipe across the
-    performers sends each one off when the swipe comes nearest them. A straight swipe goes rank by
-    rank, an arc follows the arc, and past its ends it goes on straight, so a short flick is
-    enough. Performers within half a step of each other along it go together _(default)_. With
-    performers selected it is about those; with nobody selected, about those it passes over, who
-    are then selected. While swiping, each one shows the count it will leave on. A finger does the
+  - **A box, and a side of it pulled across (project owner, 2026-12-28).** **Ripple** (**I**
+    _(default)_) is on; a drag draws a transparent box over the form and selects who is in it, and
+    pulling any side or corner of the box across them sends each one off as it reaches them.
+    Performers already selected, or the page's only ripple, have their box from the start. From a
+    side the form goes file by file or rank by rank, from a corner along the diagonal. Performers
+    within half a step of each other along the pull go together _(default)_. A finger does the
     same.
-  - **Three numbers.** After the swipe a bar on the field has **at a time** (1), **counts apart**
-    (1) and **counts each** (4) _(defaults)_, **Shuffle**, **Remove ripple** and **Done**. Each
-    number shows under its performer as the count of the page it leaves on. Presses show at once and
+  - **It is seen while it is pulled.** With Ripple on at a page's flag the field shows the
+    performers where they leave from, with hollow circles where they arrive _(default)_: the box is
+    over the form that is about to go. Those the side has reached set off on their real paths under
+    it, each with the count it leaves on. Let go early and the rest follow; put the side back and
+    nothing changes. With reduced motion only the counts appear. The playhead, and what is edited,
+    stay at the flag.
+  - **Steady or My hand** _(default)_. Steady: they leave evenly, however it is pulled. My hand: they
+    leave when the side reached them, in whole counts at the page's own tempo; let go early and it
+    goes on at the pace it had. Steady again evens it out.
+  - **Three numbers.** After the pull a bar on the field has **at a time**, **counts apart** (1) and
+    **counts each** (4) _(defaults)_, Steady and My hand, **Shuffle**, **Remove ripple** and
+    **Done**. Each performer's dot shows the count of the page it leaves on. Presses show at once and
     are written together shortly after the last one, as one undo step.
   - **Groups (project owner, 2026-12-27),** after the lights, whose effects are given to groups.
-    **At a time** joins that many of the swipe's steps, so a line goes by twos or threes and a block
-    by two ranks. **Circle** some (a drag that comes back to where it began, with someone inside) or
+    **At a time** is how many performers go together, through the whole form: by threes, a block is
+    dealt out in threes along the pull, up one file and down the next, and a tint joins each three
+    (project owner, 2026-12-28). It starts at whoever the side reaches together, and shows "–" where
+    those differ. **Circle** some (a drag that comes back to where it began, with someone inside) or
     click one, and the bar is about them alone: **leave on** and **arrive on**, in counts as taught.
     Where theirs differ it shows "–", and the first press brings them together: all leaving with the
     first of them, or all arriving with the last _(default)_. Leaving later takes the arrival along,
     unless they all arrive with the page: then they still do _(default)_. **Everyone**, or a click on
-    empty field, goes back to the whole ripple. A swipe through a ring of performers all the way
-    round, or down one rank and back up the next, is a swipe, not a circle.
+    empty field, goes back to the whole ripple. A drag that comes round is a circle and any other
+    is a box, wherever it starts; a side pulled off across its own length is neither, so a circle
+    can start at the box's edge.
   - **Those in no ripple yet** join the page's when they are given counts, and start one when there
     is none, or when there are several _(default)_. **Remove** with some picked takes out only them, unless
-    those left would be read as the next page's. A swipe with some picked gives them a ripple of
-    their own.
+    those left would be read as the next page's. A new box round some of them gives them a ripple
+    of their own once it is pulled.
   - **Shuffle (project owner, 2026-12-27),** after the lights' flicker: who leaves when is dealt out
     at random, as many at a time and as far apart as before. Another press deals again. Unlike the
     flicker it is dealt once and stored, since performers have to learn it.
   - **Changing the whole ripple's numbers, or shuffling, evens out counts set by hand**, from
     where the first of them leaves now; undo brings them back. The order inside a group isn't stored: the tool remembers it while it is on, so by
-    twos goes back to one by one, but one opened again needs a new swipe for that.
-  - **It plays once** after a swipe or a change, from a count before to a count after, and comes
-    back. A press stops it. With reduced motion it doesn't play.
+    twos goes back to one by one, but one opened again needs a new pull for that.
+  - **It plays once** after a pull or a change, from a count before to a count after, and comes
+    back. The side that was pulled goes across again with it, unless they no longer leave in its order. A press stops it. With reduced motion it doesn't play.
   - **Counts as taught** (project owner): leave on 1, arrive on X. A performer leaving with the page
     and moving 4 counts leaves on 1 and arrives on 5.
   - **What it is.** Its performers leave the page's move for a move of their own, one clip, whose
     rows walk their whole path in their own counts (spec R-5′, ADR 0017 §6). Nothing else is stored.
-    Rippling performers of several moves gathers them into one. Swiping again keeps the counts and
+    Rippling performers of several moves gathers them into one. Pulling again keeps the counts and
     changes the order. **Remove ripple** puts everyone back in the page's move.
   - **It may run past the page's flag**, and start before the page. Nobody is cut short: a ripple
     goes on a layer above what it runs over, and an earlier ripple still finishing stays above it.
@@ -1480,8 +1492,8 @@ from it. The spec still wins on the model; this file decides presentation.
     give a performer still walking at the flag, or yet to leave, the spot it is going to, and one
     that has already left for the next page the spot it left. Drill charts show the field at the flag. The `.om`
     file's exact paths already carry everyone's real leave and arrive counts.
-  - **Who can't.** Performers who stand still on the page, follow a leader or are locked: the swipe
-    passes over them.
+  - **Who can't.** Performers who stand still on the page, follow a leader or are locked: the box
+    leaves them out.
   - **Open:** two ripples through each other as one gesture (now: ripple one group, then the other);
     a "leave on, arrive on" line in the sheets and in On the Move. The `.om` file already has both
     counts for each performer's every move (`exactPaths`' `startTick` and `endTick`), so that is a

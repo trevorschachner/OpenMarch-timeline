@@ -56,6 +56,22 @@ async function zoomAt(page, at, factor) {
     await page.waitForTimeout(500);
 }
 
+/** The middle of the element with `testId`, in screen points. */
+async function centerOf(page, testId) {
+    const b = await page.getByTestId(testId).boundingBox();
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+}
+
+/** A box to draw around `marchers`: its corners, and the middle of its left and right sides. */
+function boxAround(marchers, gap) {
+    const xs = marchers.map((m) => m.x);
+    const ys = marchers.map((m) => m.y);
+    const a = { x: Math.min(...xs) - gap * 0.8, y: Math.min(...ys) - gap };
+    const b = { x: Math.max(...xs) + gap * 0.8, y: Math.max(...ys) + gap };
+    const y = (a.y + b.y) / 2;
+    return { a, b, left: { x: a.x, y }, right: { x: b.x, y } };
+}
+
 /** Selects the flags where they stand now: a click on the first, Shift-clicks on the rest. */
 async function selectFlags(page) {
     const ms = await flags(page);
@@ -315,12 +331,14 @@ const shots = [
     {
         id: "paths-ripple",
         kind: "clip",
-        // Page 3, F1–F8 selected: I, a drag from F1 to F8 that numbers them as it passes, then the
-        // ripple plays once and the bar shows its numbers
+        // Page 3: I, which puts F1–F8 where they leave from, a box drawn around them, and its left
+        // side pulled across them; then the ripple plays once and the bar shows its numbers
         async setup({ page }) {
             const { line, gap } = await start(page);
             const now = await flags(page);
-            this.points = { from: now[0], to: now[7], gap };
+            await page.keyboard.press("Escape");
+            await page.waitForTimeout(300);
+            this.points = { line, gap };
             const xs = [...line, ...now].map((m) => m.x);
             const ys = [...line, ...now].map((m) => m.y);
             return {
@@ -335,16 +353,20 @@ const shots = [
         async perform({ page, film, overlay }) {
             await film.release();
             await overlay.enable();
-            const { from, to, gap } = this.points;
-            const a = { x: from.x - gap / 2, y: from.y + 4 };
-            const b = { x: to.x + gap / 2, y: to.y + 4 };
-            const rest = { x: a.x - gap, y: a.y + 2 * gap };
+            const { line, gap } = this.points;
+            const box = boxAround(line, gap);
+            const rest = { x: box.a.x - gap, y: box.b.y + gap };
             await page.mouse.move(rest.x, rest.y);
             await film.hold(0.4);
             await filmKeys(page, film, ["KeyI"]);
             await page.waitForTimeout(400);
-            await film.moveTo(page, rest, a, 0.5);
-            await film.drag(page, a, b, 1.6);
+            await film.hold(0.6);
+            await film.moveTo(page, rest, box.a, 0.5);
+            await film.drag(page, box.a, box.b, 0.9);
+            await page.getByTestId("ripple-side-left").waitFor();
+            await film.hold(0.4);
+            await film.moveTo(page, box.b, box.left, 0.8);
+            await film.drag(page, box.left, box.right, 2.4);
             // The playback: 11 counts, a count before and one after
             await film.hold(8);
         },
@@ -356,16 +378,16 @@ const shots = [
         // presses that have them leave together on 3, then on 4, and arrive on 9
         async setup({ page }) {
             const { line, gap } = await start(page);
-            const before = await flags(page);
             // Without its playback, which the clip isn't about
             await page.emulateMedia({ reducedMotion: "reduce" });
             await page.keyboard.press("KeyI");
             await page.waitForTimeout(400);
-            await page.mouse.move(before[0].x - gap / 2, before[0].y + 4);
+            // They were selected, so the box is around them already
+            const side = await centerOf(page, "ripple-side-left");
+            const across = await centerOf(page, "ripple-side-right");
+            await page.mouse.move(side.x, side.y);
             await page.mouse.down();
-            await page.mouse.move(before[7].x + gap / 2, before[7].y + 4, {
-                steps: 12,
-            });
+            await page.mouse.move(across.x, across.y, { steps: 12 });
             await page.mouse.up();
             await page.locator('[data-testid="ripple-count"]').nth(7).waitFor();
             await page.waitForTimeout(400);

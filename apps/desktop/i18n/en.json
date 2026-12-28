@@ -472,6 +472,8 @@
             "leaveSooner": "Leave a count sooner",
             "arriveLater": "Arrive a count later",
             "arriveSooner": "Arrive a count sooner",
+            "steady": "Time ripples evenly",
+            "myHand": "Time ripples by hand",
             "shuffle": "Shuffle who leaves when",
             "shuffleKeywords": "ripple random organic scatter mix order leave",
             "remove": "Remove ripple"
@@ -4265,7 +4267,7 @@
                 "reverseAlong": "Reverse leader is off for a trail dragged out of a line. Drag the trail out of the other end instead."
             },
             "moveRipple": {
-                "nobody": "Swipe across the marchers to ripple.",
+                "nobody": "Draw a box over the marchers to ripple.",
                 "beforeShow": "A ripple can't start before the show does.",
                 "locked": "{count, plural, =1 {{marchers} is locked. Unlock it to ripple it.} other {{marchers} are locked. Unlock them to ripple them.}}",
                 "followTheLeader": "{count, plural, =1 {{marchers} follows the leader on this page, so it can't ripple.} other {{marchers} follow the leader on this page, so they can't ripple.}}",
@@ -7418,8 +7420,12 @@
         }
     },
     "ripple": {
-        "hint": "Swipe across the performers, or circle a group",
-        "hintSelected": "Swipe across them, or",
+        "hint": "Draw a box around the marchers",
+        "hintSelected": "Pull a side of the box across them, or",
+        "steady": "Steady",
+        "steadyTip": "They leave evenly, however you pull the box",
+        "myHand": "My hand",
+        "myHandTip": "The next time you pull the box, they leave at the pace you pull it",
         "noneCan": "Nobody selected is moving on this page",
         "atATime": "at a time",
         "leaveOn": "leave on",
@@ -7432,7 +7438,7 @@
         "countsEach": "{count, plural, one {count each} other {counts each}}",
         "done": "Finish rippling",
         "doneButton": "Done",
-        "tip": "Ripple: swipe across performers, and they leave one after another",
+        "tip": "Ripple: pull a box across marchers, and they leave one after another",
         "refuseHome": "Go to a page: performers ripple on their way to it",
         "error": "Couldn't ripple them"
     }

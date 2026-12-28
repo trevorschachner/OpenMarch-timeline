@@ -2178,6 +2178,16 @@
         "category": "path",
         "bindings": []
     },
+    "rippleSteady": {
+        "label": "Time ripples evenly",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleMyHand": {
+        "label": "Time ripples by hand",
+        "category": "path",
+        "bindings": []
+    },
     "shuffleRipple": {
         "label": "Shuffle who leaves when",
         "category": "path",

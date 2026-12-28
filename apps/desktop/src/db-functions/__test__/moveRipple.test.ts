@@ -796,7 +796,7 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
             await refused(
                 db,
                 () => rippleMoves({ db, box: show.box(1), order: [] }),
-                /Swipe across/,
+                /Draw a box/,
             );
             await refused(
                 db,

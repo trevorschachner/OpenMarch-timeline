@@ -111,7 +111,7 @@ import {
  *   a count, "Hold from last keyframe (3 of 5)", when it would change only some of them.
  * - **Hold style** (ADR 0015 D-5, #775), while a selected marcher is Held at the playhead: the
  *   show setting, stand, mark time or high mark time for that hold, the one in effect checked.
- * - **Ripple** (UI-29), with two or more selected: the tool opens on them, for the swipe.
+ * - **Ripple** (UI-29), with two or more selected: the tool opens on them, with the box round them.
  * - A line's order (pathways step 4g), with two or more selected: **Set order**, **Reverse
  *   order** and **Clear order**.
  * - Splitting moves (timeline mode, not Basic): **Split selected marchers into a new move** and

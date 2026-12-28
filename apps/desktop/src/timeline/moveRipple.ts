@@ -71,14 +71,20 @@ export function rippleWindows(
     return out;
 }
 
-/** `steps` with every `together` of them made one, so by twos, threes or ranks they leave at once */
-export const joinSteps = (
+/**
+ * Who leaves together: `steps` as they are (`null`), or `together` performers at a time, taken from
+ * them in order, the last with whoever is left.
+ */
+export const groupsOf = (
     steps: readonly (readonly number[])[],
-    together: number,
-): number[][] =>
-    Array.from({ length: Math.ceil(steps.length / together) }, (_, i) =>
-        steps.slice(i * together, (i + 1) * together).flat(),
+    together: number | null,
+): readonly (readonly number[])[] => {
+    if (together === null) return steps;
+    const ids = steps.flat();
+    return Array.from({ length: Math.ceil(ids.length / together) }, (_, i) =>
+        ids.slice(i * together, (i + 1) * together),
     );
+};
 
 /** How many leave at a time in `order`, the last few aside; `null` where it differs */
 export function atATime(order: readonly (readonly number[])[]): number | null {

@@ -554,7 +554,7 @@ export async function rippleMovesInTransaction({
 
 /**
  * The ripple `args` ask for when it is there already, so there is nothing to write: a count stepped
- * up and down again, or the same swipe twice
+ * up and down again, or the same side pulled twice
  */
 async function rippleAsAsked(
     db: DbConnection,

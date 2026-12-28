@@ -3,6 +3,8 @@ import { recordPathMode } from "@/pathways/recordPathMode";
 import { useRecordPathStore } from "@/pathways/recordPathStore";
 import { useQueryClient } from "@tanstack/react-query";
 import type { FieldEditor } from "@/field/editor/fieldEditor";
+import { useFieldViewStore } from "@/field/three/fieldView";
+import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { useBoxSelection } from "../placed/boxSelection";
@@ -48,13 +50,14 @@ import {
 import { OrderSweepMode } from "@/pathways/orderSweepMode";
 import { keepOrderSweep } from "@/pathways/marcherOrderCommands";
 import { selectById } from "@/ripple/rippleSelect";
-import { RippleSwipeMode } from "@/ripple/rippleSwipeMode";
+import { RippleMode } from "@/ripple/rippleMode";
 import { closeRipple, useRippleStore } from "@/ripple/rippleStore";
+import { rippleCountMs } from "@/ripple/useRipple";
 import {
+    finishRippleDrag,
     pickByTap,
-    rippleBySwipe,
+    rippleReach,
     stopRipplePlayback,
-    swipeReach,
 } from "@/ripple/rippleCommands";
 import {
     setFieldObjects,
@@ -243,19 +246,28 @@ function useOrderSweepMode(isPlaying: boolean): OrderSweepMode | null {
 }
 
 /**
- * The Ripple tool's mode while it's on (UI-29): it takes every press, playing too, since a swipe
- * plays what it made and the next one may come before that ends
+ * The Ripple tool's mode while it's on (UI-29): it takes every press, playing too, since pulling the
+ * box plays what it made and the next pull may come before that ends
  */
-function useRippleMode(): RippleSwipeMode | null {
+function useRippleMode(): RippleMode | null {
     const queryClient = useQueryClient();
+    const grid = useTimingObjects()?.countGrid;
+    const clock = useRef(grid);
+    clock.current = grid;
     const on = useRippleStore((s) => s.on);
     const mode = useMemo(() => {
         const select = (ids: readonly number[]) => selectById(queryClient, ids);
-        return new RippleSwipeMode(
-            (swipe) => void rippleBySwipe(swipe, swipeReach(), select),
-            (at) => void pickByTap(at, swipeReach(), select),
-            stopRipplePlayback,
-        );
+        return new RippleMode({
+            field: () => ({
+                step: rippleReach().step,
+                zoom: useFieldViewStore.getState().zoom,
+                countMs: rippleCountMs(clock.current),
+            }),
+            finish: (drag) =>
+                void finishRippleDrag(drag, rippleReach().step, select),
+            tap: (at) => void pickByTap(at, rippleReach(), select),
+            began: stopRipplePlayback,
+        });
     }, [queryClient]);
     return on ? mode : null;
 }

@@ -25,7 +25,7 @@ export function RippleButton() {
                       )}`
                     : tolgee.t(
                           "ripple.tip",
-                          "Ripple: swipe across performers, and they leave one after another",
+                          "Ripple: pull a box across marchers, and they leave one after another",
                       )
             }
             action={home ? undefined : "ripple"}

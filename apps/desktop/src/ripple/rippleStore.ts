@@ -1,6 +1,6 @@
 /**
  * The Ripple tool (docs/timeline/ui.md UI-29) while it's on, outside React: the page it's about,
- * who can ripple there, the ripple they're in now, and the swipe being drawn.
+ * who can ripple there, the ripple they're in now, the box over them, and the drag being drawn.
  *
  * What the tool shows is read from the show (`readRippleTarget`) and read again after every edit,
  * undo, redo, and change of page or selection, so it never holds an order or counts of its own. The
@@ -15,14 +15,13 @@ import {
     type PageBox,
 } from "@/stores/TimelineSelectionStore";
 import {
-    circledBy,
-    straightened,
-    swipedOver,
-    swipeLength,
-    swipeSteps,
-    type SwipeStep,
-    type XY,
-} from "./rippleSwipe";
+    boxRound,
+    inBox,
+    type Box,
+    type BoxSide,
+    type BoxSweep,
+} from "./rippleBox";
+import type { XY } from "./rippleLoop";
 
 /** A stored ripple, as the tool shows it */
 export interface ShownRipple extends ReadRipple {
@@ -32,9 +31,11 @@ export interface ShownRipple extends ReadRipple {
 export interface RippleTarget {
     /** The page they ripple on */
     readonly box: PageBox;
-    /** Where everyone who can ripple there is drawn now */
+    /** Where everyone who can ripple there is drawn: where they leave from, at the page's flag */
     readonly at: ReadonlyMap<number, XY>;
-    /** The selected performers who can; none selected: whoever the swipe passes */
+    /** Where each of them arrives */
+    readonly to: ReadonlyMap<number, XY>;
+    /** The selected performers who can; none selected: whoever a box is drawn over */
     readonly ids: readonly number[];
     /** Everyone selected stands still, follows the leader or is locked, so there's nobody to send */
     readonly noneCan: boolean;
@@ -51,10 +52,10 @@ export interface RippleTarget {
 
 /** How a ripple was made, while its counts still say the same (`rippleCommands` `planOf`) */
 export interface RipplePlan {
-    /** Who leaves with whom, in order, one at a time (or a rank, as it was swiped) */
+    /** Who the marker reached together, in order, each step on from the one before */
     readonly steps: readonly (readonly number[])[];
-    /** How many of `steps` leave at once */
-    readonly together: number;
+    /** How many leave at once (`groupsOf`); `null` for whoever the marker reaches together */
+    readonly together: number | null;
     /** `null` where they differ, as when set by hand */
     readonly gap: number | null;
     readonly counts: number | null;
@@ -70,14 +71,63 @@ export interface RippleDraft {
     readonly about: string;
 }
 
+/** A box drawn over performers, with who was in it and where */
+export interface DrawnBox {
+    readonly box: Box;
+    readonly at: ReadonlyMap<number, XY>;
+    /** The counts edited when it was drawn (`editWindow`) */
+    readonly on: string;
+}
+
+/** A side of the box being pulled across */
+export interface RipplePull {
+    readonly kind: "pull";
+    readonly box: Box;
+    readonly side: BoxSide;
+    readonly sweep: BoxSweep;
+    readonly at: ReadonlyMap<number, XY>;
+    /** How far across it is, in field units */
+    readonly across: number;
+    /** Who it has hit, and when, in ms */
+    readonly hits: ReadonlyMap<number, number>;
+    /** When it was taken hold of, and last moved, in ms */
+    readonly began: number;
+    readonly moved: number;
+    /** They leave by the pace of the hand (My hand) */
+    readonly hand: boolean;
+    /** How long a count lasts here, in ms */
+    readonly countMs: number;
+}
+
+/** What is being drawn on the field, in field units */
+export type RippleDrag =
+    | { readonly kind: "box"; readonly box: Box }
+    | { readonly kind: "loop"; readonly points: readonly XY[] }
+    | RipplePull;
+
+/** The side last pulled across, which sweeps again as the ripple plays */
+export interface Swept {
+    readonly box: Box;
+    readonly side: BoxSide;
+    readonly on: string;
+    /** They left by the pace of the hand */
+    readonly hand: boolean;
+}
+
 interface RippleState {
     readonly on: boolean;
     /** `null` while it's off or first read, and on a page with nothing to ripple */
     readonly target: RippleTarget | null;
     /** The show is being read, so `target` may be out of date */
     readonly reading: boolean;
-    /** The swipe being drawn, in field units */
-    readonly swipe: readonly XY[] | null;
+    readonly drag: RippleDrag | null;
+    /** The box as it was last drawn; without one it goes round whoever the tool is about */
+    readonly drawn: DrawnBox | null;
+    readonly swept: Swept | null;
+    /** The side of the box the pointer is on */
+    readonly hover: BoxSide | null;
+    /** The next side pulled sends them off by the pace of the hand, not evenly */
+    readonly hand: boolean;
     readonly draft: RippleDraft | null;
     /** The draft being written: too late to drop, so undo waits for it and undoes it */
     readonly writing: RippleDraft | null;
@@ -92,7 +142,11 @@ const OFF: RippleState = {
     on: false,
     target: null,
     reading: false,
-    swipe: null,
+    drag: null,
+    drawn: null,
+    swept: null,
+    hover: null,
+    hand: false,
     draft: null,
     writing: null,
     plan: null,
@@ -124,7 +178,7 @@ export const readingRipple = (moved: boolean): void =>
         s.on ? { reading: true, ...(moved ? { target: null } : {}) } : s,
     );
 
-/** The counts being edited, as a key: what a swipe is drawn on */
+/** The counts being edited, as a key: what a drag is drawn on */
 export const editWindow = (): string => {
     const { selection } = useTimelineSelectionStore.getState();
     return selection.kind === "range"
@@ -133,7 +187,7 @@ export const editWindow = (): string => {
 };
 
 /**
- * What the tool is about once it's read, which a quick swipe can end before; `null` where there's
+ * What the tool is about once it's read, which a quick drag can end before; `null` where there's
  * nothing to ripple, and once the tool is put away or goes to another page.
  */
 export const rippleTargetRead = (): Promise<RippleTarget | null> =>
@@ -151,8 +205,11 @@ export const rippleTargetRead = (): Promise<RippleTarget | null> =>
         });
     });
 
-export const setRippleSwipe = (swipe: readonly XY[] | null): void =>
-    useRippleStore.setState((s) => (s.on ? { swipe } : s));
+type Shown = "drag" | "drawn" | "swept" | "hover" | "hand";
+
+/** What the tool shows on the field, which the show knows nothing of */
+export const showRipple = (now: Partial<Pick<RippleState, Shown>>): void =>
+    useRippleStore.setState((s) => (s.on ? now : s));
 
 export const setRippleDraft = (draft: RippleDraft | null): void =>
     useRippleStore.setState((s) => (s.on ? { draft } : s));
@@ -180,55 +237,55 @@ export const setRipplePicked = (ids: readonly number[] | null): void =>
         s.on ? { picked: ids && ids.length > 0 ? keyOf(ids) : null } : s,
     );
 
-/** How far a swipe may stray, and how near it must pass, in steps */
-const WOBBLE_STEPS = 1;
-const LEVEL_STEPS = 0.5;
-/** A press that goes less than this isn't a swipe */
-const MIN_SWIPE_STEPS = 1;
+/** Those of the ripple the tool can change */
+export const membersOf = (
+    ripple: ShownRipple,
+    target: RippleTarget,
+): number[] => [...ripple.windows.keys()].filter((id) => target.at.has(id));
 
-/** Who a swipe sends off, in order, and who it has reached so far */
-export interface SwipeRead {
-    readonly steps: readonly SwipeStep[];
-    /** How many of `steps` the swipe has passed */
-    readonly passed: number;
+/** How far a box stands clear of the performers it goes round: in steps, and on screen in pixels */
+const PAD_STEPS = 1.5;
+const PAD_PX = 26;
+
+/** The box over the performers the tool is about, and where they stand */
+export interface ShownBox {
+    readonly box: Box;
+    readonly at: ReadonlyMap<number, XY>;
 }
 
 /**
- * Reads a swipe over `target`: `null` until it has gone far enough to have a direction, or while
- * there is nobody to send. `step` is a step in field units, and `reach` how near it must pass
- * someone to take them when nobody is selected.
+ * The box to pull a side of: as it was drawn while it still holds just the performers the tool is
+ * about, else round them. None round one alone, nor over some picked from their ripple, whose own
+ * counts the bar is about. `step` is a step in field units, and `zoom` screen pixels to one.
  */
-export function readSwipe(
-    target: RippleTarget,
-    swipe: readonly XY[],
+export function shownBox(
+    { target, drawn, picked }: Pick<RippleState, "target" | "drawn" | "picked">,
     step: number,
-    reach: number,
-): SwipeRead | null {
-    if (target.noneCan) return null;
-    const line = straightened(swipe, step * WOBBLE_STEPS);
-    const length = swipeLength(line);
-    if (length < step * MIN_SWIPE_STEPS) return null;
-    const at =
-        target.ids.length > 0
-            ? new Map(
-                  target.ids.flatMap((id) => {
-                      const p = target.at.get(id);
-                      return p ? [[id, p] as const] : [];
-                  }),
-              )
-            : swipedOver(swipe, target.at, reach);
-    const steps = swipeSteps(line, at, step * LEVEL_STEPS);
-    if (steps.length === 0) return null;
-    return { steps, passed: steps.filter((s) => s.along <= length).length };
+    zoom: number,
+): ShownBox | null {
+    const own = drawn && drawn.on === editWindow() ? drawn : null;
+    // Just drawn: those in it are being selected
+    if (!target) return picked === null ? own : null;
+    const { ids, ripple } = target;
+    if (ripple && picked !== null && picked === keyOf(ids)) return null;
+    const about =
+        ids.length > 0 ? ids : ripple ? membersOf(ripple, target) : [];
+    const at = new Map(
+        about.flatMap((id) => {
+            const p = target.at.get(id);
+            return p ? [[id, p] as const] : [];
+        }),
+    );
+    if (
+        own &&
+        keyOf([...own.at.keys()]) === keyOf(about) &&
+        [...at.values()].every((p) => inBox(own.box, p))
+    )
+        return { box: own.box, at };
+    if (at.size < 2) return null;
+    const box = boxRound(
+        [...at.values()],
+        Math.max(step * PAD_STEPS, PAD_PX / Math.max(zoom, 1e-9)),
+    );
+    return box && { box, at };
 }
-
-/** Who a drag over `target` circles, or `null` for a swipe (`circledBy`) */
-export const readCircle = (
-    target: RippleTarget,
-    points: readonly XY[],
-    step: number,
-    reach: number,
-): number[] | null =>
-    swipeLength(points) < step * MIN_SWIPE_STEPS
-        ? null
-        : circledBy(points, target.at, reach, target.ids);

@@ -17,6 +17,8 @@ covers:
   - action:rippleLeaveSooner
   - action:rippleArriveLater
   - action:rippleArriveSooner
+  - action:rippleSteady
+  - action:rippleMyHand
   - action:shuffleRipple
   - action:removeRipple
   - i18n:ripple
@@ -32,7 +34,7 @@ import Term from "@/components/docs/Term.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps } from "@astrojs/starlight/components";
 
-<InShort>Place the marchers at their next set, select **Ripple** in the toolbar's Paths tab, and swipe across them on the field, or press I and swipe. They leave one after another in the direction of the swipe.</InShort>
+<InShort>Place the marchers at their next set, select **Ripple** in the toolbar's Paths tab, or press I. Draw a box around them on the field, then pull one side of the box across. Each marcher leaves as the side reaches it.</InShort>
 
 In a ripple, the marchers of a line don't all step off with the page. The first leaves on count 1, the next on count 2, and so on down the line, and each one takes the same number of counts to reach its spot.
 
@@ -44,18 +46,22 @@ In a ripple, the marchers of a line don't all step off with the page. The first 
 
 2. In the toolbar's <Ui k="toolbar.pathsTab" plain /> tab, select <Ui k="actions.ripple.ripple" />, or press <Kbd action="ripple" />. It's also in the menu when you right-click selected marchers.
 
-3. Swipe across the marchers on the field, starting from the one who leaves first. A number beside each one shows the count it leaves on.
+3. Draw a box around the marchers on the field. Marchers you had already selected have a box around them from the start.
+
+4. Pull a side or a corner of the box across the marchers. Each one leaves as the side reaches it, and the number on its dot shows the count it leaves on.
 
 </Steps>
 
 <Media
   id="paths-ripple"
-  alt="Page 3 is selected with flags F1 to F8 in a line. I is pressed, and a drag from F1 to F8 numbers them 1 to 8 as it passes. When it ends, the flags leave for their next spots one after another, F1 first, and a bar over the field reads 1 at a time, 1 count apart, 4 counts each."
+  alt="Page 3 is selected. I is pressed, and flags F1 to F8 stand in the line they leave from. A box is drawn around them, and its left side is pulled across: each flag gets a number, 1 to 8, and sets off as the side reaches it. When the side is let go, the ripple plays, and a bar over the field reads 1 at a time, 1 count apart, 4 counts each."
 />
 
-The ripple plays once so you can see it. If marchers were selected, the swipe is about them only. If nobody was, it takes the marchers it passes over.
+The ripple plays once when you let go, and the side goes across again with it. You don't have to pull all the way: let go early and the rest follow. Put the side back where it was to change your mind.
 
-The swipe doesn't have to be straight or reach the whole way: marchers leave in the order the swipe comes nearest them, and a short swipe carries on in the same direction. Swipe down a block to send it off rank by rank, or around an arc to follow the arc. Swipe the other way to turn the ripple around.
+Any side works, and so does any corner. Pull the left side to send a block off file by file, the front or back side to go rank by rank, or a corner to go along the diagonal. Pull the opposite side to turn the ripple around.
+
+While <Ui k="actions.ripple.ripple" plain /> is on at a page's flag, the field shows the marchers where they leave from, and hollow circles show where they arrive. They're back at the flag when you select <Ui k="ripple.doneButton" />.
 
 Marchers who stand still on the page, follow a leader, or are locked aren't part of it.
 
@@ -63,15 +69,17 @@ Marchers who stand still on the page, follow a leader, or are locked aren't part
 
 The bar over the field reads "1 at a time", "1 count apart" and "4 counts each" to begin with. Change a number with the buttons beside it:
 
-- At a time: how many marchers leave together. At 2 they go by twos. If you swiped down a block, it adds a rank at a time.
+- At a time: how many marchers leave together. At 3 they go in threes through the whole form, and a tint on the field joins each three. A ripple starts with whoever the side reaches together, such as a whole file of a block. The number shows a dash if those groups differ in size.
 - Counts apart: how long after one marcher the next one leaves. At 0 they all leave together.
 - Counts each: how many counts each marcher moves. A marcher who leaves on count 1 and moves 4 counts arrives on count 5.
+
+To set the timing by feel, select <Ui k="ripple.myHand" /> on the bar and pull the box again. The marchers leave at the pace you pull, to the nearest count at the page's tempo. Select <Ui k="ripple.steady" /> to make them leave evenly again.
 
 Longer lines and more counts can take a ripple past the page's flag. The last marchers then finish their moves on the next page's counts, and leave from there. Place everyone on the next page as usual. The ripple only has to end before that page's moves do. To move the spot of a marcher who is still on its way at the flag, go to the count it arrives on.
 
 ## Give a group its own counts
 
-To have some marchers leave and arrive together, circle them: with <Ui k="actions.ripple.ripple" plain /> on, drag a loop around them on the field. To change one marcher, select its dot.
+To have some marchers leave and arrive together, circle them: with <Ui k="actions.ripple.ripple" plain /> on, drag all the way around them on the field, back to where you began. To change one marcher, select its dot.
 
 The bar then shows the count they leave on and the count they arrive on. If their counts differ it shows a dash, and the first press brings them together. The other marchers keep their counts.
 
@@ -112,7 +120,7 @@ Select <Ui k="actions.ripple.remove" /> on the bar over the field. The marchers 
 
 ## On a tablet
 
-<Ui k="actions.ripple.ripple" plain /> is a button in the <Ui k="toolbar.pathsTab" plain /> tab. Swipe or circle marchers with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts.
+<Ui k="actions.ripple.ripple" plain /> is a button in the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box, pull its sides and circle marchers with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts.
 
 ## Related
 

@@ -125,7 +125,7 @@ export type FieldTestGesture =
     | "path"
     /** Set order sweeping through a line's marchers (pathways step 4g) */
     | "order"
-    /** The Ripple tool's swipe across the performers (UI-29) */
+    /** The Ripple tool's box, a side of it pulled, or a loop (UI-29) */
     | "ripple";
 
 /** How the field draws on this machine (the new field only, #205). */
