@@ -20,6 +20,8 @@ const target = (over: Partial<RippleTarget> = {}): RippleTarget => ({
     ids: [],
     noneCan: false,
     ripple: null,
+    join: null,
+    windows: new Map(),
     ...over,
 });
 

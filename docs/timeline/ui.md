@@ -1419,10 +1419,29 @@ from it. The spec still wins on the model; this file decides presentation.
     performers selected it is about those; with nobody selected, about those it passes over, who
     are then selected. While swiping, each one shows the count it will leave on. A finger does the
     same.
-  - **Two numbers.** After the swipe a bar on the field has **counts apart** (1) and **counts
-    each** (4) _(defaults)_, **Remove ripple** and **Done**. Each number shows under its performer
-    as the count of the page it leaves on. Presses show at once and are written together shortly
-    after the last one, as one undo step.
+  - **Three numbers.** After the swipe a bar on the field has **at a time** (1), **counts apart**
+    (1) and **counts each** (4) _(defaults)_, **Shuffle**, **Remove ripple** and **Done**. Each
+    number shows under its performer as the count of the page it leaves on. Presses show at once and
+    are written together shortly after the last one, as one undo step.
+  - **Groups (project owner, 2026-12-27),** after the lights, whose effects are given to groups.
+    **At a time** joins that many of the swipe's steps, so a line goes by twos or threes and a block
+    by two ranks. **Circle** some (a drag that comes back to where it began, with someone inside) or
+    click one, and the bar is about them alone: **leave on** and **arrive on**, in counts as taught.
+    Where theirs differ it shows "–", and the first press brings them together: all leaving with the
+    first of them, or all arriving with the last _(default)_. Leaving later takes the arrival along,
+    unless they all arrive with the page: then they still do _(default)_. **Everyone**, or a click on
+    empty field, goes back to the whole ripple. A swipe through a ring of performers all the way
+    round, or down one rank and back up the next, is a swipe, not a circle.
+  - **Those in no ripple yet** join the page's when they are given counts, and start one when there
+    is none, or when there are several _(default)_. **Remove** with some picked takes out only them, unless
+    those left would be read as the next page's. A swipe with some picked gives them a ripple of
+    their own.
+  - **Shuffle (project owner, 2026-12-27),** after the lights' flicker: who leaves when is dealt out
+    at random, as many at a time and as far apart as before. Another press deals again. Unlike the
+    flicker it is dealt once and stored, since performers have to learn it.
+  - **Changing the whole ripple's numbers, or shuffling, evens out counts set by hand**, from
+    where the first of them leaves now; undo brings them back. The order inside a group isn't stored: the tool remembers it while it is on, so by
+    twos goes back to one by one, but one opened again needs a new swipe for that.
   - **It plays once** after a swipe or a change, from a count before to a count after, and comes
     back. A press stops it. With reduced motion it doesn't play.
   - **Counts as taught** (project owner): leave on 1, arrive on X. A performer leaving with the page
@@ -1464,7 +1483,6 @@ from it. The spec still wins on the model; this file decides presentation.
   - **Who can't.** Performers who stand still on the page, follow a leader or are locked: the swipe
     passes over them.
   - **Open:** two ripples through each other as one gesture (now: ripple one group, then the other);
-    different counts for different performers in one ripple (now: resize is the same for everyone);
     a "leave on, arrive on" line in the sheets and in On the Move. The `.om` file already has both
     counts for each performer's every move (`exactPaths`' `startTick` and `endTick`), so that is a
     screen to design, not a format change.

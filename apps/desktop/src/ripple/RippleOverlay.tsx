@@ -1,12 +1,18 @@
 /**
  * The Ripple tool on the field (docs/timeline/ui.md UI-29): the swipe, the count each performer
- * leaves on under their dot (as you swipe, on each one it has passed), and the bar with the only two
- * numbers a ripple has: counts apart, and counts each.
+ * leaves on under their dot (as you swipe, on each one it has passed), and the bar with a ripple's
+ * numbers, or those of the performers picked from it.
  */
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { T, useTranslate } from "@tolgee/react";
-import { MinusIcon, PlusIcon, TrashIcon } from "@phosphor-icons/react";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+    MinusIcon,
+    PlusIcon,
+    ShuffleIcon,
+    TrashIcon,
+} from "@phosphor-icons/react";
 import {
     Divider,
     EditorButton,
@@ -25,15 +31,27 @@ import {
     countOn,
     DEFAULT_RIPPLE,
     firstCount,
+    joinSteps,
     rippleWindows,
 } from "@/timeline/moveRipple";
 import {
+    readCircle,
     readSwipe,
     useRippleStore,
     type RippleDraft,
     type RippleTarget,
 } from "./rippleStore";
-import { canStepRipple, draftOf, shownCounts } from "./rippleCommands";
+import {
+    canShuffleRipple,
+    canStepPicked,
+    canStepRipple,
+    draftOf,
+    pickEveryone,
+    shownCounts,
+    shownPicked,
+    togetherNow,
+} from "./rippleCommands";
+import { selectById } from "./rippleSelect";
 import type { XY } from "./rippleSwipe";
 
 const INK = "#1c1f26";
@@ -54,28 +72,41 @@ function leavingBeats({
     step: number;
     reach: number;
 }): ReadonlyMap<number, number> {
-    const none = new Map<number, number>();
-    if (!target) return none;
+    if (!target) return new Map();
     const { ripple } = target;
-    const start = ripple?.start ?? firstCount(target.box);
-    const gap = draft?.gap ?? ripple?.gap ?? DEFAULT_RIPPLE.gap;
-    const counts = draft?.counts ?? ripple?.counts ?? DEFAULT_RIPPLE.counts;
-    let order: readonly (readonly number[])[];
-    if (swipe) {
-        const read = readSwipe(target, swipe, step, reach);
-        if (!read) return none;
-        order = read.steps.slice(0, read.passed).map((s) => s.ids);
-    } else {
-        if (!ripple) return none;
-        // Uneven counts are shown as they are until a step evens them out
-        if (!draft && ripple.gap === null) return ripple.leaves;
-        order = ripple.order;
+    if (!swipe || readCircle(target, swipe, step, reach)) {
+        const now = new Map(
+            [...target.windows]
+                .filter(([, w]) => w.rippled)
+                .map(([id, w]) => [id, w.start]),
+        );
+        for (const [id, w] of ripple?.windows ?? []) now.set(id, w.start);
+        for (const [id, w] of draft?.windows ?? []) now.set(id, w.start);
+        return now;
     }
+    const read = readSwipe(target, swipe, step, reach);
+    if (!read) return new Map();
+    const passed = new Set(
+        read.steps.slice(0, read.passed).flatMap((s) => s.ids),
+    );
+    const windows = rippleWindows(
+        joinSteps(
+            read.steps.map((s) => s.ids),
+            togetherNow(target),
+        ),
+        {
+            start: ripple?.start ?? firstCount(target.box),
+            // Everyone in one step tells no gap, and a new order starts even
+            gap:
+                (ripple && ripple.order.length > 1 ? ripple.gap : null) ??
+                DEFAULT_RIPPLE.gap,
+            counts: ripple?.counts ?? DEFAULT_RIPPLE.counts,
+        },
+    );
     return new Map(
-        [...rippleWindows(order, { start, gap, counts })].map(([id, w]) => [
-            id,
-            w.start,
-        ]),
+        [...windows]
+            .filter(([id]) => passed.has(id))
+            .map(([id, w]) => [id, w.start]),
     );
 }
 
@@ -130,7 +161,8 @@ export function RippleOverlay({
             if (
                 !placed.some(
                     (o) =>
-                        Math.abs(o.x - at.x) < countWidth(text) &&
+                        Math.abs(o.x - at.x) <
+                            (countWidth(o.text) + countWidth(text)) / 2 &&
                         Math.abs(o.y - y) < COUNT_HEIGHT,
                 )
             )
@@ -138,6 +170,12 @@ export function RippleOverlay({
         }
         return placed;
     }, [marchers, version, beats, boxes, view]);
+
+    const circled =
+        swipe !== null &&
+        target !== null &&
+        readCircle(target, swipe, stepPx, sweepTolerance(stepPx, view.zoom)) !==
+            null;
 
     if (!on) return null;
     const drawn = swipe?.map((p) => fieldToElement(view, p.x, p.y));
@@ -151,8 +189,11 @@ export function RippleOverlay({
                 {drawn && drawn.length > 1 && (
                     <polyline
                         points={drawn.map((p) => `${p.x},${p.y}`).join(" ")}
-                        fill="none"
-                        className="stroke-accent"
+                        className={
+                            circled
+                                ? "stroke-accent fill-accent/15"
+                                : "stroke-accent fill-none"
+                        }
                         strokeWidth={3}
                         strokeLinecap="round"
                         strokeLinejoin="round"
@@ -195,73 +236,39 @@ export function RippleOverlay({
 
 const countWidth = (text: string): number => 10 + text.length * 7;
 
-/** What to do, and once they ripple, the two counts to change; Done for touch, which has no Escape */
+/**
+ * What to do; once they ripple, how many leave at a time, how far apart, and for how long; and for
+ * those picked, the counts they leave and arrive on. Done for touch, which has no Escape.
+ */
 function RippleBar({ target }: { target: RippleTarget | null }) {
     const layerRef = useFieldLayerRef<HTMLDivElement>();
     const { t } = useTranslate();
-    // Read again as a count is stepped
-    useRippleStore((s) => s.draft);
-    const shown = shownCounts();
+    // Read again as a count is stepped, or others are picked
+    useRippleStore(useShallow((s) => [s.draft, s.picked, s.plan]));
+    const counts = shownCounts();
+    const picked = shownPicked();
     return (
         <div
-            className={`${EDITOR_BAR} text-body text-text touch:z-30 pointer-events-auto absolute top-[calc(var(--field-top-inset,0px)+12px)] left-1/2 z-10 -translate-x-1/2 gap-6 whitespace-nowrap`}
+            className={`${EDITOR_BAR} text-body text-text touch:z-30 pointer-events-auto absolute top-[calc(var(--field-top-inset,0px)+12px)] left-1/2 z-10 w-max max-w-[calc(100%-112px)] -translate-x-1/2 gap-6 whitespace-nowrap`}
             ref={layerRef}
             data-testid="ripple-bar"
             data-field-layer="task"
         >
-            {shown ? (
-                <>
-                    <Stepper
-                        value={shown.gap}
-                        less="rippleLessApart"
-                        more="rippleMoreApart"
-                        lessLabel={t("actions.ripple.lessApart")}
-                        moreLabel={t("actions.ripple.moreApart")}
-                        canLess={canStepRipple("gap", -1)}
-                        canMore={canStepRipple("gap", 1)}
-                        testId="ripple-gap"
-                    >
-                        <T
-                            keyName="ripple.countsApart"
-                            params={{ count: shown.gap ?? 2 }}
-                        />
-                    </Stepper>
-                    <Divider />
-                    <Stepper
-                        value={shown.counts}
-                        less="rippleFewerCounts"
-                        more="rippleMoreCounts"
-                        lessLabel={t("actions.ripple.fewerCounts")}
-                        moreLabel={t("actions.ripple.moreCounts")}
-                        canLess={canStepRipple("counts", -1)}
-                        canMore={canStepRipple("counts", 1)}
-                        testId="ripple-counts"
-                    >
-                        <T
-                            keyName="ripple.countsEach"
-                            params={{ count: shown.counts ?? 2 }}
-                        />
-                    </Stepper>
-                    <Divider />
-                    <IconButton
-                        label={t("actions.ripple.remove")}
-                        action="shapeRemoveLastPoint"
-                        onClick={() => runAction("removeRipple")}
-                        className="touch:min-h-44 touch:min-w-44"
-                        testId="ripple-remove"
-                    >
-                        <TrashIcon size={14} />
-                    </IconButton>
-                </>
-            ) : (
-                <span className="px-4" data-testid="ripple-hint">
-                    {target?.noneCan ? (
-                        <T keyName="ripple.noneCan" />
-                    ) : (
-                        <T keyName="ripple.hint" />
-                    )}
-                </span>
-            )}
+            <div className="flex flex-wrap items-center justify-center gap-6">
+                {counts ? (
+                    <WholeCounts counts={counts} />
+                ) : picked ? (
+                    <PickedCounts picked={picked} hint={!target?.ripple} />
+                ) : (
+                    <span className="px-4" data-testid="ripple-hint">
+                        {target?.noneCan ? (
+                            <T keyName="ripple.noneCan" />
+                        ) : (
+                            <T keyName="ripple.hint" />
+                        )}
+                    </span>
+                )}
+            </div>
             <EditorButton
                 onClick={() => runAction("applyShape")}
                 testId="ripple-done"
@@ -270,6 +277,168 @@ function RippleBar({ target }: { target: RippleTarget | null }) {
                 {t("ripple.doneButton")}
             </EditorButton>
         </div>
+    );
+}
+
+function WholeCounts({
+    counts,
+}: {
+    counts: NonNullable<ReturnType<typeof shownCounts>>;
+}) {
+    const { t } = useTranslate();
+    return (
+        <>
+            <Stepper
+                value={counts.together}
+                less="rippleFewerTogether"
+                more="rippleMoreTogether"
+                lessLabel={t("actions.ripple.fewerTogether")}
+                moreLabel={t("actions.ripple.moreTogether")}
+                canLess={canStepRipple("together", -1)}
+                canMore={canStepRipple("together", 1)}
+                testId="ripple-together"
+            >
+                <T keyName="ripple.atATime" />
+            </Stepper>
+            <Divider />
+            <Stepper
+                value={counts.gap}
+                less="rippleLessApart"
+                more="rippleMoreApart"
+                lessLabel={t("actions.ripple.lessApart")}
+                moreLabel={t("actions.ripple.moreApart")}
+                canLess={canStepRipple("gap", -1)}
+                canMore={canStepRipple("gap", 1)}
+                testId="ripple-gap"
+            >
+                <T
+                    keyName="ripple.countsApart"
+                    params={{ count: counts.gap ?? 2 }}
+                />
+            </Stepper>
+            <Divider />
+            <Stepper
+                value={counts.counts}
+                less="rippleFewerCounts"
+                more="rippleMoreCounts"
+                lessLabel={t("actions.ripple.fewerCounts")}
+                moreLabel={t("actions.ripple.moreCounts")}
+                canLess={canStepRipple("counts", -1)}
+                canMore={canStepRipple("counts", 1)}
+                testId="ripple-counts"
+            >
+                <T
+                    keyName="ripple.countsEach"
+                    params={{ count: counts.counts ?? 2 }}
+                />
+            </Stepper>
+            <Divider />
+            <span className="flex items-center gap-2">
+                <IconButton
+                    label={t("actions.ripple.shuffle")}
+                    action="shuffleRipple"
+                    disabled={!canShuffleRipple()}
+                    onClick={() => runAction("shuffleRipple")}
+                    className={TOUCH}
+                    testId="ripple-shuffle"
+                >
+                    <ShuffleIcon size={14} />
+                </IconButton>
+                <RemoveButton label={t("actions.ripple.remove")} />
+            </span>
+        </>
+    );
+}
+
+function PickedCounts({
+    picked,
+    hint,
+}: {
+    picked: NonNullable<ReturnType<typeof shownPicked>>;
+    /** They are in no ripple yet, so a swipe is the other thing to do */
+    hint: boolean;
+}) {
+    const { t } = useTranslate();
+    const queryClient = useQueryClient();
+    return (
+        <>
+            {hint ? (
+                <span className="px-4" data-testid="ripple-hint">
+                    <T keyName="ripple.hintSelected" />
+                </span>
+            ) : (
+                <span className="px-4" data-testid="ripple-picked">
+                    <T
+                        keyName="ripple.picked"
+                        params={{ count: picked.count }}
+                    />
+                </span>
+            )}
+            {!hint && <Divider />}
+            <Stepper
+                value={picked.leave}
+                less="rippleLeaveSooner"
+                more="rippleLeaveLater"
+                lessLabel={t("actions.ripple.leaveSooner")}
+                moreLabel={t("actions.ripple.leaveLater")}
+                canLess={canStepPicked("leave", -1)}
+                canMore={canStepPicked("leave", 1)}
+                testId="ripple-leave"
+                labelFirst
+            >
+                <T keyName="ripple.leaveOn" />
+            </Stepper>
+            <Divider />
+            <Stepper
+                value={picked.arrive}
+                less="rippleArriveSooner"
+                more="rippleArriveLater"
+                lessLabel={t("actions.ripple.arriveSooner")}
+                moreLabel={t("actions.ripple.arriveLater")}
+                canLess={canStepPicked("arrive", -1)}
+                canMore={canStepPicked("arrive", 1)}
+                testId="ripple-arrive"
+                labelFirst
+            >
+                <T keyName="ripple.arriveOn" />
+            </Stepper>
+            {!hint && (
+                <>
+                    <Divider />
+                    <span className="flex items-center gap-2">
+                        <RemoveButton label={t("ripple.removePicked")} />
+                        <IconButton
+                            label={t("ripple.everyoneTip")}
+                            onClick={() =>
+                                void pickEveryone((ids) =>
+                                    selectById(queryClient, ids),
+                                )
+                            }
+                            className={`${TOUCH} px-6`}
+                            testId="ripple-everyone"
+                        >
+                            {t("ripple.everyone")}
+                        </IconButton>
+                    </span>
+                </>
+            )}
+        </>
+    );
+}
+
+const TOUCH = "touch:min-h-44 touch:min-w-44";
+
+function RemoveButton({ label }: { label: string }) {
+    return (
+        <IconButton
+            label={label}
+            action="shapeRemoveLastPoint"
+            onClick={() => runAction("removeRipple")}
+            className={TOUCH}
+            testId="ripple-remove"
+        >
+            <TrashIcon size={14} />
+        </IconButton>
     );
 }
 
@@ -283,6 +452,7 @@ function Stepper({
     canLess,
     canMore,
     testId,
+    labelFirst = false,
     children,
 }: {
     /** `null`: they differ */
@@ -294,15 +464,17 @@ function Stepper({
     canLess: boolean;
     canMore: boolean;
     testId: string;
+    labelFirst?: boolean;
     children: ReactNode;
 }) {
     return (
         <span className="flex items-center gap-2" data-testid={testId}>
+            {labelFirst && <span className="pr-2 pl-4">{children}</span>}
             <IconButton
                 label={lessLabel}
                 disabled={!canLess}
                 onClick={() => runAction(less)}
-                className="touch:min-h-44 touch:min-w-44"
+                className={TOUCH}
                 testId={`${testId}-less`}
             >
                 <MinusIcon size={14} />
@@ -314,12 +486,12 @@ function Stepper({
                 label={moreLabel}
                 disabled={!canMore}
                 onClick={() => runAction(more)}
-                className="touch:min-h-44 touch:min-w-44"
+                className={TOUCH}
                 testId={`${testId}-more`}
             >
                 <PlusIcon size={14} />
             </IconButton>
-            <span className="pl-2">{children}</span>
+            {!labelFirst && <span className="pl-2">{children}</span>}
         </span>
     );
 }

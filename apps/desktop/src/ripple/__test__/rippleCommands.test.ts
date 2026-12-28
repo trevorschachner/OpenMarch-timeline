@@ -2,16 +2,29 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     closeRipple,
     openRipple,
+    setRipplePicked,
     setRippleTarget,
     useRippleStore,
     type RippleTarget,
 } from "../rippleStore";
 import {
+    canStepPicked,
+    canStepRipple,
     dropRippleDraft,
+    pickByTap,
+    pickEveryone,
     RIPPLE_DRAFT_MS,
+    rippleBySwipe,
     shownCounts,
+    shownPicked,
+    shuffleRipple,
+    stepPicked,
     stepRipple,
+    writeRippleDraft,
 } from "../rippleCommands";
+import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import { joinSteps, readRipple, rippleWindows } from "@/timeline/moveRipple";
+import type { RippleWindow } from "@/timeline/moveRipple";
 
 const { rippleMoves } = vi.hoisted(() => ({ rippleMoves: vi.fn() }));
 vi.mock("@/db-functions/moveRipple", () => ({
@@ -30,26 +43,74 @@ vi.mock("@/timeline/timelineStore", async (original) => ({
     timelineResolverSettled: () => Promise.resolve(),
 }));
 
-/** The tool on ripple `timelineId`, of performers `ids` leaving from `start` */
-const onRipple = (
+type Windows = ReadonlyMap<number, RippleWindow>;
+
+/** The tool on ripple `timelineId` with these counts, about `ids` (none: everyone) */
+const onWindows = (
     timelineId: number,
     start: number,
-    ids: readonly number[],
-): RippleTarget => ({
-    box: { start, end: start + 8 } as RippleTarget["box"],
-    at: new Map(),
-    ids: [],
-    noneCan: false,
-    ripple: {
+    windows: Windows,
+    ids: readonly number[] = [],
+): RippleTarget => {
+    const ripple =
+        windows.size === 0
+            ? null
+            : {
+                  ...readRipple(
+                      [...windows].map(([marcherId, w]) => ({
+                          marcherId,
+                          ...w,
+                      })),
+                  )!,
+                  timelineId,
+              };
+    return {
+        box: { start, end: start + 16 } as RippleTarget["box"],
+        at: new Map(
+            Array.from({ length: 8 }, (_, i) => [i + 1, { x: i * 40, y: 0 }]),
+        ),
+        ids,
+        noneCan: false,
+        ripple:
+            ripple && (ids.length === 0 || ids.some((id) => windows.has(id)))
+                ? ripple
+                : null,
+        join: ripple,
+        windows: new Map(
+            Array.from({ length: 8 }, (_, i) => {
+                const w = windows.get(i + 1);
+                return [
+                    i + 1,
+                    {
+                        ...(w ?? { start, end: start + 16 }),
+                        rippled: w !== undefined,
+                    },
+                ];
+            }),
+        ),
+    };
+};
+
+/** The tool on ripple `timelineId`, of performers `ids` a count apart, four each, from `start` */
+const onRipple = (timelineId: number, start: number, ids: readonly number[]) =>
+    onWindows(
         timelineId,
-        order: ids.map((id) => [id]),
-        leaves: new Map(),
         start,
-        end: start + 8,
-        gap: 1,
-        counts: 4,
-    },
-});
+        rippleWindows(
+            ids.map((id) => [id]),
+            { start, gap: 1, counts: 4 },
+        ),
+    );
+
+/** What was written last, as leave and arrive counts of the page from `start` */
+const written = (start = 9) =>
+    Object.fromEntries(
+        [...(rippleMoves.mock.lastCall![0].windows as Windows)].map(
+            ([id, w]) => [id, [w.start - start + 1, w.end - start + 1]],
+        ),
+    );
+
+const settle = () => vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
 
 describe("stepping a ripple's counts", () => {
     beforeEach(() => {
@@ -74,10 +135,7 @@ describe("stepping a ripple's counts", () => {
         expect(shownCounts()).toMatchObject({ gap: 1, counts: 6 });
         await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
         expect(rippleMoves).toHaveBeenCalledTimes(1);
-        expect(rippleMoves.mock.lastCall![0]).toMatchObject({
-            order: [[1], [2]],
-            timing: { start: 9, gap: 1, counts: 6 },
-        });
+        expect(written()).toEqual({ 1: [1, 7], 2: [2, 8] });
         expect(useRippleStore.getState().draft).toBeNull();
     });
 
@@ -86,9 +144,9 @@ describe("stepping a ripple's counts", () => {
         setRippleTarget(onRipple(2, 17, [3, 4]));
         expect(shownCounts()).toMatchObject({ counts: 4 });
         await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
-        expect(rippleMoves.mock.calls.map(([args]) => args)).toMatchObject([
-            { box: { start: 9 }, order: [[1], [2]], timing: { counts: 5 } },
-        ]);
+        expect(rippleMoves).toHaveBeenCalledTimes(1);
+        expect(rippleMoves.mock.lastCall![0].box.start).toBe(9);
+        expect(written()).toEqual({ 1: [1, 6], 2: [2, 7] });
         expect(useRippleStore.getState().draft).toBeNull();
     });
 
@@ -97,9 +155,314 @@ describe("stepping a ripple's counts", () => {
         setRippleTarget(onRipple(2, 17, [3, 4]));
         stepRipple("gap", 1);
         await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
-        expect(rippleMoves.mock.calls.map(([args]) => args)).toMatchObject([
-            { box: { start: 9 }, timing: { gap: 1, counts: 5 } },
-            { box: { start: 17 }, timing: { gap: 2, counts: 4 } },
+        expect(
+            rippleMoves.mock.calls.map(([args]) => [
+                args.box.start,
+                args.windows,
+            ]),
+        ).toEqual([
+            [9, rippleWindows([[1], [2]], { start: 9, gap: 1, counts: 5 })],
+            [17, rippleWindows([[3], [4]], { start: 17, gap: 2, counts: 4 })],
         ]);
+    });
+
+    it("sends them by twos, and back to one by one, in the order they were", async () => {
+        setRippleTarget(onRipple(1, 9, [4, 3, 2, 1]));
+        stepRipple("together", 1);
+        expect(shownCounts()).toMatchObject({ together: 2, gap: 1 });
+        await settle();
+        expect(written()).toEqual({
+            4: [1, 5],
+            3: [1, 5],
+            2: [2, 6],
+            1: [2, 6],
+        });
+        // As the show reads now: who was first of each two can't be told from it
+        setRippleTarget(onWindows(1, 9, rippleMoves.mock.lastCall![0].windows));
+        stepRipple("together", -1);
+        await settle();
+        expect(written()).toEqual({
+            4: [1, 5],
+            3: [2, 6],
+            2: [3, 7],
+            1: [4, 8],
+        });
+    });
+
+    it("has no counts apart, and no more at a time, once everyone goes together", () => {
+        setRippleTarget(onRipple(1, 9, [1, 2]));
+        stepRipple("together", 1);
+        expect(canStepRipple("together", 1)).toBe(false);
+        expect(canStepRipple("gap", 1)).toBe(false);
+        expect(canStepRipple("together", -1)).toBe(true);
+    });
+
+    it("shuffles who goes when, as many at a time and as far apart", async () => {
+        const ids = [1, 2, 3, 4, 5, 6];
+        setRippleTarget(
+            onWindows(
+                1,
+                9,
+                rippleWindows(
+                    joinSteps(
+                        ids.map((id) => [id]),
+                        2,
+                    ),
+                    { start: 9, gap: 2, counts: 4 },
+                ),
+            ),
+        );
+        shuffleRipple(() => 0);
+        expect(shownCounts()).toEqual({ together: 2, gap: 2, counts: 4 });
+        await settle();
+        const now = written();
+        expect(Object.keys(now).map(Number)).toEqual(ids);
+        expect(Object.values(now).sort((a, b) => a[0]! - b[0]!)).toEqual([
+            [1, 5],
+            [1, 5],
+            [3, 7],
+            [3, 7],
+            [5, 9],
+            [5, 9],
+        ]);
+        expect(now).not.toEqual({
+            1: [1, 5],
+            2: [1, 5],
+            3: [3, 7],
+            4: [3, 7],
+            5: [5, 9],
+            6: [5, 9],
+        });
+    });
+});
+
+describe("while counts are being written", () => {
+    /** Lets the write under way land */
+    let land: () => void;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        useTimelineSelectionStore.setState({
+            selection: { kind: "range", start: 9, end: 25 },
+        });
+        rippleMoves.mockReset().mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    land = () =>
+                        resolve({
+                            timelineId: 1,
+                            marcherIds: [1, 2],
+                            ripple: { start: 9, end: 17, order: [[1], [2]] },
+                        });
+                }),
+        );
+        openRipple();
+        setRippleTarget(onRipple(1, 9, [1, 2, 3, 4]));
+    });
+    afterEach(() => {
+        dropRippleDraft();
+        closeRipple();
+        vi.useRealTimers();
+    });
+
+    it("writes them once, though the tool is put away or another picked meanwhile", async () => {
+        stepRipple("counts", 1);
+        await settle();
+        const picked = pickByTap(
+            { x: 0, y: 0 },
+            { step: 10, reach: 10 },
+            vi.fn(),
+        );
+        void writeRippleDraft();
+        await vi.advanceTimersByTimeAsync(0);
+        land();
+        await picked;
+        expect(rippleMoves).toHaveBeenCalledTimes(1);
+        expect(useRippleStore.getState()).toMatchObject({
+            draft: null,
+            writing: null,
+        });
+    });
+
+    it("drops a swipe drawn on a page the tool has left since", async () => {
+        stepRipple("counts", 1);
+        const swiped = rippleBySwipe(
+            [
+                { x: 0, y: 0 },
+                { x: 70, y: 0 },
+                { x: 140, y: 0 },
+            ],
+            { step: 10, reach: 10 },
+            vi.fn(),
+        );
+        await vi.advanceTimersByTimeAsync(0);
+        useTimelineSelectionStore.setState({
+            selection: { kind: "range", start: 25, end: 41 },
+        });
+        setRippleTarget(onRipple(2, 25, [1, 2, 3, 4]));
+        land();
+        await swiped;
+        expect(rippleMoves).toHaveBeenCalledTimes(1);
+        expect(rippleMoves.mock.lastCall![0].box.start).toBe(9);
+    });
+
+    it("still knows the order inside each group after the counts are undone", async () => {
+        const ONE_BY_ONE = onRipple(1, 9, [4, 3, 2, 1]);
+        setRippleTarget(ONE_BY_ONE);
+        stepRipple("together", 1);
+        await settle();
+        land();
+        await vi.advanceTimersByTimeAsync(0);
+        const byTwos = onWindows(
+            1,
+            9,
+            rippleMoves.mock.lastCall![0].windows as Windows,
+        );
+        setRippleTarget(byTwos);
+        stepRipple("counts", 1);
+        await settle();
+        land();
+        await vi.advanceTimersByTimeAsync(0);
+        // Undone: by twos, four counts each again
+        setRippleTarget(byTwos);
+        expect(canStepRipple("together", -1)).toBe(true);
+        stepRipple("together", -1);
+        await settle();
+        expect(written()).toEqual({
+            4: [1, 5],
+            3: [2, 6],
+            2: [3, 7],
+            1: [4, 8],
+        });
+    });
+});
+
+describe("the counts of those picked", () => {
+    const LINE = rippleWindows([[1], [2], [3], [4]], {
+        start: 9,
+        gap: 1,
+        counts: 4,
+    });
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        rippleMoves.mockReset().mockResolvedValue({
+            timelineId: 1,
+            marcherIds: [1],
+            ripple: { start: 9, end: 17 },
+        });
+        openRipple();
+    });
+    afterEach(() => {
+        dropRippleDraft();
+        closeRipple();
+        vi.useRealTimers();
+    });
+
+    it("brings them together at the first press, then moves them as one, and leaves the rest", async () => {
+        setRippleTarget(onWindows(1, 9, LINE, [2, 3]));
+        expect(shownCounts()).toBeNull();
+        expect(shownPicked()).toEqual({ count: 2, leave: null, arrive: null });
+        stepPicked("leave", 1);
+        expect(shownPicked()).toMatchObject({ leave: 2, arrive: 6 });
+        stepPicked("leave", 1);
+        stepPicked("arrive", 1);
+        expect(shownPicked()).toMatchObject({ leave: 3, arrive: 8 });
+        await settle();
+        expect(rippleMoves).toHaveBeenCalledTimes(1);
+        expect(written()).toEqual({
+            1: [1, 5],
+            2: [3, 8],
+            3: [3, 8],
+            4: [4, 8],
+        });
+    });
+
+    it("brings them together though one of them happens to arrive on the flag", () => {
+        const late = rippleWindows([[1], [2]], {
+            start: 20,
+            gap: 1,
+            counts: 4,
+        });
+        setRippleTarget(onWindows(1, 9, late, [1, 2]));
+        setRipplePicked([1, 2]);
+        stepPicked("leave", 1);
+        expect(shownPicked()).toMatchObject({ leave: 12, arrive: 16 });
+    });
+
+    it("lets everyone arrive together though they leave one by one", async () => {
+        setRippleTarget(onWindows(1, 9, LINE, [1, 2, 3, 4]));
+        setRipplePicked([1, 2, 3, 4]);
+        stepPicked("arrive", 1);
+        await settle();
+        expect(written()).toEqual({
+            1: [1, 8],
+            2: [2, 8],
+            3: [3, 8],
+            4: [4, 8],
+        });
+    });
+
+    it("lets some who ripple in nothing yet leave late and still arrive with the page, in the page's ripple", async () => {
+        setRippleTarget(onWindows(1, 9, LINE, [7, 8]));
+        expect(shownPicked()).toMatchObject({ leave: 1, arrive: 17 });
+        stepPicked("leave", 1);
+        stepPicked("leave", 1);
+        await settle();
+        expect(written()).toEqual({
+            1: [1, 5],
+            2: [2, 6],
+            3: [3, 7],
+            4: [4, 8],
+            7: [3, 17],
+            8: [3, 17],
+        });
+    });
+
+    it("keeps at least a count to move, and starts no sooner than the show", () => {
+        setRippleTarget(
+            onWindows(1, 1, new Map([[1, { start: 1, end: 2 }]]), [1]),
+        );
+        setRipplePicked([1]);
+        expect(canStepPicked("leave", -1)).toBe(false);
+        expect(canStepPicked("arrive", -1)).toBe(false);
+        expect(canStepPicked("leave", 1)).toBe(true);
+    });
+
+    it("is about whoever is tapped, and on empty field about everyone again", async () => {
+        const select = vi.fn();
+        setRippleTarget(onWindows(1, 9, LINE));
+        await pickByTap({ x: 42, y: 3 }, { step: 10, reach: 10 }, select);
+        expect(select).toHaveBeenLastCalledWith([2]);
+        setRippleTarget(onWindows(1, 9, LINE, [2]));
+        await pickByTap({ x: 60, y: 90 }, { step: 10, reach: 10 }, select);
+        expect(select).toHaveBeenLastCalledWith([1, 2, 3, 4]);
+    });
+
+    it("writes one group's counts before the next group is picked", async () => {
+        const select = vi.fn();
+        setRippleTarget(onWindows(1, 9, LINE, [1]));
+        stepPicked("leave", 1);
+        await rippleBySwipe(
+            [
+                { x: 60, y: -20 },
+                { x: 140, y: -20 },
+                { x: 140, y: 20 },
+                { x: 60, y: 20 },
+                { x: 60, y: -16 },
+            ],
+            { step: 10, reach: 10 },
+            select,
+        );
+        expect(written()).toMatchObject({ 1: [2, 6] });
+        expect(rippleMoves).toHaveBeenCalledTimes(1);
+        expect(select).toHaveBeenLastCalledWith([3, 4]);
+    });
+
+    it("goes back to nobody when nothing ripples", async () => {
+        const select = vi.fn();
+        setRippleTarget(onWindows(1, 9, new Map(), [2]));
+        await pickEveryone(select);
+        expect(select).toHaveBeenLastCalledWith([]);
     });
 });

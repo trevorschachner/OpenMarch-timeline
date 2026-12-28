@@ -128,3 +128,102 @@ export function swipedOver(
             }
     return out;
 }
+
+/** Whether `p` is inside the loop `points` closes */
+function inside(points: readonly XY[], p: XY): boolean {
+    const above = (q: XY): boolean => q.y > p.y;
+    let odd = false;
+    for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const a = points[i]!;
+        const b = points[j]!;
+        if (
+            above(a) !== above(b) &&
+            p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x
+        )
+            odd = !odd;
+    }
+    return odd;
+}
+
+/** The gap a loop may leave between its ends, as a part of its length */
+const LOOP_GAP = 0.25;
+/** Fewer than this don't make a ring to swipe round */
+const RING = 4;
+/** How near a swipe goes to performers, on average, as a part of its reach */
+const ALONG = 0.6;
+
+/** How far `p` is from the line `points` draw */
+const offLine = (points: readonly XY[], p: XY): number => {
+    let best = Infinity;
+    for (let i = 1; i < points.length; i++)
+        best = Math.min(best, nearestOn(points[i - 1]!, points[i]!, p).off);
+    return best;
+};
+
+/** Whether the loop `points` runs through all of `ring`, one after another the whole way round */
+function goesAlong(
+    points: readonly XY[],
+    ring: readonly XY[],
+    reach: number,
+): boolean {
+    if (ring.length < RING) return false;
+    const offs = ring.map((p) => offLine(points, p));
+    if (offs.some((off) => off > reach)) return false;
+    if (offs.reduce((a, b) => a + b, 0) / offs.length > reach * ALONG)
+        return false;
+    const length =
+        swipeLength(points) + distance(points[points.length - 1]!, points[0]!);
+    const stops = ring.map((p) => alongSwipe(points, p)).sort((a, b) => a - b);
+    const longest = stops.reduce(
+        (most, at, i) =>
+            Math.max(most, at - (stops[i - 1] ?? stops.at(-1)! - length)),
+        0,
+    );
+    // Beside only one side of the loop, or two, there is a long way with nobody
+    return longest <= (2 * length) / ring.length;
+}
+
+/**
+ * Who a drag circles, or `null` for a swipe. It circles when it comes back to about where it began
+ * with someone inside. A swipe round a ring of performers, or down one rank and back up the next,
+ * does that too, so one that runs through everyone it could be about the whole way round is a
+ * swipe: those selected (`about`), or whoever is inside or passed.
+ */
+export function circledBy(
+    points: readonly XY[],
+    at: ReadonlyMap<number, XY>,
+    reach: number,
+    about: readonly number[] = [],
+): number[] | null {
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (!first || !last || points.length < 3) return null;
+    if (distance(first, last) > swipeLength(points) * LOOP_GAP) return null;
+    const ids = [...at].filter(([, p]) => inside(points, p)).map(([id]) => id);
+    if (ids.length === 0) return null;
+    const passed = swipedOver(points, at, reach);
+    for (const ring of [about, [...new Set([...ids, ...passed.keys()])]])
+        if (
+            goesAlong(
+                points,
+                ring.flatMap((id) => at.get(id) ?? []),
+                reach,
+            )
+        )
+            return null;
+    return ids;
+}
+
+/** The performer nearest to `p`, no further than `reach` from it */
+export function nearestTo(
+    p: XY,
+    at: ReadonlyMap<number, XY>,
+    reach: number,
+): number | null {
+    let best: { id: number; off: number } | null = null;
+    for (const [id, q] of at) {
+        const off = distance(p, q);
+        if (off <= reach && (!best || off < best.off)) best = { id, off };
+    }
+    return best?.id ?? null;
+}

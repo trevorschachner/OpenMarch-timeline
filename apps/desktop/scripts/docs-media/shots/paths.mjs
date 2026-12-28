@@ -316,7 +316,7 @@ const shots = [
         id: "paths-ripple",
         kind: "clip",
         // Page 3, F1–F8 selected: I, a drag from F1 to F8 that numbers them as it passes, then the
-        // ripple plays once and the bar shows its two numbers
+        // ripple plays once and the bar shows its numbers
         async setup({ page }) {
             const { line, gap } = await start(page);
             const now = await flags(page);
@@ -347,6 +347,86 @@ const shots = [
             await film.drag(page, a, b, 1.6);
             // The playback: 11 counts, a count before and one after
             await film.hold(8);
+        },
+    },
+    {
+        id: "paths-ripple-group",
+        kind: "clip",
+        // Page 3, F1–F8 already ripple: a loop round F3 to F6, whose counts the bar then shows, and
+        // presses that have them leave together on 3, then on 4, and arrive on 9
+        async setup({ page }) {
+            const { line, gap } = await start(page);
+            const before = await flags(page);
+            // Without its playback, which the clip isn't about
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            await page.keyboard.press("KeyI");
+            await page.waitForTimeout(400);
+            await page.mouse.move(before[0].x - gap / 2, before[0].y + 4);
+            await page.mouse.down();
+            await page.mouse.move(before[7].x + gap / 2, before[7].y + 4, {
+                steps: 12,
+            });
+            await page.mouse.up();
+            await page.locator('[data-testid="ripple-count"]').nth(7).waitFor();
+            await page.waitForTimeout(400);
+            this.points = { now: await flags(page), gap };
+            const { now } = this.points;
+            const xs = [...line, ...now].map((m) => m.x);
+            const ys = [...line, ...now].map((m) => m.y);
+            return {
+                box: boxOf(
+                    Math.min(480, ...xs.map((x) => x - 2 * gap)),
+                    Math.min(120, ...ys.map((y) => y - 3 * gap)),
+                    Math.max(1000, ...xs.map((x) => x + 2 * gap)),
+                    Math.max(...ys) + 3 * gap,
+                ),
+            };
+        },
+        async perform({ page, film, overlay }) {
+            await film.release();
+            await overlay.enable();
+            const { now, gap } = this.points;
+            const four = now.slice(2, 6);
+            const cx = (four[0].x + four[3].x) / 2;
+            const cy = (four[0].y + four[3].y) / 2;
+            const rx = Math.abs(four[3].x - four[0].x) / 2 + gap / 2;
+            const ry = Math.max(
+                gap * 0.8,
+                Math.abs(four[3].y - four[0].y) / 2 + gap / 2,
+            );
+            const loop = Array.from({ length: 13 }, (_, i) => {
+                const a = -Math.PI * 0.75 + (i / 12) * 2 * Math.PI;
+                return { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
+            });
+            await page.mouse.move(loop[0].x - gap, loop[0].y + 2 * gap);
+            await film.hold(0.6);
+            await film.moveTo(
+                page,
+                { x: loop[0].x - gap, y: loop[0].y + 2 * gap },
+                loop[0],
+                0.5,
+            );
+            await page.mouse.down();
+            for (let i = 1; i < loop.length; i++)
+                await film.moveTo(page, loop[i - 1], loop[i], 0.12);
+            await page.mouse.up();
+            await page.getByTestId("ripple-picked").waitFor();
+            await film.hold(0.6);
+            let at = loop[loop.length - 1];
+            const press = async (testId, times) => {
+                const b = await page.getByTestId(testId).boundingBox();
+                const to = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+                await film.moveTo(page, at, to, 0.6);
+                at = to;
+                for (let i = 0; i < times; i++) {
+                    await page.mouse.down();
+                    await page.mouse.up();
+                    await film.hold(0.6);
+                }
+            };
+            await press("ripple-leave-more", 2);
+            await press("ripple-arrive-more", 1);
+            await film.hold(1.5);
         },
     },
     {

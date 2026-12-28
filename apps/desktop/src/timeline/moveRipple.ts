@@ -71,12 +71,51 @@ export function rippleWindows(
     return out;
 }
 
+/** `steps` with every `together` of them made one, so by twos, threes or ranks they leave at once */
+export const joinSteps = (
+    steps: readonly (readonly number[])[],
+    together: number,
+): number[][] =>
+    Array.from({ length: Math.ceil(steps.length / together) }, (_, i) =>
+        steps.slice(i * together, (i + 1) * together).flat(),
+    );
+
+/** How many leave at a time in `order`, the last few aside; `null` where it differs */
+export function atATime(order: readonly (readonly number[])[]): number | null {
+    const sizes = order.map((step) => step.length);
+    const last = sizes.pop();
+    if (last === undefined) return null;
+    const all = sameOf(sizes);
+    if (sizes.length === 0) return last;
+    return all !== null && last <= all ? all : null;
+}
+
+/** `steps` with its performers dealt out again at random, as many in each step as before */
+export function shuffleSteps(
+    steps: readonly (readonly number[])[],
+    random: () => number = Math.random,
+): number[][] {
+    const ids = steps.flat();
+    for (let i = ids.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+    }
+    let from = 0;
+    return steps.map((step) => ids.slice(from, (from += step.length)));
+}
+
+/** What `values` all are, or `null` where they differ */
+export const sameOf = (values: readonly number[]): number | null =>
+    values.length > 0 && values.every((v) => v === values[0])
+        ? values[0]!
+        : null;
+
 /** A ripple as its rows tell it */
 export interface ReadRipple {
     /** Who leaves together, in the order they leave */
     readonly order: readonly (readonly number[])[];
-    /** The beat each performer leaves on */
-    readonly leaves: ReadonlyMap<number, number>;
+    /** The counts each performer moves over */
+    readonly windows: ReadonlyMap<number, RippleWindow>;
     readonly start: number;
     readonly end: number;
     /** Counts apart, or `null` where they differ */
@@ -96,18 +135,18 @@ export function readRipple(
     ))
         steps.set(row.start, [...(steps.get(row.start) ?? []), row.marcherId]);
     const starts = [...steps.keys()];
-    const same = (values: readonly number[]): number | null =>
-        values.every((v) => v === values[0]) ? values[0]! : null;
     return {
         order: [...steps.values()],
-        leaves: new Map(rows.map((r) => [r.marcherId, r.start])),
+        windows: new Map(
+            rows.map((r) => [r.marcherId, { start: r.start, end: r.end }]),
+        ),
         start: starts[0]!,
         end: Math.max(...rows.map((r) => r.end)),
         gap:
             starts.length === 1
                 ? 0
-                : same(starts.slice(1).map((s, i) => s - starts[i]!)),
-        counts: same(rows.map((r) => r.end - r.start)),
+                : sameOf(starts.slice(1).map((s, i) => s - starts[i]!)),
+        counts: sameOf(rows.map((r) => r.end - r.start)),
     };
 }
 

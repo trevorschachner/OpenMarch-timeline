@@ -1,7 +1,7 @@
 /**
  * The Ripple tool on the field (docs/timeline/ui.md UI-29): while it's on it takes every edit press,
- * and a drag across the performers says who leaves when. Letting go ripples them; a click, or a
- * drag too short to have a direction, does nothing. Mouse, finger and pen draw it alike.
+ * and a drag across the performers says who leaves when. Letting go ripples them, or picks those it
+ * went round; a click picks one, or on empty field everyone again. Mouse, finger and pen alike.
  */
 import type {
     FieldCursor,
@@ -23,11 +23,13 @@ export class RippleSwipeMode implements FieldMode {
     private drawnOn = "";
 
     /**
-     * @param finish ripples them by the swipe drawn
+     * @param finish ripples them by the swipe drawn, or picks those it circles
+     * @param tap picks whoever was clicked
      * @param began a swipe began: what plays stops, so it's drawn over performers standing still
      */
     constructor(
         private readonly finish: (swipe: readonly XY[]) => void,
+        private readonly tap: (at: XY) => void = () => {},
         private readonly began: () => void = () => {},
     ) {}
 
@@ -62,7 +64,8 @@ export class RippleSwipeMode implements FieldMode {
         this.cancel();
         // Gone to another page meanwhile: it was drawn over where they stood on this one
         if (this.drawnOn !== editWindow()) return;
-        if (click === null && swipe.length > 2) this.finish(swipe);
+        if (click !== null) this.tap(pointer.field);
+        else if (swipe.length > 2) this.finish(swipe);
     }
 
     cancel(): void {

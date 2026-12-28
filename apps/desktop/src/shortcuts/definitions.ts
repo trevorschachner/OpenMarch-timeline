@@ -1998,8 +1998,8 @@ const STATIC_ACTIONS = {
         ignoreRepeat: true,
     },
 
-    // UI-29: performers leave a page one after another. The tool, and its two counts and way out
-    // while it's on: the bar on the field has them, so the palette lists only the tool and Remove
+    // UI-29: performers leave a page one after another. The tool, and its counts and way out while
+    // it's on: the bar on the field has them, so the palette lists only the tool, Shuffle and Remove
     ripple: {
         labelKey: "actions.ripple.ripple",
         keywordsKey: "actions.ripple.keywords",
@@ -2007,6 +2007,20 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: ["I"],
         ignoreRepeat: true,
+    },
+    rippleMoreTogether: {
+        labelKey: "actions.ripple.moreTogether",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleFewerTogether: {
+        labelKey: "actions.ripple.fewerTogether",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
     },
     rippleMoreApart: {
         labelKey: "actions.ripple.moreApart",
@@ -2035,6 +2049,41 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
         hiddenFromPalette: true,
+    },
+    rippleLeaveLater: {
+        labelKey: "actions.ripple.leaveLater",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleLeaveSooner: {
+        labelKey: "actions.ripple.leaveSooner",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleArriveLater: {
+        labelKey: "actions.ripple.arriveLater",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleArriveSooner: {
+        labelKey: "actions.ripple.arriveSooner",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    shuffleRipple: {
+        labelKey: "actions.ripple.shuffle",
+        keywordsKey: "actions.ripple.shuffleKeywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
     },
     removeRipple: {
         labelKey: "actions.ripple.remove",

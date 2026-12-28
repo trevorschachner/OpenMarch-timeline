@@ -13,8 +13,10 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 
 // The Ripple tool (docs/timeline/ui.md UI-29): Ripple (I) on, a swipe across a line of performers
 // sends them to the page one after another, a count apart and four counts each, and plays it. The
-// bar on the field changes those two counts, swiping the other way turns it round, Remove ripple
-// puts everyone back with the page, and each is one undo step. A finger does the same.
+// bar on the field changes those two counts and how many leave at a time, Shuffle deals them out
+// again, swiping the other way turns it round, Remove ripple puts everyone back with the page, and
+// each is one undo step. Circling some, or a click on one, is about their counts alone. A finger
+// does the same.
 
 const PAGE_2_START = 32;
 const LINE = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -193,6 +195,157 @@ test("change: Ripple is in the Paths tab beside Follow, and in the menu of the p
     await page.mouse.click(t1.x, t1.y, { button: "right" });
     await page.getByTestId("field-menu-ripple").click();
     await expect(page.getByTestId("ripple-gap")).toContainText("1");
+});
+
+/** A loop round performers `ids`, as screen points */
+const loopRound = async (page: Page, ids: readonly number[]) => {
+    const at = (await drawnMarchers(page))
+        .filter((m) => ids.includes(m.id))
+        .map((m) => m.screen);
+    const x = at.map((p) => p.x);
+    const y = at.map((p) => p.y);
+    const [left, right] = [Math.min(...x) - 12, Math.max(...x) + 12];
+    const [top, bottom] = [Math.min(...y) - 22, Math.max(...y) + 22];
+    return [
+        { x: left, y: top },
+        { x: right, y: top },
+        { x: right, y: bottom },
+        { x: left, y: bottom },
+        { x: left, y: top + 4 },
+    ];
+};
+
+const circle = async (page: Page, ids: readonly number[]) => {
+    const [first, ...rest] = await loopRound(page, ids);
+    await page.mouse.move(first!.x, first!.y);
+    await page.mouse.down();
+    for (const p of rest) await page.mouse.move(p.x, p.y, { steps: 6 });
+    await page.mouse.up();
+};
+
+test("change: they leave by twos and shuffled, and a group circled leaves and arrives on counts of its own", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-hint")).toBeVisible();
+    const { from, to } = await swipeEnds(page);
+    await swipe(page, from, to);
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+
+    // By twos, and back: the order inside each two isn't lost
+    await page.getByTestId("ripple-together-more").click();
+    const byTwos = LINE.map((id) => {
+        const leave = Math.floor((id - 1) / 2);
+        return [leave, leave + 4];
+    });
+    await expect.poll(() => counts(show)).toEqual(byTwos);
+    await expect(page.getByTestId("ripple-together")).toContainText("2");
+    await page.getByTestId("ripple-together-less").click();
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+
+    // Shuffled: the same counts, given to others
+    const sorted = async () =>
+        (await counts(show)).sort((a, b) => a[0]! - b[0]!);
+    await page.getByTestId("ripple-shuffle").click();
+    await expect.poll(() => counts(show)).not.toEqual(rippled(1, 4));
+    expect(await sorted()).toEqual(rippled(1, 4));
+    await expect(page.getByTestId("ripple-gap")).toContainText("1");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+
+    // T3 to T5 circled: the first press has them leave together, on 3, and the next two arrive on 9
+    await waitForIdle(page);
+    await circle(page, [3, 4, 5]);
+    await expect(page.getByTestId("ripple-picked")).toContainText("3 marchers");
+    expect((await readField(page)).selection).toEqual([3, 4, 5]);
+    await page.getByTestId("ripple-leave-more").click();
+    await page.getByTestId("ripple-arrive-more").click();
+    await page.getByTestId("ripple-arrive-more").click();
+    const byHand = rippled(1, 4).map((w, i) =>
+        [2, 3, 4].includes(i) ? [2, 8] : w,
+    );
+    await expect.poll(() => counts(show)).toEqual(byHand);
+    await expect(page.getByTestId("ripple-leave")).toContainText("3");
+    await expect(page.getByTestId("ripple-arrive")).toContainText("9");
+
+    // One tapped, a count later
+    const t8 = (await drawnMarchers(page)).find((m) => m.id === 8)!.screen;
+    await page.mouse.click(t8.x, t8.y);
+    await expect(page.getByTestId("ripple-picked")).toContainText("1 marcher");
+    await page.getByTestId("ripple-leave-more").click();
+    byHand[7] = [8, 12];
+    await expect.poll(() => counts(show)).toEqual(byHand);
+
+    // It goes back with the page, and the rest ripple on
+    await page.getByTestId("ripple-remove").click();
+    await expect.poll(() => counts(show)).toEqual(byHand.slice(0, 7));
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => counts(show)).toEqual(byHand);
+
+    // Everyone again, their counts apart no longer one number
+    await page.getByTestId("ripple-everyone").click();
+    await expect(page.getByTestId("ripple-gap")).toContainText("–");
+    expect((await readField(page)).selection).toEqual(LINE);
+});
+
+test("change: a group circled before anyone ripples gets counts of its own, and the next joins it", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-hint")).toBeVisible();
+    await circle(page, [1, 2, 3, 4]);
+    await expect(page.getByTestId("ripple-leave")).toContainText("1");
+    await page.getByTestId("ripple-leave-more").click();
+    await page.getByTestId("ripple-leave-more").click();
+    await expect
+        .poll(async () => (await counts(show)).map(([leave]) => leave))
+        .toEqual([2, 2, 2, 2]);
+    // Still about their own counts, though they are the whole ripple
+    await expect(page.getByTestId("ripple-leave")).toContainText("3");
+
+    await waitForIdle(page);
+    await circle(page, [5, 6, 7, 8]);
+    await page.getByTestId("ripple-leave-more").click();
+    await expect
+        .poll(async () => (await counts(show)).map(([leave]) => leave))
+        .toEqual([2, 2, 2, 2, 1, 1, 1, 1]);
+    // One ripple, so one bar in the timeline
+    const moves = await show.query<{ n: number }>(
+        `SELECT count(DISTINCT t.timeline_id) AS n FROM timeline_assignments a
+         JOIN timeline_transitions t ON t.id = a.transition_id
+         WHERE a.path_timing IS NOT NULL`,
+    );
+    expect(moves[0]!.n).toBe(1);
+});
+
+test("change: once the ripple has played, those circled are the ones drawn there", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-hint")).toBeVisible();
+    const { from, to } = await swipeEnds(page);
+    await swipe(page, from, to);
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    await expect(page.getByTestId("ripple-count")).toHaveCount(0);
+    await played(page);
+    await circle(page, [3, 4]);
+    await expect(page.getByTestId("ripple-picked")).toContainText("2 marchers");
+    expect((await readField(page)).selection).toEqual([3, 4]);
+    expect(await counts(show)).toEqual(rippled(1, 4));
 });
 
 test.describe("by finger", () => {

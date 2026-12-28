@@ -1,16 +1,23 @@
 ---
 title: Ripple a line
-description: Make marchers leave one after another (a ripple, a wave, a domino, staggered starts), a set number of counts apart, and choose how many counts each one moves.
+description: Make marchers leave one after another (a ripple, a wave, a domino, staggered starts), one by one, in groups or in a random order, and choose the counts they leave and arrive on.
 type: how-to
 covers:
   - apps/desktop/src/ripple
   - apps/desktop/src/db-functions/moveRipple.ts
   - apps/desktop/src/timeline/moveRipple.ts
   - action:ripple
+  - action:rippleMoreTogether
+  - action:rippleFewerTogether
   - action:rippleMoreApart
   - action:rippleLessApart
   - action:rippleMoreCounts
   - action:rippleFewerCounts
+  - action:rippleLeaveLater
+  - action:rippleLeaveSooner
+  - action:rippleArriveLater
+  - action:rippleArriveSooner
+  - action:shuffleRipple
   - action:removeRipple
   - i18n:ripple
   - i18n:timeline.moveClip.ripple
@@ -43,7 +50,7 @@ In a ripple, the marchers of a line don't all step off with the page. The first 
 
 <Media
   id="paths-ripple"
-  alt="Page 3 is selected with flags F1 to F8 in a line. I is pressed, and a drag from F1 to F8 numbers them 1 to 8 as it passes. When it ends, the flags leave for their next spots one after another, F1 first, and a bar over the field reads 1 count apart, 4 counts each."
+  alt="Page 3 is selected with flags F1 to F8 in a line. I is pressed, and a drag from F1 to F8 numbers them 1 to 8 as it passes. When it ends, the flags leave for their next spots one after another, F1 first, and a bar over the field reads 1 at a time, 1 count apart, 4 counts each."
 />
 
 The ripple plays once so you can see it. If marchers were selected, the swipe is about them only. If nobody was, it takes the marchers it passes over.
@@ -54,12 +61,35 @@ Marchers who stand still on the page, follow a leader, or are locked aren't part
 
 ## Change the counts
 
-The bar over the field reads "1 count apart" and "4 counts each" to begin with. Change either number with the buttons beside it:
+The bar over the field reads "1 at a time", "1 count apart" and "4 counts each" to begin with. Change a number with the buttons beside it:
 
+- At a time: how many marchers leave together. At 2 they go by twos. If you swiped down a block, it adds a rank at a time.
 - Counts apart: how long after one marcher the next one leaves. At 0 they all leave together.
 - Counts each: how many counts each marcher moves. A marcher who leaves on count 1 and moves 4 counts arrives on count 5.
 
 Longer lines and more counts can take a ripple past the page's flag. The last marchers then finish their moves on the next page's counts, and leave from there. Place everyone on the next page as usual. The ripple only has to end before that page's moves do. To move the spot of a marcher who is still on its way at the flag, go to the count it arrives on.
+
+## Give a group its own counts
+
+To have some marchers leave and arrive together, circle them: with <Ui k="actions.ripple.ripple" plain /> on, drag a loop around them on the field. To change one marcher, select its dot.
+
+The bar then shows the count they leave on and the count they arrive on. If their counts differ it shows a dash, and the first press brings them together. The other marchers keep their counts.
+
+<Media
+  id="paths-ripple-group"
+  alt="Flags F1 to F8 ripple on counts 1 to 8. A loop is drawn around F3 to F6, and the bar over the field reads 4 marchers, with dashes for the counts they leave and arrive on. A press beside leave on brings all four to count 3, another moves them to 4, and a press beside arrive on makes them arrive on 9."
+/>
+
+- To send a line off one by one but have everyone arrive together, circle the whole line and change the count they arrive on.
+- Marchers who aren't in a ripple yet can be circled too. They join the page's ripple when you change a count.
+
+Select <Ui k="ripple.everyone" />, or an empty spot on the field, to go back to the whole ripple. Changing the whole ripple's numbers makes everyone's counts even again.
+
+## Mix up the order
+
+Select <Ui k="actions.ripple.shuffle" /> on the bar for a less orderly look. The marchers trade counts at random, and each keeps the count it was dealt. Select it again for another mix, then select any marcher whose count you want to change.
+
+## Finish, or come back to a ripple
 
 Select <Ui k="ripple.doneButton" /> when you're finished. To come back to a ripple, select its page or its marchers and select <Ui k="actions.ripple.ripple" plain /> again.
 
@@ -74,7 +104,7 @@ Moving the page's flags takes the ripple along with its page, and everyone keeps
 
 ## Remove a ripple
 
-Select <Ui k="actions.ripple.remove" /> on the bar over the field. The marchers go to the same spots, and leave and arrive with the page again.
+Select <Ui k="actions.ripple.remove" /> on the bar over the field. The marchers go to the same spots, and leave and arrive with the page again. If you circled some of them first, only those are taken out.
 
 ## Print and share it
 
@@ -82,7 +112,7 @@ Select <Ui k="actions.ripple.remove" /> on the bar over the field. The marchers 
 
 ## On a tablet
 
-<Ui k="actions.ripple.ripple" plain /> is a button in the <Ui k="toolbar.pathsTab" plain /> tab. Swipe with a finger or Apple Pencil, and tap the buttons on the bar to change the counts.
+<Ui k="actions.ripple.ripple" plain /> is a button in the <Ui k="toolbar.pathsTab" plain /> tab. Swipe or circle marchers with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts.
 
 ## Related
 

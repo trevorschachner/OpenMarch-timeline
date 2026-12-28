@@ -6,6 +6,9 @@ import {
     ripplePages,
     rippleWindows,
     taughtCount,
+    atATime,
+    joinSteps,
+    shuffleSteps,
 } from "../moveRipple";
 
 // Home, then three pages of 8 counts
@@ -155,5 +158,35 @@ describe("missedArrival", () => {
     it("isn't a ripple that leaves early for its page, over the page before's move", () => {
         const early = [row(4, 9, 17, 0, false), row(6, 15, 19, 1)];
         expect(missedArrival(early, BOXES)).toBeNull();
+    });
+});
+
+describe("groups in a ripple", () => {
+    const LINE = [[1], [2], [3], [4], [5]];
+
+    it("joins steps by twos, the last with whoever is left", () => {
+        expect(joinSteps(LINE, 2)).toEqual([[1, 2], [3, 4], [5]]);
+        expect(joinSteps(LINE, 1)).toEqual(LINE);
+        expect(joinSteps(LINE, 9)).toEqual([[1, 2, 3, 4, 5]]);
+    });
+
+    it("says how many leave at a time, the last few aside", () => {
+        expect(atATime(LINE)).toBe(1);
+        expect(atATime(joinSteps(LINE, 2))).toBe(2);
+        expect(atATime([[1, 2, 3]])).toBe(3);
+        expect(atATime([[1], [2, 3]])).toBeNull();
+        expect(atATime([[1, 2], [3], [4, 5]])).toBeNull();
+        expect(atATime([])).toBeNull();
+    });
+
+    it("shuffles everyone, as many in each step as before", () => {
+        const values = [0.1, 0.7, 0.3, 0.9, 0.5];
+        const shuffled = shuffleSteps(
+            [[1, 2], [3], [4, 5]],
+            () => values.pop()!,
+        );
+        expect(shuffled.map((s) => s.length)).toEqual([2, 1, 2]);
+        expect(shuffled.flat().sort()).toEqual([1, 2, 3, 4, 5]);
+        expect(shuffled).not.toEqual([[1, 2], [3], [4, 5]]);
     });
 });

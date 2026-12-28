@@ -96,7 +96,7 @@ const rangeOf = (m: MemberRow): BeatRange => ({
 
 /**
  * Each performer's move on the page box `box`: of the moves it has there, the one over most of the
- * page, and the later one of two alike. A ripple counts on its own page only (`ripplePages`), for
+ * page, and the later one of two alike, but a ripple's before any other. A ripple counts on its own page only (`ripplePages`), for
  * everyone in it: one still finishing from the page before isn't this page's, and one who only
  * leaves after the flag is. Performers with no move there stand still and aren't listed.
  */
@@ -125,8 +125,11 @@ const readPageRows = async (
             continue;
         const id = row.assignment.marcher_id;
         const best = out.get(id);
+        const ripples = (r: MemberRow) =>
+            Number(isWholeTiming(r.assignment.path_timing));
         const more = best
-            ? overlap(rangeOf(row), box) - overlap(rangeOf(best), box) ||
+            ? ripples(row) - ripples(best) ||
+              overlap(rangeOf(row), box) - overlap(rangeOf(best), box) ||
               row.assignment.layer - best.assignment.layer
             : 1;
         if (more > 0) out.set(id, row);
@@ -183,14 +186,21 @@ export async function readRippleCandidates(
     return out;
 }
 
-export interface RippleMoveArgs {
+export type RippleMoveArgs = {
     /** The page's box, `[start, end)` */
     readonly box: BeatRange;
-    /** Who leaves together, in the order they leave */
-    readonly order: readonly (readonly number[])[];
-    /** Left out, a ripple these performers are in keeps its own, and a new one starts with the page */
-    readonly timing?: RippleTiming;
-}
+} & (
+    | {
+          /** Who leaves together, in the order they leave */
+          readonly order: readonly (readonly number[])[];
+          /** Left out, a ripple these performers are in keeps its own, and a new one starts with the page */
+          readonly timing?: RippleTiming;
+      }
+    | {
+          /** The counts each one moves over, where they are set by hand */
+          readonly windows: ReadonlyMap<number, RippleWindow>;
+      }
+);
 
 export interface RippleMoveResult {
     readonly timelineId: number;
@@ -234,6 +244,20 @@ const refuseTiming = ({ start, gap, counts }: RippleTiming) => {
         );
     // Beat 0 has no length, so nobody leaves before beat 1
     if (start < SHOW_START_BEAT)
+        refuse(text.t("timeline.refusals.moveRipple.beforeShow"));
+};
+
+/** Refuses counts set by hand that nobody could move over */
+const refuseWindows = (windows: ReadonlyMap<number, RippleWindow>) => {
+    const all = [...windows.values()];
+    if (
+        !all.every(
+            ({ start, end }) =>
+                Number.isInteger(start) && Number.isInteger(end) && end > start,
+        )
+    )
+        refuse("everyone in a ripple moves for a whole number of counts");
+    if (all.some(({ start }) => start < SHOW_START_BEAT))
         refuse(text.t("timeline.refusals.moveRipple.beforeShow"));
 };
 
@@ -415,10 +439,30 @@ const refuseMovedAfter = async (
 };
 
 /**
+ * Refuses taking performers out of ripples `timelineIds` of the page `box` when those left leave so
+ * late that they'd be read as another page's
+ */
+const refuseRestMoved = async (
+    tx: DbTransaction,
+    box: BeatRange,
+    timelineIds: readonly number[],
+) => {
+    if (timelineIds.length === 0) return;
+    const pages = await readRipplePages(tx);
+    if (
+        timelineIds.some((id) => {
+            const page = pages.get(id);
+            return page !== undefined && page.start !== box.start;
+        })
+    )
+        refuse(text.t("timeline.refusals.moveRipple.restOtherPage"));
+};
+
+/**
  * Ripples performers' moves on a page: those in `order[0]` leave first, the next `gap` counts
  * later, and each walks its whole move in `counts` counts. They leave the page's move for one of
  * their own (a split by marcher, UI-25), and performers already in a ripple are put in this one.
- * Where they go, and by what path, stays.
+ * Where they go, and by what path, stays. With `windows` each one's counts are given instead.
  *
  * Refused (`E-ARGS`), and nothing written: nobody named, or someone twice; someone who stands
  * still, follows the leader or is locked; a split a shape or an order won't allow; a ripple another
@@ -427,24 +471,53 @@ const refuseMovedAfter = async (
 export async function rippleMovesInTransaction({
     tx,
     box,
-    order,
-    timing,
+    ...plan
 }: RippleMoveArgs & { tx: DbTransaction }): Promise<RippleMoveResult> {
-    const steps = order.filter((step) => step.length > 0);
+    const byHand = "windows" in plan;
+    const steps = byHand
+        ? [[...plan.windows.keys()]]
+        : plan.order.filter((step) => step.length > 0);
     const ids = steps.flat();
     if (ids.length === 0) refuse(text.t("timeline.refusals.moveRipple.nobody"));
     if (new Set(ids).size !== ids.length)
         refuse("a performer appears more than once in the ripple");
-    await refuseBlocked(tx, box, ids);
     const all = await readPageRows(tx, box);
+    // Whoever keeps the counts they have isn't being changed, so may be locked
+    const kept = (id: number) => {
+        const a = all.get(id)?.assignment;
+        const w = byHand ? plan.windows.get(id) : undefined;
+        return (
+            !!a &&
+            !!w &&
+            isWholeTiming(a.path_timing) &&
+            a.start_beat === w.start &&
+            a.end_beat === w.end
+        );
+    };
+    await refuseBlocked(
+        tx,
+        box,
+        ids.filter((id) => !kept(id)),
+    );
     const rows = new Map(ids.map((id) => [id, all.get(id)!]));
-    const plan = timing ?? timingOf([...rows.values()], box);
-    refuseTiming(plan);
-    const windows = rippleWindows(steps, plan);
+    let windows: ReadonlyMap<number, RippleWindow>;
+    if (byHand) {
+        windows = plan.windows;
+        refuseWindows(windows);
+    } else {
+        const timing = plan.timing ?? timingOf([...rows.values()], box);
+        refuseTiming(timing);
+        windows = rippleWindows(steps, timing);
+    }
     const already = await readMissedArrivals(tx, ids);
-    await refuseMovedAfter(tx, box, rows, windows);
+    await refuseMovedAfter(
+        tx,
+        box,
+        rows,
+        new Map([...windows].filter(([id]) => !kept(id))),
+    );
     const range = {
-        start: plan.start,
+        start: Math.min(...[...windows.values()].map((w) => w.start)),
         end: Math.max(...[...windows.values()].map((w) => w.end)),
     };
     await ensureCountsInTransaction({ tx, through: range.end });
@@ -467,6 +540,9 @@ export async function rippleMovesInTransaction({
         await moveInto(tx, own, into);
     }
     await refuseMissedArrivals(tx, ids, already);
+    // Set so far from the page's start that it would be read as another page's (`ripplePages`)
+    if (byHand && (await readRipplePages(tx)).get(into!)?.start !== box.start)
+        refuse(text.t("timeline.refusals.moveRipple.otherPage"));
     return {
         timelineId: into!,
         marcherIds: ids,
@@ -476,14 +552,46 @@ export async function rippleMovesInTransaction({
     };
 }
 
+/**
+ * The ripple `args` ask for when it is there already, so there is nothing to write: a count stepped
+ * up and down again, or the same swipe twice
+ */
+async function rippleAsAsked(
+    db: DbConnection,
+    { box, ...plan }: RippleMoveArgs,
+): Promise<RippleMoveResult | null> {
+    const ids =
+        "windows" in plan ? [...plan.windows.keys()] : plan.order.flat();
+    const all = await readPageRows(db, box);
+    const rows = ids.flatMap((id) => all.get(id) ?? []);
+    const timelineId = rows[0]?.timeline.id;
+    if (timelineId === undefined || rows.length !== ids.length) return null;
+    const ripple = await readRippleMove(db, timelineId);
+    if (!ripple || ripple.windows.size !== ids.length) return null;
+    const windows =
+        "windows" in plan
+            ? plan.windows
+            : rippleWindows(
+                  plan.order.filter((step) => step.length > 0),
+                  plan.timing ?? timingOf(rows, box),
+              );
+    const same = ids.every((id) => {
+        const now = ripple.windows.get(id);
+        const asked = windows.get(id);
+        return now?.start === asked?.start && now?.end === asked?.end;
+    });
+    return same ? { timelineId, marcherIds: ids, ripple } : null;
+}
+
 /** `rippleMovesInTransaction` as one undoable edit. */
 export const rippleMoves = async ({
     db,
     ...args
 }: RippleMoveArgs & { db: DbConnection }): Promise<RippleMoveResult> =>
-    await transactionWithHistory(db, "rippleMoves", (tx) =>
+    (await rippleAsAsked(db, args)) ??
+    (await transactionWithHistory(db, "rippleMoves", (tx) =>
         rippleMovesInTransaction({ tx, ...args }),
-    );
+    ));
 
 /**
  * Takes those of `marcherIds` who ripple on the page that ends at `flag` out of their ripple, all
@@ -541,22 +649,33 @@ export const readRippleBox = async (
     return (await readRipplePages(db)).get(timelineId) ?? null;
 };
 
+export interface RemoveRippleArgs {
+    readonly timelineId: number;
+    /** Those to take out; left out, everyone */
+    readonly only?: readonly number[];
+}
+
 /**
  * Takes the ripple out of move `timelineId`: its performers leave and arrive with the page again,
  * back in the page's own move, and still go where they went. Refused (`E-ARGS`) for a move that
- * is no ripple.
+ * is no ripple. With `only`, just those of them, and the rest ripple on as they were.
  */
 export async function removeRippleInTransaction({
     tx,
-    timelineId,
-}: {
-    tx: DbTransaction;
-    timelineId: number;
-}): Promise<{ marcherIds: number[] }> {
-    const ripple = await readRippleMove(tx, timelineId);
-    const box = await readRippleBox(tx, timelineId);
-    if (!ripple || !box) refuse(`timeline ${timelineId} is not a ripple`);
-    const marcherIds = ripple.order.flat();
+    timelineId: ripplesIn,
+    only,
+}: RemoveRippleArgs & { tx: DbTransaction }): Promise<{
+    marcherIds: number[];
+}> {
+    const ripple = await readRippleMove(tx, ripplesIn);
+    const box = await readRippleBox(tx, ripplesIn);
+    if (!ripple || !box) refuse(`timeline ${ripplesIn} is not a ripple`);
+    const marcherIds = ripple.order
+        .flat()
+        .filter((id) => !only || only.includes(id));
+    if (marcherIds.length === 0)
+        refuse(text.t("timeline.refusals.moveRipple.nobody"));
+    const timelineId = await ownMove(tx, ripplesIn, marcherIds);
     const page = await findTimelineByRange(tx, box);
     const range = { start: box.start, end: box.end };
     await writeWindows(
@@ -573,17 +692,17 @@ export async function removeRippleInTransaction({
             .update(schema.timelines)
             .set({ name: null })
             .where(eq(schema.timelines.id, timelineId));
+    if (timelineId !== ripplesIn) await refuseRestMoved(tx, box, [ripplesIn]);
     return { marcherIds };
 }
 
 /** `removeRippleInTransaction` as one undoable edit. */
 export const removeRipple = async ({
     db,
-    timelineId,
-}: {
-    db: DbConnection;
-    timelineId: number;
-}): Promise<{ marcherIds: number[] }> =>
+    ...args
+}: RemoveRippleArgs & { db: DbConnection }): Promise<{
+    marcherIds: number[];
+}> =>
     await transactionWithHistory(db, "removeRipple", (tx) =>
-        removeRippleInTransaction({ tx, timelineId }),
+        removeRippleInTransaction({ tx, ...args }),
     );

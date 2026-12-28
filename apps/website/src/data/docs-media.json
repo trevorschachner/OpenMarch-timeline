@@ -697,6 +697,13 @@
         "height": 1120,
         "seconds": 12.3
     },
+    "paths-ripple-group": {
+        "chapter": "paths",
+        "kind": "clip",
+        "width": 1280,
+        "height": 1120,
+        "seconds": 9
+    },
     "paths-ripple-in": {
         "chapter": "paths",
         "kind": "clip",

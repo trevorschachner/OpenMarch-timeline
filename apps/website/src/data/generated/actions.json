@@ -2128,6 +2128,16 @@
             }
         ]
     },
+    "rippleMoreTogether": {
+        "label": "More at a time",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleFewerTogether": {
+        "label": "Fewer at a time",
+        "category": "path",
+        "bindings": []
+    },
     "rippleMoreApart": {
         "label": "More counts apart",
         "category": "path",
@@ -2145,6 +2155,31 @@
     },
     "rippleFewerCounts": {
         "label": "Fewer counts to move",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleLeaveLater": {
+        "label": "Leave a count later",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleLeaveSooner": {
+        "label": "Leave a count sooner",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleArriveLater": {
+        "label": "Arrive a count later",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleArriveSooner": {
+        "label": "Arrive a count sooner",
+        "category": "path",
+        "bindings": []
+    },
+    "shuffleRipple": {
+        "label": "Shuffle who leaves when",
         "category": "path",
         "bindings": []
     },

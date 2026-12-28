@@ -466,6 +466,14 @@
             "lessApart": "Fewer counts apart",
             "moreCounts": "More counts to move",
             "fewerCounts": "Fewer counts to move",
+            "moreTogether": "More at a time",
+            "fewerTogether": "Fewer at a time",
+            "leaveLater": "Leave a count later",
+            "leaveSooner": "Leave a count sooner",
+            "arriveLater": "Arrive a count later",
+            "arriveSooner": "Arrive a count sooner",
+            "shuffle": "Shuffle who leaves when",
+            "shuffleKeywords": "ripple random organic scatter mix order leave",
             "remove": "Remove ripple"
         }
     },
@@ -4263,6 +4271,8 @@
                 "followTheLeader": "{count, plural, =1 {{marchers} follows the leader on this page, so it can't ripple.} other {{marchers} follow the leader on this page, so they can't ripple.}}",
                 "still": "{count, plural, =1 {{marchers} doesn't move on this page. Set where it goes first.} other {{marchers} don't move on this page. Set where they go first.}}",
                 "otherMove": "{count, plural, =1 {{marchers} is still in another move when this ripple ends for it. Start the ripple later, or give it more counts.} other {{marchers} are still in another move when this ripple ends for them. Start the ripple later, or give it more counts.}}",
+                "otherPage": "Those counts are so late that the ripple would be the next page's. Leave sooner.",
+                "restOtherPage": "The marchers left in the ripple leave so late that they'd be the next page's. Have them leave sooner first, or remove the whole ripple.",
                 "inTheWay": "Another move on these marchers is in the way of the ripple. Start it at another count, or make it shorter.",
                 "onTheWay": "{count, plural, =1 {{marchers} is still on its way at this count. Go to the count it arrives on to move its spot.} other {{marchers} are still on their way at this count. Go to the count they arrive on to move their spots.}}",
                 "missesNext": "{count, plural, =1 {{marchers} would still be in this ripple when its next move ends, so it would never get there. Make the ripple shorter, or start it sooner.} other {{marchers} would still be in this ripple when their next move ends, so they would never get there. Make the ripple shorter, or start it sooner.}}"
@@ -7408,8 +7418,16 @@
         }
     },
     "ripple": {
-        "hint": "Swipe across the performers",
+        "hint": "Swipe across the performers, or circle a group",
+        "hintSelected": "Swipe across them, or",
         "noneCan": "Nobody selected is moving on this page",
+        "atATime": "at a time",
+        "leaveOn": "leave on",
+        "arriveOn": "arrive on",
+        "picked": "{count, plural, one {# marcher} other {# marchers}}",
+        "everyone": "Everyone",
+        "everyoneTip": "Back to the whole ripple",
+        "removePicked": "Take them out of the ripple",
         "countsApart": "{count, plural, one {count apart} other {counts apart}}",
         "countsEach": "{count, plural, one {count each} other {counts each}}",
         "done": "Finish rippling",

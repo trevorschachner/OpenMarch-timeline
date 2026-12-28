@@ -47,15 +47,15 @@ import {
 } from "@/pathways/marcherOrderStore";
 import { OrderSweepMode } from "@/pathways/orderSweepMode";
 import { keepOrderSweep } from "@/pathways/marcherOrderCommands";
+import { selectById } from "@/ripple/rippleSelect";
 import { RippleSwipeMode } from "@/ripple/rippleSwipeMode";
 import { closeRipple, useRippleStore } from "@/ripple/rippleStore";
 import {
+    pickByTap,
     rippleBySwipe,
     stopRipplePlayback,
     swipeReach,
 } from "@/ripple/rippleCommands";
-import { allMarcherRowsQueryOptions } from "@/hooks/queries/useMarchers";
-import { setSelectedMarchers } from "@/stores/SelectedMarchersStore";
 import {
     setFieldObjects,
     setFieldUnderlay,
@@ -249,23 +249,14 @@ function useOrderSweepMode(isPlaying: boolean): OrderSweepMode | null {
 function useRippleMode(): RippleSwipeMode | null {
     const queryClient = useQueryClient();
     const on = useRippleStore((s) => s.on);
-    const mode = useMemo(
-        () =>
-            new RippleSwipeMode(
-                (swipe) =>
-                    void rippleBySwipe(swipe, swipeReach(), (ids) =>
-                        setSelectedMarchers(
-                            (
-                                queryClient.getQueryData(
-                                    allMarcherRowsQueryOptions().queryKey,
-                                ) ?? []
-                            ).filter((m) => ids.includes(m.id)),
-                        ),
-                    ),
-                stopRipplePlayback,
-            ),
-        [queryClient],
-    );
+    const mode = useMemo(() => {
+        const select = (ids: readonly number[]) => selectById(queryClient, ids);
+        return new RippleSwipeMode(
+            (swipe) => void rippleBySwipe(swipe, swipeReach(), select),
+            (at) => void pickByTap(at, swipeReach(), select),
+            stopRipplePlayback,
+        );
+    }, [queryClient]);
     return on ? mode : null;
 }
 

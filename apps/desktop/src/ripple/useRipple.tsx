@@ -1,7 +1,7 @@
 /**
  * The Ripple tool's actions (docs/timeline/ui.md UI-29), and what keeps it reading the show while
- * it's on. Ripple (I) turns it on and off; its counts and Remove ripple are actions too, so the bar
- * on the field, the palette and the keys run the same thing.
+ * it's on. Ripple (I) turns it on and off; its counts, Shuffle and Remove ripple are actions too, so
+ * the bar on the field, the palette and the keys run the same thing.
  */
 import { useEffect, useRef } from "react";
 import tolgee from "@/global/singletons/Tolgee";
@@ -13,6 +13,7 @@ import {
 } from "@/db-functions/moveRipple";
 import { subscribeHistoryChanges } from "@/db-functions/history";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
+import type { ActionId } from "@/shortcuts/definitions";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import {
     displayedBeat,
@@ -36,13 +37,21 @@ import {
     setRippleTarget,
     useRippleStore,
     type RippleTarget,
+    type ShownRipple,
 } from "./rippleStore";
 import {
+    canRemoveRipple,
+    canShuffleRipple,
     canStepRipple,
+    canStepPicked,
     dropRippleDraft,
     removeShownRipple,
+    shuffleRipple,
+    stepPicked,
     stepRipple,
     writeRippleDraft,
+    type PickedCount,
+    type RippleCount,
 } from "./rippleCommands";
 import type { XY } from "./rippleSwipe";
 
@@ -68,7 +77,8 @@ export async function readRippleTarget(
         : ripplePageNow();
     if (!box || !resolver) return null;
     const candidates = await readRippleCandidates(db, box);
-    const beat = displayedBeat(state);
+    // A ripple that plays goes back to the playhead, where the next swipe is drawn
+    const beat = state.playback ? state.playheadBeat : displayedBeat(state);
     const at = new Map<number, XY>();
     for (const { marcherId, blocked } of candidates.values()) {
         if (blocked !== null) continue;
@@ -86,15 +96,32 @@ export async function readRippleTarget(
             return c.rippled ? [c.timelineId] : [];
         }),
     );
-    const timelineId = rippled.size === 1 ? [...rippled][0]! : null;
-    const read =
-        timelineId === null ? null : await readRippleMove(db, timelineId);
+    const onPage = new Set(
+        [...candidates.values()].flatMap((c) =>
+            c.rippled ? [c.timelineId] : [],
+        ),
+    );
+    const only = async (
+        timelineIds: ReadonlySet<number>,
+    ): Promise<ShownRipple | null> => {
+        const [timelineId, another] = [...timelineIds];
+        if (timelineId === undefined || another !== undefined) return null;
+        const read = await readRippleMove(db, timelineId);
+        return read && { ...read, timelineId };
+    };
     return {
         box,
         at,
         ids,
         noneCan: selected.length > 0 && ids.length === 0,
-        ripple: read && timelineId !== null ? { ...read, timelineId } : null,
+        ripple: await only(rippled),
+        join: await only(onPage),
+        windows: new Map(
+            [...candidates].map(([id, { start, end, rippled }]) => [
+                id,
+                { start, end, rippled },
+            ]),
+        ),
     };
 }
 
@@ -149,6 +176,9 @@ function useFollowShow(on: boolean): void {
     const key = (selected ?? []).map((m) => m.id).join(",");
     const selection = useTimelineSelectionStore((s) => s.selection);
     const beat = useTimelineSelectionStore((s) => s.playheadBeat);
+    const cursor = useTimelineSelectionStore((s) =>
+        s.playback ? null : s.cursorBeat,
+    );
     const boxes = useTimelineSelectionStore((s) => s.pageBoxes);
     const version = useTimelineResolverStore((s) => s.version);
     const windowTimelineId = useTimelineSelectionStore(
@@ -189,7 +219,7 @@ function useFollowShow(on: boolean): void {
             current = false;
             stop();
         };
-    }, [on, key, selection, windowTimelineId, beat, boxes, version]);
+    }, [on, key, selection, windowTimelineId, beat, cursor, boxes, version]);
 }
 
 /**
@@ -198,8 +228,10 @@ function useFollowShow(on: boolean): void {
  * stepped and isn't written yet.
  */
 export function RippleKeys() {
-    const rippled = useRippleStore((s) => !!s.target?.ripple);
-    const stepping = useRippleStore((s) => s.draft !== null);
+    const rippled = useRippleStore(() => canRemoveRipple());
+    const stepping = useRippleStore(
+        (s) => s.draft !== null && s.draft !== s.writing,
+    );
     const done = { label: tolgee.t("ripple.done", "Finish rippling") };
     useActionHandler("cancelAlignmentUpdates", () => finishRipple(), done);
     useActionHandler("applyShape", () => finishRipple(), done);
@@ -210,20 +242,35 @@ export function RippleKeys() {
     useActionHandler("removeRipple", () => void removeShownRipple(), {
         enabled: rippled,
     });
-    useActionHandler("rippleMoreApart", () => stepRipple("gap", 1), {
-        enabled: () => canStepRipple("gap", 1),
-    });
-    useActionHandler("rippleLessApart", () => stepRipple("gap", -1), {
-        enabled: () => canStepRipple("gap", -1),
-    });
-    useActionHandler("rippleMoreCounts", () => stepRipple("counts", 1), {
-        enabled: () => canStepRipple("counts", 1),
-    });
-    useActionHandler("rippleFewerCounts", () => stepRipple("counts", -1), {
-        enabled: () => canStepRipple("counts", -1),
+    useStep("rippleMoreTogether", "together", 1);
+    useStep("rippleFewerTogether", "together", -1);
+    useStep("rippleMoreApart", "gap", 1);
+    useStep("rippleLessApart", "gap", -1);
+    useStep("rippleMoreCounts", "counts", 1);
+    useStep("rippleFewerCounts", "counts", -1);
+    usePickedStep("rippleLeaveLater", "leave", 1);
+    usePickedStep("rippleLeaveSooner", "leave", -1);
+    usePickedStep("rippleArriveLater", "arrive", 1);
+    usePickedStep("rippleArriveSooner", "arrive", -1);
+    useActionHandler("shuffleRipple", () => shuffleRipple(), {
+        enabled: () => canShuffleRipple(),
     });
     return stepping ? <RippleDraftKeys /> : null;
 }
+
+const useStep = (action: ActionId, which: RippleCount, by: 1 | -1): void =>
+    useActionHandler(action, () => stepRipple(which, by), {
+        enabled: () => canStepRipple(which, by),
+    });
+
+const usePickedStep = (
+    action: ActionId,
+    which: PickedCount,
+    by: 1 | -1,
+): void =>
+    useActionHandler(action, () => stepPicked(which, by), {
+        enabled: () => canStepPicked(which, by),
+    });
 
 function RippleDraftKeys(): null {
     useActionHandler("performUndo", () => void dropRippleDraft());

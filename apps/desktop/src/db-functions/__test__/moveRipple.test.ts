@@ -329,6 +329,215 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
         });
     });
 
+    describe("counts set by hand", () => {
+        const setGroups = async (db: DbConnection, all: number[]) => {
+            const show = await setUp(db);
+            const [a, b, c, d] = all as [number, number, number, number];
+            await sendTo(db, show, 2, [a, b, c, d], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            const s = box.start;
+            const { timelineId } = await ripple(db, {
+                box,
+                order: [[a], [b], [c]],
+            });
+            return { show, box, s, a, b, c, d, timelineId };
+        };
+        const taught = async (
+            db: DbConnection,
+            timelineId: number,
+            s: number,
+        ) =>
+            Object.fromEntries(
+                (await rowsOf(db, timelineId)).map((r) => [
+                    r.marcher,
+                    [r.start - s + 1, r.end - s + 1],
+                ]),
+            );
+
+        it("lets groups leave and arrive together, some joining from the page, in one undo step", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, box, s, a, b, c, d, timelineId } = await setGroups(
+                db,
+                ids(marchersAndPages, 4),
+            );
+            const spots = [a, b, c, d].map((id) => show.at(id, box.end));
+            const before = await snapshot(db);
+            const result = await ripple(db, {
+                box,
+                windows: new Map([
+                    [a, { start: s, end: s + 6 }],
+                    [b, { start: s, end: s + 6 }],
+                    [c, { start: s + 2, end: s + 6 }],
+                    [d, { start: s + 2, end: s + 7 }],
+                ]),
+            });
+            await timelineResolverSettled();
+            expect(result.timelineId).toBe(timelineId);
+            expect(await taught(db, timelineId, s)).toEqual({
+                [a]: [1, 7],
+                [b]: [1, 7],
+                [c]: [3, 7],
+                [d]: [3, 8],
+            });
+            expect(await violations(db)).toEqual([]);
+            expect(await readRippleMove(db, timelineId)).toMatchObject({
+                order: [
+                    [a, b],
+                    [c, d],
+                ],
+                gap: 2,
+                counts: null,
+            });
+            [a, b, c, d].forEach((id, i) => {
+                close(show.at(id, box.end), spots[i]!);
+                close(show.at(id, s + 7), spots[i]!);
+            });
+            await performUndo(db);
+            expect(await snapshot(db)).toEqual(before);
+        });
+
+        it("takes some out, and leaves the rest rippling as they were", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { box, s, a, b, c, timelineId } = await setGroups(
+                db,
+                ids(marchersAndPages, 4),
+            );
+            const { marcherIds } = await removeRipple({
+                db,
+                timelineId,
+                only: [b],
+            });
+            await timelineResolverSettled();
+            expect(marcherIds).toEqual([b]);
+            expect(await taught(db, timelineId, s)).toEqual({
+                [a]: [1, 5],
+                [c]: [3, 7],
+            });
+            const [move] = await db
+                .select()
+                .from(schema.timelines)
+                .where(eq(schema.timelines.id, timelineId));
+            expect(move).toMatchObject({ start_beat: s, end_beat: s + 6 });
+            const candidates = await readRippleCandidates(db, box);
+            expect(candidates.get(b)).toMatchObject({ ...box, rippled: false });
+            expect(await violations(db)).toEqual([]);
+        });
+
+        it("leaves the others' later moves on the page alone", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { box, s, a, b, c, timelineId } = await setGroups(
+                db,
+                ids(marchersAndPages, 4),
+            );
+            // A goes on somewhere else for the rest of the page, for longer than it rippled
+            const later = { start: s + 4, end: box.end };
+            await moveMarchersInTarget({
+                db,
+                target: { kind: "range", ...later },
+                moves: [{ marcherId: a, x: 500, y: 500 }],
+            });
+            await timelineResolverSettled();
+            const rows = async () =>
+                (await db.select().from(schema.timeline_assignments).all())
+                    .filter((r) => r.marcher_id === a)
+                    .map((r) => [r.start_beat, r.end_beat, r.path_timing]);
+            const before = await rows();
+            const now = (await readRippleMove(db, timelineId))!.windows;
+            expect(now.get(a)).toEqual({ start: s, end: s + 4 });
+            const result = await ripple(db, {
+                box,
+                windows: new Map([...now, [c, { start: s + 3, end: s + 7 }]]),
+            });
+            expect(result.timelineId).toBe(timelineId);
+            expect(await rows()).toEqual(before);
+            expect(await taught(db, timelineId, s)).toEqual({
+                [a]: [1, 5],
+                [b]: [2, 6],
+                [c]: [4, 8],
+            });
+        });
+
+        it("writes nothing, and says so to nobody, when they have those counts already", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { box, a, b, c, timelineId } = await setGroups(
+                db,
+                ids(marchersAndPages, 4),
+            );
+            const before = await snapshot(db);
+            const { windows } = (await readRippleMove(db, timelineId))!;
+            for (const args of [
+                { box, windows },
+                { box, order: [[a], [b], [c]] },
+            ])
+                expect(await rippleMoves({ db, ...args })).toMatchObject({
+                    timelineId,
+                    ripple: { gap: 1, counts: 4 },
+                });
+            expect(await snapshot(db)).toEqual(before);
+        });
+
+        it("refuses taking out the first ones when the rest would be the next page's", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b] = ids(marchersAndPages) as [number, number];
+            await sendTo(db, show, 2, [a, b], (k) => [100 + k * 40, 300]);
+            // Nobody moves on the next page yet
+            await moveMarchersInTarget({
+                db,
+                target: { kind: "range", ...show.box(3) },
+                moves: [a, b].map((marcherId) => ({ marcherId, x: 0, y: 0 })),
+                clearPage: true,
+            });
+            const box = show.box(2);
+            const { timelineId } = await ripple(db, {
+                box,
+                order: [[a], [b]],
+                timing: {
+                    start: box.start,
+                    gap: box.end - box.start - 1,
+                    counts: 3,
+                },
+            });
+            await refused(
+                db,
+                () => removeRipple({ db, timelineId, only: [a] }),
+                /the next page's/,
+            );
+        });
+
+        it("refuses counts that go backwards, start before the show, or make it another page's", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { box, s, a, b, c } = await setGroups(
+                db,
+                ids(marchersAndPages, 4),
+            );
+            const all = (start: number, end: number) => ({
+                db,
+                box,
+                windows: new Map([a, b, c].map((id) => [id, { start, end }])),
+            });
+            await refused(db, () => rippleMoves(all(s + 2, s + 2)), /whole/);
+            await refused(db, () => rippleMoves(all(0, 4)), /before the show/);
+            await refused(
+                db,
+                () => rippleMoves(all(box.end + 1, box.end + 3)),
+                /next page's|next move/,
+            );
+        });
+    });
+
     describe("taking a ripple out", () => {
         it("puts everyone back in the page's move, leaving and arriving with it", async ({
             db,
