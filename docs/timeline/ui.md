@@ -1442,6 +1442,9 @@ from it. The spec still wins on the model; this file decides presentation.
     flag. Not stored: of the pages the first to leave moves over, the one whose first count it leaves
     nearest to, and never one where anyone in it has a page's own move or an earlier ripple. A
     ripple is never a page's own move (UI-25), even over exactly its counts.
+    So one dragged so late that it starts near the end of its page and finishes in the next, where
+    its performers have no other move, is the next page's (project owner, 2026-12-27): its spots
+    are taught as that page's.
   - **When pages change** it moves as one and keeps its counts: moving a flag takes the next page's
     ripple along, and leaves its own page's alone. A flag stops, and deleting counts is refused,
     where the ripple would be read as another page's. **Delete page and its moves** deletes the
