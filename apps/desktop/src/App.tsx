@@ -88,10 +88,8 @@ import WebVersionsDialog from "./components/web/WebVersionsDialog";
 import ExportFontsKeeper from "./components/web/ExportFontsKeeper";
 import { hasUpdater, isWebBuild } from "./utilities/webBuild";
 import { useLoadFileErrorHandler } from "./hooks/useLoadFileErrorHandler";
-import { toast } from "sonner";
-import { version as currentVersion } from "../package.json";
 import CheckForUpdatesHandler from "@/updates/CheckForUpdatesHandler";
-import { shouldShowUpdateNotification } from "./utilities/updateNotification";
+import WhatsNewHandler from "@/updates/WhatsNewHandler";
 import { shouldShowWelcomeFlow } from "./components/welcome/welcomeFlowSteps";
 import WelcomeScreen from "./components/welcome/WelcomeScreen";
 import { useAnalyticsQuestionStore } from "./stores/AnalyticsQuestionStore";
@@ -107,7 +105,6 @@ import {
 import InspectorDock from "@/components/layout/InspectorDock";
 import WindowTooSmallNotice from "@/components/layout/WindowTooSmallNotice";
 import { useWindowSize } from "./hooks/useWindowSize";
-import { siteUrl } from "@/global/siteUrl";
 
 // The field's own chunk, so the launch page doesn't load three.js
 const ThreeField = lazy(() => import("@/field/three/ThreeField"));
@@ -197,24 +194,6 @@ function App() {
                 console.error("Couldn't tell whether a show is open:", error);
                 setShowStateFailed(true);
             });
-    }, []);
-
-    useEffect(() => {
-        const previousVersion = localStorage.getItem("openmarch:lastVersion");
-        localStorage.setItem("openmarch:lastVersion", currentVersion);
-
-        if (shouldShowUpdateNotification(previousVersion, currentVersion)) {
-            toast.info(tolgee.t("app.updated", { version: currentVersion }), {
-                duration: 10_000,
-                action: {
-                    label: tolgee.t("app.releaseNotes"),
-                    onClick: () =>
-                        window.electron.openExternal(
-                            siteUrl("/download/#releases"),
-                        ),
-                },
-            });
-        }
     }, []);
 
     useEffect(() => {
@@ -379,6 +358,7 @@ function App() {
                     {isWebBuild && <WebVersionsDialog />}
                     <ShortcutDispatcher />
                     {hasUpdater && <CheckForUpdatesHandler />}
+                    <WhatsNewHandler />
                     <CommandPalette />
                     <ShortcutsDialog />
                     <HelpDialog />
