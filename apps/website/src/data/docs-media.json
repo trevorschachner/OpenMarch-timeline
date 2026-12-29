@@ -711,6 +711,13 @@
         "height": 722,
         "seconds": 7.6
     },
+    "paths-ripple-order": {
+        "chapter": "paths",
+        "kind": "clip",
+        "width": 1280,
+        "height": 1120,
+        "seconds": 13
+    },
     "paths-set-order": {
         "chapter": "paths",
         "kind": "clip",

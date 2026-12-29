@@ -16,8 +16,9 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 // hits them, a count apart and four counts each, and plays it. The bar on the field changes those two
 // counts and how many leave at a time, Shuffle deals them out again, My hand takes the pace of the
 // pull, pulling the other side turns it round, Remove ripple puts everyone back with the page, and
-// each is one undo step. Circling some, or a click on one, is about their counts alone. A finger does
-// the same.
+// each is one undo step. Circling some, or a click on one, is about their counts alone. The box turns
+// by its knob, a shape drawn by hand sends them off along its own edge, and a drag from performer to
+// performer draws the order itself. A finger does the same.
 
 const PAGE_2_START = 32;
 const LINE = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -449,6 +450,137 @@ test("change: My hand takes the pace of the pull, and Steady evens it out", asyn
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 });
 
+/** Where performers `ids` are drawn now, in that order */
+const dotsOf = async (page: Page, ids: readonly number[]): Promise<Point[]> => {
+    const all = await drawnMarchers(page);
+    return ids.map((id) => all.find((m) => m.id === id)!.screen);
+};
+
+/** Drags from performer to performer through `ids` */
+const drawThrough = async (page: Page, ids: readonly number[]) => {
+    const [first, ...rest] = await dotsOf(page, ids);
+    await page.mouse.move(first!.x, first!.y);
+    await page.mouse.down();
+    for (const p of rest) await page.mouse.move(p.x, p.y, { steps: 8 });
+    await page.mouse.up();
+};
+
+const leavesOf = async (show: Show) =>
+    (await counts(show)).map(([leave]) => leave!);
+
+test("change: the order suggested is taken with a button and turned around, and a drag through some of them changes it from there", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    const { from, to } = await cornersOver(page);
+    await drag(page, from, to);
+    await expect(page.getByTestId("ripple-suggested")).toHaveCount(LINE.length);
+    await expect(page.getByTestId("ripple-line-suggested")).toHaveCount(1);
+    await page.getByTestId("ripple-in-order").click();
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    await played(page);
+    await expect(page.getByTestId("ripple-line")).toHaveCount(1);
+
+    await page.getByTestId("ripple-reverse").click();
+    await expect
+        .poll(() => counts(show))
+        .toEqual(rippled(1, 4, [...LINE].reverse()));
+    await page.getByTestId("ripple-reverse").click();
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+
+    // Up over the line and down onto T8, then T6: they go right after T3, and those before it stay
+    await waitForIdle(page);
+    const [t3, t8, t6] = await dotsOf(page, [3, 8, 6]);
+    await page.mouse.move(t3!.x, t3!.y);
+    await page.mouse.down();
+    for (const p of [
+        { x: t3!.x, y: t3!.y - 40 },
+        { x: t8!.x, y: t8!.y - 40 },
+        t8!,
+        { x: t8!.x, y: t8!.y - 40 },
+        { x: t6!.x, y: t6!.y - 40 },
+        t6!,
+    ])
+        await page.mouse.move(p.x, p.y, { steps: 6 });
+    await expect(page.getByTestId("ripple-count")).toHaveCount(3);
+    await page.mouse.up();
+    await expect
+        .poll(() => counts(show))
+        .toEqual(rippled(1, 4, [1, 2, 3, 8, 6, 4, 5, 7]));
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+});
+
+test("change: with nobody selected, a drag from performer to performer ripples those it goes through", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-hint")).toBeVisible();
+    await drawThrough(page, [6, 3]);
+    await expect
+        .poll(() => counts(show))
+        .toEqual([
+            [3, 7],
+            [2, 6],
+            [1, 5],
+            [0, 4],
+        ]);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([3, 4, 5, 6]);
+});
+
+test.describe("a ring", () => {
+    const RING = Array.from({ length: 12 }, (_, i) => i + 1);
+    const ringAt = (y: number): SeedPosition[] =>
+        RING.map((id) => [
+            id,
+            700 + 90 * Math.sin((id * Math.PI) / 6),
+            y - 90 * Math.cos((id * Math.PI) / 6),
+        ]);
+    test.use({
+        seedSql: seedShowSql({
+            beats: 48,
+            pageStarts: [16, 32],
+            measureStarts: Array.from({ length: 12 }, (_, i) => 1 + i * 4),
+            marchers: RING.map((id) => ({
+                id,
+                section: "Trumpet",
+                prefix: "T",
+                order: id,
+            })),
+            positions: [ringAt(300), ringAt(300), ringAt(460)],
+        }),
+    });
+    test("change: goes round from wherever the drag starts, and stays an order when it comes round", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        await expect(page.getByTestId("ripple-hint")).toBeVisible();
+        const round = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+        await drawThrough(page, [...round, 4]);
+        await expect
+            .poll(() => leavesOf(show))
+            .toEqual(RING.map((id) => round.indexOf(id)));
+        await expect(page.getByTestId("ripple-line")).toHaveCount(1);
+    });
+});
+
 test.describe("a block", () => {
     /** Four ranks of six, two steps apart */
     const BLOCK = Array.from({ length: 24 }, (_, i) => i + 1);
@@ -501,10 +633,121 @@ test.describe("a block", () => {
             .poll(async () => (await leaves()).slice(18, 24))
             .toEqual([0, 0, 0, 1, 1, 1]);
     });
+
+    test("change: a box turned by its knob sends them off on that slant", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        const { from, to } = await cornersOver(page, BLOCK);
+        await drag(page, from, to);
+        const left = await grip(page, "left");
+        const right = await grip(page, "right");
+        const middle = { x: (left.x + right.x) / 2, y: (left.y + right.y) / 2 };
+        const box = (await page
+            .getByTestId("ripple-knob")
+            .locator("circle")
+            .first()
+            .boundingBox())!;
+        const knob = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        // An eighth of a turn, clockwise
+        const away = middle.y - knob.y;
+        await drag(page, knob, {
+            x: middle.x + away * Math.SQRT1_2,
+            y: middle.y - away * Math.SQRT1_2,
+        });
+        await expect
+            .poll(async () => {
+                const [l, r] = [
+                    await grip(page, "left"),
+                    await grip(page, "right"),
+                ];
+                return Math.round(
+                    (Math.atan2(r.y - l.y, r.x - l.x) * 180) / Math.PI,
+                );
+            })
+            .toBe(45);
+        expect(await counts(show)).toEqual([]);
+        await pull(page, "left", "right");
+        // T1's corner first, then a diagonal at a time
+        await expect
+            .poll(() => leavesOf(show))
+            .toEqual(
+                BLOCK.map((id) => ((id - 1) % 6) + Math.floor((id - 1) / 6)),
+            );
+        // It is still turned, to pull another side of
+        await played(page);
+        await pull(page, "right", "left");
+        await expect
+            .poll(() => leavesOf(show))
+            .toEqual(
+                BLOCK.map(
+                    (id) => 8 - ((id - 1) % 6) - Math.floor((id - 1) / 6),
+                ),
+            );
+    });
+
+    test("change: a shape drawn by hand sends them off along its own edge", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        await expect(page.getByTestId("ripple-hint")).toBeVisible();
+        // An arrow pointing left round the block
+        const [front, back, rear] = await dotsOf(page, [1, 19, 24]);
+        const [first, ...rest] = [
+            { x: rear!.x + 30, y: front!.y - 30 },
+            { x: front!.x - 20, y: front!.y - 30 },
+            { x: front!.x - 100, y: (front!.y + back!.y) / 2 },
+            { x: front!.x - 20, y: back!.y + 30 },
+            { x: rear!.x + 30, y: back!.y + 30 },
+            { x: rear!.x + 30, y: front!.y - 26 },
+        ];
+        await page.mouse.move(first!.x, first!.y);
+        await page.mouse.down();
+        for (const p of rest) await page.mouse.move(p.x, p.y, { steps: 8 });
+        await page.mouse.up();
+        await expect
+            .poll(async () => (await readField(page)).selection)
+            .toEqual(BLOCK);
+        await expect(page.getByTestId("ripple-shape")).toBeVisible();
+        await pull(page, "left", "right");
+        await expect.poll(async () => (await leavesOf(show)).length).toBe(24);
+        const now = await leavesOf(show);
+        const leave = (id: number) => now[id - 1]!;
+        // In each file the outer ranks go before the middle ones, alike above and below
+        expect(leave(1)).toBeLessThan(leave(7));
+        expect(leave(1)).toBe(leave(19));
+        expect(leave(7)).toBe(leave(13));
+        expect(leave(1)).toBeLessThan(leave(2));
+        await expect(page.getByTestId("ripple-shape")).toBeVisible();
+    });
 });
 
 test.describe("by finger", () => {
     test.use({ touchScreen: true });
+    test("change: a finger draws the order through them", async ({ show }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        await expect(page.getByTestId("ripple-hint")).toBeVisible();
+        const [t8, t1] = await dotsOf(page, [8, 1]);
+        await touchDrag(page, t8!, t1!);
+        await expect
+            .poll(() => counts(show))
+            .toEqual(rippled(1, 4, [...LINE].reverse()));
+    });
     test("change: a finger draws the box and pulls it", async ({ show }) => {
         const { page } = show;
         await expectCanvasMatchesShow(show);

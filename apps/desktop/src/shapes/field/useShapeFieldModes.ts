@@ -246,8 +246,8 @@ function useOrderSweepMode(isPlaying: boolean): OrderSweepMode | null {
 }
 
 /**
- * The Ripple tool's mode while it's on (UI-29): it takes every press, playing too, since pulling the
- * box plays what it made and the next pull may come before that ends
+ * The Ripple tool's mode while it's on (UI-29): it takes every press, playing too, since a drag
+ * plays what it made and the next may come before that ends
  */
 function useRippleMode(): RippleMode | null {
     const queryClient = useQueryClient();
@@ -259,7 +259,7 @@ function useRippleMode(): RippleMode | null {
         const select = (ids: readonly number[]) => selectById(queryClient, ids);
         return new RippleMode({
             field: () => ({
-                step: rippleReach().step,
+                ...rippleReach(),
                 zoom: useFieldViewStore.getState().zoom,
                 countMs: rippleCountMs(clock.current),
             }),

@@ -474,6 +474,8 @@
             "arriveSooner": "Arrive a count sooner",
             "steady": "Time ripples evenly",
             "myHand": "Time ripples by hand",
+            "inOrder": "Ripple in the suggested order",
+            "reverse": "Turn the ripple around",
             "shuffle": "Shuffle who leaves when",
             "shuffleKeywords": "ripple random organic scatter mix order leave",
             "remove": "Remove ripple"
@@ -4267,7 +4269,7 @@
                 "reverseAlong": "Reverse leader is off for a trail dragged out of a line. Drag the trail out of the other end instead."
             },
             "moveRipple": {
-                "nobody": "Draw a box over the marchers to ripple.",
+                "nobody": "Draw a box over the marchers to ripple, or drag through them.",
                 "beforeShow": "A ripple can't start before the show does.",
                 "locked": "{count, plural, =1 {{marchers} is locked. Unlock it to ripple it.} other {{marchers} are locked. Unlock them to ripple them.}}",
                 "followTheLeader": "{count, plural, =1 {{marchers} follows the leader on this page, so it can't ripple.} other {{marchers} follow the leader on this page, so they can't ripple.}}",
@@ -7420,12 +7422,15 @@
         }
     },
     "ripple": {
-        "hint": "Draw a box around the marchers",
-        "hintSelected": "Pull a side of the box across them, or",
+        "hint": "Draw around the marchers, or drag through them in order",
+        "hintSelected": "Pull a side of the shape across them, or",
+        "hintOrder": "Pull a side across them, or drag through them in order",
+        "inOrder": "Use this order",
+        "inOrderTip": "They leave one after another along the dotted line",
         "steady": "Steady",
-        "steadyTip": "They leave evenly, however you pull the box",
+        "steadyTip": "They leave evenly, however you draw it",
         "myHand": "My hand",
-        "myHandTip": "The next time you pull the box, they leave at the pace you pull it",
+        "myHandTip": "The next time you pull a side or draw the order, they leave at your pace",
         "noneCan": "Nobody selected is moving on this page",
         "atATime": "at a time",
         "leaveOn": "leave on",
@@ -7438,7 +7443,7 @@
         "countsEach": "{count, plural, one {count each} other {counts each}}",
         "done": "Finish rippling",
         "doneButton": "Done",
-        "tip": "Ripple: pull a box across marchers, and they leave one after another",
+        "tip": "Ripple: draw a box, a shape or a line through marchers, and they leave one after another",
         "refuseHome": "Go to a page: performers ripple on their way to it",
         "error": "Couldn't ripple them"
     }

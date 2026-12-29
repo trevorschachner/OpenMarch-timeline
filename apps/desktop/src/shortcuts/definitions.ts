@@ -2092,6 +2092,21 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         hiddenFromPalette: true,
     },
+    rippleInOrder: {
+        labelKey: "actions.ripple.inOrder",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
+        hiddenFromPalette: true,
+    },
+    reverseRipple: {
+        labelKey: "actions.ripple.reverse",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     shuffleRipple: {
         labelKey: "actions.ripple.shuffle",
         keywordsKey: "actions.ripple.shuffleKeywords",

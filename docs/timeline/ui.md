@@ -1419,17 +1419,34 @@ from it. The spec still wins on the model; this file decides presentation.
     side the form goes file by file or rank by rank, from a corner along the diagonal. Performers
     within half a step of each other along the pull go together _(default)_. A finger does the
     same.
+  - **The box turns, and can be any shape (project owner, 2026-12-28).** A knob over the box turns it
+    about its middle, by 15° or, with Shift, by single degrees _(default)_; it stays round the same
+    performers. A drag that comes round draws a shape of its own instead of a box. It stays on the
+    field with grips round it, and what goes across is the shape's own edge on the side that is
+    pulled _(default)_: a V sends the outer ranks off before the middle, a curve goes as a curve.
+  - **The order drawn (project owner, 2026-12-28),** with Set order's gesture: a drag from performer to
+    performer sends them off in the order it goes through them, along any path. A line joins them,
+    darkest where it starts. From one of those selected it is about all of them, and those it misses
+    follow in the order they had; from anyone else only those it goes through ripple _(default)_. From
+    someone in a ripple it takes up the order there: everyone ahead stays ahead, and the number at a
+    time, the counts apart and the counts each stay _(default)_. A drag decides by where it starts: on
+    a performer an order, on the knob a turn, on a side a pull, anywhere else a box or a shape.
+  - **An order suggested** _(default)_. Performers selected and in no ripple yet have one dotted
+    through them with its counts, and **Use this order** on the bar takes it: the order they have
+    from Set order or an earlier Follow, else along the line, arc or ring they stand in, else file by
+    file. Ripple reads Set order's order and never changes it. Those circled have leave on and arrive
+    on there instead. **Turn the ripple around** makes the last to leave the first.
   - **It is seen while it is pulled.** With Ripple on at a page's flag the field shows the
     performers where they leave from, with hollow circles where they arrive _(default)_: the box is
     over the form that is about to go. Those the side has reached set off on their real paths under
     it, each with the count it leaves on. Let go early and the rest follow; put the side back and
     nothing changes. With reduced motion only the counts appear. The playhead, and what is edited,
     stay at the flag.
-  - **Steady or My hand** _(default)_. Steady: they leave evenly, however it is pulled. My hand: they
-    leave when the side reached them, in whole counts at the page's own tempo; let go early and it
+  - **Steady or My hand** _(default)_. Steady: they leave evenly, however it is drawn. My hand: they
+    leave when the side or the line reached them, in whole counts at the page's own tempo; let go early and it
     goes on at the pace it had. Steady again evens it out.
   - **Three numbers.** After the pull a bar on the field has **at a time**, **counts apart** (1) and
-    **counts each** (4) _(defaults)_, Steady and My hand, **Shuffle**, **Remove ripple** and
+    **counts each** (4) _(defaults)_, Steady and My hand, **Turn the ripple around**, **Shuffle**, **Remove ripple** and
     **Done**. Each performer's dot shows the count of the page it leaves on. Presses show at once and
     are written together shortly after the last one, as one undo step.
   - **Groups (project owner, 2026-12-27),** after the lights, whose effects are given to groups.
@@ -1442,7 +1459,7 @@ from it. The spec still wins on the model; this file decides presentation.
     first of them, or all arriving with the last _(default)_. Leaving later takes the arrival along,
     unless they all arrive with the page: then they still do _(default)_. **Everyone**, or a click on
     empty field, goes back to the whole ripple. A drag that comes round is a circle and any other
-    is a box, wherever it starts; a side pulled off across its own length is neither, so a circle
+    is a box, unless it starts on a performer; a side pulled off across its own length is neither, so a circle
     can start at the box's edge.
   - **Those in no ripple yet** join the page's when they are given counts, and start one when there
     is none, or when there are several _(default)_. **Remove** with some picked takes out only them, unless

@@ -7,10 +7,14 @@ import {
     boxRound,
     groupLines,
     handCounts,
+    inBox,
+    knobOf,
     markerAt,
     markerIn,
     markerStops,
+    middleOf,
     reachedAt,
+    runsThrough,
     sideAt,
     sweepFrom,
     sweepSteps,
@@ -105,17 +109,129 @@ describe("a side pulled across", () => {
     });
 
     it("draws its marker from edge to edge, on the slant from a corner", () => {
-        const [a, b] = markerIn(BOX, sweepFrom(BOX, "left"), 30)!;
-        expect([a.x, b.x]).toEqual([15, 15]);
-        expect([a.y, b.y].sort((p, q) => p - q)).toEqual([-15, 75]);
+        const [[a, b] = []] = markerIn(BOX, sweepFrom(BOX, "left"), 30);
+        expect([a!.x, b!.x]).toEqual([15, 15]);
+        expect([a!.y, b!.y].sort((p, q) => p - q)).toEqual([-15, 75]);
         const sweep = sweepFrom(BOX, "topLeft");
-        const [c, d] = markerIn(BOX, sweep, sweep.length / 2)!;
-        const ends = [c, d].sort((p, q) => p.x - q.x);
+        const [[c, d] = []] = markerIn(BOX, sweep, sweep.length / 2);
+        const ends = [c!, d!].sort((p, q) => p.x - q.x);
         expect(ends[0]!.x).toBeCloseTo(-15);
         expect(ends[0]!.y).toBeCloseTo(75);
         expect(ends[1]!.x).toBeCloseTo(115);
         expect(ends[1]!.y).toBeCloseTo(-15);
-        expect(markerIn(BOX, sweepFrom(BOX, "left"), 200)).toBeNull();
+        expect(markerIn(BOX, sweepFrom(BOX, "left"), 200)).toEqual([]);
+    });
+});
+
+describe("a box turned", () => {
+    const quarter = Math.PI / 4;
+    const box = boxRound([...BLOCK.values()], 0, quarter)!;
+
+    it("goes round the same performers, with its sides and knob turned too", () => {
+        for (const p of BLOCK.values())
+            expect(inBox(atLeast(box, 0.001), p)).toBe(true);
+        const middle = middleOf(box);
+        const { stem, at } = knobOf(box, 30);
+        // Straight up, turned 45° clockwise: up and to the right
+        expect(at.x - stem.x).toBeCloseTo(30 * Math.SQRT1_2);
+        expect(at.y - stem.y).toBeCloseTo(-30 * Math.SQRT1_2);
+        expect(stem.x - middle.x).toBeCloseTo(middle.y - stem.y);
+        expect(sideAt(box, stem, 2)).toBe("top");
+        expect(sideAt(box, middle, 2)).toBeNull();
+    });
+
+    it("sends them off on the slant its side is on", () => {
+        const steps = sweepSteps(sweepFrom(box, "top"), BLOCK, 1);
+        // From the back right: 45° ranks, the corner first
+        expect(steps[0]).toEqual([6]);
+        expect([...steps[1]!].sort((a, b) => a - b)).toEqual([5, 12]);
+        expect(steps.at(-1)).toEqual([19]);
+    });
+
+    it("keeps its marker inside it", () => {
+        const sweep = sweepFrom(box, "left");
+        const lines = markerIn(box, sweep, sweep.length / 3);
+        expect(lines).toHaveLength(1);
+        for (const p of lines[0]!)
+            expect(inBox(atLeast(box, 1000), p)).toBe(true);
+        const [a, b] = lines[0]!;
+        expect(Math.hypot(a!.x - b!.x, a!.y - b!.y)).toBeCloseTo(
+            box.bottom - box.top,
+        );
+    });
+});
+
+describe("a shape drawn by hand", () => {
+    /** An arrow pointing left: its near edge from the left is a V */
+    const ARROW: XY[] = [
+        { x: -40, y: 30 },
+        { x: 0, y: -10 },
+        { x: 110, y: -10 },
+        { x: 110, y: 70 },
+        { x: 0, y: 70 },
+    ];
+    const box = boxRound(ARROW, 0)!;
+    const sweep = sweepFrom(box, "left", ARROW);
+
+    it("sends them off along its own edge: the middle ranks before the outer ones", () => {
+        const steps = sweepSteps(sweep, BLOCK, 1);
+        const step = (id: number) => steps.findIndex((s) => s.includes(id));
+        // The edge meets the outer ranks further on, so it reaches their first file sooner
+        expect(step(1)).toBeLessThan(step(7));
+        expect(step(1)).toBe(step(19));
+        expect(step(7)).toBe(step(13));
+        // From the flat side it is a box again
+        expect(
+            sweepSteps(sweepFrom(box, "right", ARROW), BLOCK, 1),
+        ).toHaveLength(6);
+    });
+
+    it("is hit from its edge on, and is all the way across at its far edge", () => {
+        expect(reachedAt(sweep, { x: -40, y: 30 })).toBeCloseTo(0);
+        expect(reachedAt(sweep, { x: 0, y: 70 })).toBeCloseTo(0);
+        expect(sweep.length).toBeCloseTo(150);
+    });
+
+    it("draws as much of its edge as is still inside it", () => {
+        const tall = (lines: (readonly XY[])[]) => lines.flat().map((p) => p.y);
+        expect(Math.min(...tall(markerIn(box, sweep, 0)))).toBeCloseTo(-10);
+        const late = tall(markerIn(box, sweep, 130));
+        expect(Math.min(...late)).toBeGreaterThan(5);
+        expect(Math.max(...late)).toBeLessThan(55);
+        expect(markerIn(box, sweep, 200)).toEqual([]);
+    });
+
+    it("sweeps the notch of a shape with a gap in it in two", () => {
+        const u: XY[] = [
+            { x: 0, y: 0 },
+            { x: 60, y: 0 },
+            { x: 60, y: 20 },
+            { x: 20, y: 20 },
+            { x: 20, y: 40 },
+            { x: 60, y: 40 },
+            { x: 60, y: 60 },
+            { x: 0, y: 60 },
+        ];
+        expect(
+            markerIn(
+                boxRound(u, 0)!,
+                sweepFrom(boxRound(u, 0)!, "left", u),
+                40,
+            ),
+        ).toHaveLength(2);
+    });
+});
+
+describe("whether a line can be followed through an order", () => {
+    it("can along a line, and file by file back and forth, not at random", () => {
+        const steps = sweepSteps(
+            sweepFrom(boxRound([...BLOCK.values()], 0)!, "left"),
+            BLOCK,
+            1,
+        );
+        expect(runsThrough(steps.flat(), BLOCK)).toBe(true);
+        expect(runsThrough([1, 24, 3, 20, 6, 13, 2, 23], BLOCK)).toBe(false);
+        expect(runsThrough([1], BLOCK)).toBe(false);
     });
 });
 

@@ -372,6 +372,45 @@ const shots = [
         },
     },
     {
+        id: "paths-ripple-order",
+        kind: "clip",
+        // Page 3 with Ripple on: a drag from F8 through the line to F1, which then plays
+        async setup({ page }) {
+            const { line, gap } = await start(page);
+            const now = await flags(page);
+            await page.keyboard.press("KeyI");
+            await page
+                .locator('[data-testid="ripple-suggested"]')
+                .nth(7)
+                .waitFor();
+            await page.waitForTimeout(400);
+            this.points = { line, gap };
+            const xs = [...line, ...now].map((m) => m.x);
+            const ys = [...line, ...now].map((m) => m.y);
+            return {
+                box: boxOf(
+                    Math.min(480, ...xs.map((x) => x - 2 * gap)),
+                    Math.min(120, ...ys.map((y) => y - 3 * gap)),
+                    Math.max(1000, ...xs.map((x) => x + 2 * gap)),
+                    Math.max(...ys) + 3 * gap,
+                ),
+            };
+        },
+        async perform({ page, film, overlay }) {
+            await film.release();
+            await overlay.enable();
+            const { line, gap } = this.points;
+            const [last, first] = [line[7], line[0]];
+            const rest = { x: last.x + gap, y: last.y + 2 * gap };
+            await page.mouse.move(rest.x, rest.y);
+            await film.hold(0.8);
+            await film.moveTo(page, rest, last, 0.6);
+            await film.drag(page, last, first, 2.4);
+            // The playback: 11 counts, a count before and one after
+            await film.hold(8);
+        },
+    },
+    {
         id: "paths-ripple-group",
         kind: "clip",
         // Page 3, F1–F8 already ripple: a loop round F3 to F6, whose counts the bar then shows, and

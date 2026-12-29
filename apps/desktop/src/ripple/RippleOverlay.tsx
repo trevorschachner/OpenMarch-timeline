@@ -1,13 +1,15 @@
 /**
- * The Ripple tool on the field (docs/timeline/ui.md UI-29): the box over the performers and the side
- * of it that sweeps across them, the count each performer leaves on over their dot, and the bar with
- * a ripple's numbers, or those of the performers picked from it.
+ * The Ripple tool on the field (docs/timeline/ui.md UI-29): the box or shape over the performers and
+ * the side of it that sweeps across them, the line through them in the order they go, the count each
+ * leaves on over their dot, and the bar with a ripple's numbers, or those of the performers picked
+ * from it.
  */
 import { useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { T, useTranslate } from "@tolgee/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+    ArrowsLeftRightIcon,
     MinusIcon,
     PlusIcon,
     ShuffleIcon,
@@ -37,8 +39,11 @@ import {
     type RippleDraft,
     type RippleDrag,
     type RippleTarget,
+    type ShownBox,
 } from "./rippleStore";
+import { KNOB_PX } from "./rippleMode";
 import {
+    canReverseRipple,
     canShuffleRipple,
     canStepPicked,
     canStepRipple,
@@ -49,11 +54,17 @@ import {
     shownCounts,
     shownGroups,
     shownPicked,
+    shownSuggestion,
+    shownThread,
+    suggestedWindows,
+    threadedRipple,
 } from "./rippleCommands";
 import { selectById } from "./rippleSelect";
 import {
     BOX_SIDES,
+    fromBox,
     groupLines,
+    knobOf,
     markerAt,
     markerIn,
     markerStops,
@@ -67,7 +78,10 @@ const INK = "#1c1f26";
 const COUNT_FONT = 11;
 const COUNT_HEIGHT = 16;
 
-/** The counts to show, by performer: the beat each leaves on. As a side is pulled, of those it hit */
+/**
+ * The counts to show, by performer: the beat each leaves on. During a drag, of those it hit or went
+ * through
+ */
 function leavingBeats(
     target: RippleTarget | null,
     drag: RippleDrag | null,
@@ -75,10 +89,13 @@ function leavingBeats(
     step: number,
 ): ReadonlyMap<number, number> {
     if (!target) return new Map();
-    if (drag?.kind === "pull") {
-        const { windows } = pulledRipple(drag, target, step);
+    if (drag?.kind === "pull" || drag?.kind === "thread") {
+        const made =
+            drag.kind === "pull"
+                ? pulledRipple(drag, target, step)
+                : threadedRipple(drag, target);
         return new Map(
-            [...windows]
+            [...(made?.windows ?? [])]
                 .filter(([id]) => drag.hits.has(id))
                 .map(([id, w]) => [id, w.start]),
         );
@@ -102,7 +119,7 @@ export function RippleOverlay({
     stepPx: number;
     isPlaying: boolean;
 }) {
-    const { on, target, drag, draft: stepped } = useRippleStore();
+    const { on, target, drag, draft: stepped, picked } = useRippleStore();
     const draft = draftOf(stepped, target);
     const version = useSyncExternalStore(
         marchers.subscribe,
@@ -121,9 +138,22 @@ export function RippleOverlay({
         })),
     );
     const boxes = useTimelineSelectionStore((s) => s.pageBoxes);
-    const beats = useMemo(
+    const suggested = useMemo(() => {
+        // Read again once some are circled, or a count is stepped
+        void target;
+        void picked;
+        void stepped;
+        return drag
+            ? new Map<number, number>()
+            : new Map([...suggestedWindows()].map(([id, w]) => [id, w.start]));
+    }, [target, picked, stepped, drag]);
+    const leaving = useMemo(
         () => leavingBeats(target, drag, draft, stepPx),
         [target, drag, draft, stepPx],
+    );
+    const beats = useMemo(
+        () => new Map([...leaving, ...suggested]),
+        [leaving, suggested],
     );
     const counts = useMemo(() => {
         void version;
@@ -166,7 +196,12 @@ export function RippleOverlay({
                     counts.map(({ id, x, y, text }) => (
                         <g
                             key={id}
-                            data-testid="ripple-count"
+                            opacity={suggested.has(id) ? 0.6 : 1}
+                            data-testid={
+                                suggested.has(id)
+                                    ? "ripple-suggested"
+                                    : "ripple-count"
+                            }
                             data-marcher={id}
                         >
                             <rect
@@ -205,17 +240,18 @@ const onScreen = (view: MaybeTurnedView, points: readonly XY[]): string =>
         .map((p) => `${p.x},${p.y}`)
         .join(" ");
 
-const cornersOf = ({ left, top, right, bottom }: Box): XY[] => [
-    { x: left, y: top },
-    { x: right, y: top },
-    { x: right, y: bottom },
-    { x: left, y: bottom },
-];
+const cornersOf = (box: Box): XY[] =>
+    [
+        { x: box.left, y: box.top },
+        { x: box.right, y: box.top },
+        { x: box.right, y: box.bottom },
+        { x: box.left, y: box.bottom },
+    ].map((p) => fromBox(box, p));
 
 /** Where the grip of `side` is: the middle of a side, or its corner */
 function gripOf(box: Box, side: BoxSide): XY {
     const is = (name: string) => side.toLowerCase().includes(name);
-    return {
+    return fromBox(box, {
         x: is("left")
             ? box.left
             : is("right")
@@ -226,45 +262,137 @@ function gripOf(box: Box, side: BoxSide): XY {
             : is("bottom")
               ? box.bottom
               : (box.top + box.bottom) / 2,
-    };
+    });
 }
 
-function BoxFrame({ view, box }: { view: MaybeTurnedView; box: Box }) {
+/** The box, or the shape drawn by hand with the box its grips are on faint round it */
+function BoxFrame({
+    view,
+    shape: { box, outline },
+}: {
+    view: MaybeTurnedView;
+    shape: Pick<ShownBox, "box" | "outline">;
+}) {
     return (
-        <polygon
-            points={onScreen(view, cornersOf(box))}
-            className="fill-accent/10 stroke-accent"
-            strokeWidth={1.5}
-            strokeLinejoin="round"
-            data-testid="ripple-box"
-        />
+        <>
+            <polygon
+                points={onScreen(view, cornersOf(box))}
+                className={
+                    outline
+                        ? "stroke-accent fill-none"
+                        : "fill-accent/10 stroke-accent"
+                }
+                strokeWidth={outline ? 1 : 1.5}
+                strokeOpacity={outline ? 0.6 : 1}
+                strokeDasharray={outline ? "4 4" : undefined}
+                strokeLinejoin="round"
+                data-testid="ripple-box"
+            />
+            {outline && (
+                <polygon
+                    points={onScreen(view, outline)}
+                    className="fill-accent/10 stroke-accent"
+                    strokeWidth={1.5}
+                    strokeLinejoin="round"
+                    data-testid="ripple-shape"
+                />
+            )}
+        </>
     );
 }
 
-/** The side sweeping across the box */
+/** The side sweeping across the box, or the edge of the shape drawn */
 function Marker({
     view,
-    box,
+    shape: { box, outline },
     side,
     at,
 }: {
     view: MaybeTurnedView;
-    box: Box;
+    shape: Pick<ShownBox, "box" | "outline">;
     side: BoxSide;
     /** How far across it is, in field units */
     at: number;
 }) {
-    const line = markerIn(box, sweepFrom(box, side), at);
+    const lines = markerIn(box, sweepFrom(box, side, outline), at);
+    if (lines.length === 0) return null;
     return (
-        line && (
-            <polyline
-                points={onScreen(view, line)}
-                className="stroke-accent fill-none"
-                strokeWidth={5}
-                strokeLinecap="round"
-                data-testid="ripple-marker"
+        <g data-testid="ripple-marker">
+            {lines.map((line, i) => (
+                <polyline
+                    key={i}
+                    points={onScreen(view, line)}
+                    className="stroke-accent fill-none"
+                    strokeWidth={5}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                />
+            ))}
+        </g>
+    );
+}
+
+/** The knob that turns the box, on its stem */
+function Knob({
+    view,
+    box,
+    held,
+}: {
+    view: MaybeTurnedView & { readonly zoom: number };
+    box: Box;
+    held: boolean;
+}) {
+    const knob = knobOf(box, KNOB_PX / view.zoom);
+    const from = fieldToElement(view, knob.stem.x, knob.stem.y);
+    const { x, y } = fieldToElement(view, knob.at.x, knob.at.y);
+    return (
+        <g data-testid="ripple-knob">
+            <line
+                x1={from.x}
+                y1={from.y}
+                x2={x}
+                y2={y}
+                className="stroke-accent"
+                strokeWidth={1.5}
             />
-        )
+            <circle
+                cx={x}
+                cy={y}
+                r={held ? 8 : 6}
+                fill="#fff"
+                className="stroke-accent"
+                strokeWidth={2}
+            />
+            <circle cx={x} cy={y} r={2} className="fill-accent" />
+        </g>
+    );
+}
+
+/** The line through performers in the order they go, strongest where it starts */
+function ThreadLine({
+    view,
+    points,
+    suggested = false,
+}: {
+    view: MaybeTurnedView;
+    points: readonly XY[];
+    suggested?: boolean;
+}) {
+    const last = Math.max(1, points.length - 2);
+    return (
+        <g data-testid={suggested ? "ripple-line-suggested" : "ripple-line"}>
+            {points.slice(1).map((p, i) => (
+                <polyline
+                    key={i}
+                    points={onScreen(view, [points[i]!, p])}
+                    className="stroke-accent fill-none"
+                    strokeWidth={3}
+                    strokeOpacity={suggested ? 0.55 : 1 - (0.65 * i) / last}
+                    strokeDasharray={suggested ? "1 7" : undefined}
+                    strokeLinecap="round"
+                />
+            ))}
+        </g>
     );
 }
 
@@ -289,28 +417,29 @@ function PlayingBox({
                 .map(([id, w]) => [id, w.start]),
         );
         return markerStops(
-            sweepFrom(swept.box, swept.side),
+            sweepFrom(swept.shape.box, swept.side, swept.shape.outline),
             target.at,
             leaves,
             stepPx * LEVEL_STEPS,
         );
     }, [target, swept, stepPx]);
     if (!stops || !swept || beat === null) return null;
-    const { box, side } = swept;
+    const { shape, side } = swept;
+    const { length } = sweepFrom(shape.box, side, shape.outline);
     return (
         <>
-            <BoxFrame view={view} box={box} />
+            <BoxFrame view={view} shape={shape} />
             <Marker
                 view={view}
-                box={box}
+                shape={shape}
                 side={side}
-                at={markerAt(stops, sweepFrom(box, side).length, beat)}
+                at={markerAt(stops, length, beat)}
             />
         </>
     );
 }
 
-/** While nothing plays: the box with its grips, or what is being drawn */
+/** While nothing plays: the box with its grips and the order's line, or what is being drawn */
 function RestingBox({
     view,
     stepPx,
@@ -329,6 +458,18 @@ function RestingBox({
         const now = target && shownGroups();
         return now ? groupLines(now, target.at) : [];
     }, [target, draft, plan]);
+    const thread = useMemo(() => {
+        void draft;
+        void plan;
+        void picked;
+        const now = target && shownThread();
+        return (
+            now && {
+                suggested: now.suggested,
+                points: standsOf(now.order, target.at),
+            }
+        );
+    }, [target, draft, plan, picked]);
     if (drag?.kind === "loop")
         return (
             <polyline
@@ -340,12 +481,34 @@ function RestingBox({
                 data-testid="ripple-loop"
             />
         );
-    if (drag?.kind === "box") return <BoxFrame view={view} box={drag.box} />;
-    if (!shown) return null;
-    const box = drag?.box ?? shown.box;
+    if (drag?.kind === "box") return <BoxFrame view={view} shape={drag} />;
+    if (drag?.kind === "thread")
+        return (
+            <>
+                {shown && <BoxFrame view={view} shape={shown} />}
+                <ThreadLine
+                    view={view}
+                    points={[
+                        ...standsOf([...drag.hits.keys()], target?.at),
+                        drag.pointer,
+                    ]}
+                />
+            </>
+        );
+    const line = thread && !drag && (
+        <ThreadLine
+            view={view}
+            points={thread.points}
+            suggested={thread.suggested}
+        />
+    );
+    // Some picked from their ripple, without a shape round them
+    if (!shown) return line;
+    const shape = drag?.shape ?? shown;
+    const { box } = shape;
     return (
         <>
-            <BoxFrame view={view} box={box} />
+            <BoxFrame view={view} shape={shape} />
             {/* Where they are going, from where they stand */}
             {held &&
                 target &&
@@ -365,10 +528,12 @@ function RestingBox({
                         />
                     );
                 })}
-            {drag ? (
+            {drag?.kind === "turn" ? (
+                <Knob view={view} box={box} held />
+            ) : drag ? (
                 <Marker
                     view={view}
-                    box={box}
+                    shape={shape}
                     side={drag.side}
                     at={drag.across}
                 />
@@ -385,9 +550,11 @@ function RestingBox({
                             data-testid="ripple-group"
                         />
                     ))}
-                    {hover && (
-                        <Marker view={view} box={box} side={hover} at={0} />
+                    {line}
+                    {hover && hover !== "knob" && (
+                        <Marker view={view} shape={shape} side={hover} at={0} />
                     )}
+                    <Knob view={view} box={box} held={hover === "knob"} />
                     {BOX_SIDES.map((side) => {
                         const grip = gripOf(box, side);
                         const { x, y } = fieldToElement(view, grip.x, grip.y);
@@ -410,8 +577,18 @@ function RestingBox({
     );
 }
 
+/** Where performers `ids` stand, in that order */
+const standsOf = (
+    ids: readonly number[],
+    at: ReadonlyMap<number, XY> | undefined,
+): XY[] =>
+    ids.flatMap((id) => {
+        const p = at?.get(id);
+        return p ? [p] : [];
+    });
+
 /**
- * What to do; once they ripple, how many leave at a time, how far apart, and for how long; and for
+ * What to do; an order to take for those selected; once they ripple, how many leave at a time, how far apart, and for how long; and for
  * those picked, the counts they leave and arrive on. Done for touch, which has no Escape.
  */
 function RippleBar({ target }: { target: RippleTarget | null }) {
@@ -421,6 +598,7 @@ function RippleBar({ target }: { target: RippleTarget | null }) {
     useRippleStore(useShallow((s) => [s.draft, s.picked, s.plan, s.hand]));
     const counts = shownCounts();
     const picked = shownPicked();
+    const suggestion = shownSuggestion();
     return (
         <div
             className={`${EDITOR_BAR} text-body text-text touch:z-30 pointer-events-auto absolute top-[calc(var(--field-top-inset,0px)+12px)] left-1/2 z-10 w-max max-w-[calc(100%-112px)] -translate-x-1/2 gap-6 whitespace-nowrap`}
@@ -431,6 +609,8 @@ function RippleBar({ target }: { target: RippleTarget | null }) {
             <div className="flex flex-wrap items-center justify-center gap-6">
                 {counts ? (
                     <WholeCounts counts={counts} />
+                ) : suggestion ? (
+                    <Suggested />
                 ) : picked ? (
                     <PickedCounts picked={picked} hint={!target?.ripple} />
                 ) : (
@@ -511,6 +691,16 @@ function WholeCounts({
             <Divider />
             <span className="flex items-center gap-2">
                 <IconButton
+                    label={t("actions.ripple.reverse")}
+                    action="reverseRipple"
+                    disabled={!canReverseRipple()}
+                    onClick={() => runAction("reverseRipple")}
+                    className={TOUCH}
+                    testId="ripple-reverse"
+                >
+                    <ArrowsLeftRightIcon size={14} />
+                </IconButton>
+                <IconButton
                     label={t("actions.ripple.shuffle")}
                     action="shuffleRipple"
                     disabled={!canShuffleRipple()}
@@ -526,7 +716,26 @@ function WholeCounts({
     );
 }
 
-/** Whether a side pulled sends them off evenly, or by the pace of the hand */
+/** Nobody selected ripples yet: how to make them, and the order they'd most likely go in */
+function Suggested() {
+    const { t } = useTranslate();
+    return (
+        <>
+            <span className="px-4" data-testid="ripple-hint">
+                <T keyName="ripple.hintOrder" />
+            </span>
+            <EditorButton
+                onClick={() => runAction("rippleInOrder")}
+                testId="ripple-in-order"
+                tip={{ label: t("ripple.inOrderTip") }}
+            >
+                {t("ripple.inOrder")}
+            </EditorButton>
+        </>
+    );
+}
+
+/** Whether a side pulled or an order drawn sends them off evenly, or by the pace of the hand */
 function Timing() {
     const { t } = useTranslate();
     const hand = useRippleStore((s) => s.hand);

@@ -4,6 +4,7 @@
  * actions too, so the bar on the field, the palette and the keys run the same thing.
  */
 import { useEffect, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
 import {
@@ -12,6 +13,11 @@ import {
     readRippleMove,
 } from "@/db-functions/moveRipple";
 import { subscribeHistoryChanges } from "@/db-functions/history";
+import {
+    followRememberedOrder,
+    readOrderForms,
+} from "@/db-functions/rememberedOrder";
+import { followSource } from "@/db-functions/timelineTrailDrag";
 import { useSelectedMarchers } from "@/context/SelectedMarchersContext";
 import type { ActionId } from "@/shortcuts/definitions";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
@@ -43,6 +49,7 @@ import {
 } from "./rippleStore";
 import {
     canRemoveRipple,
+    canReverseRipple,
     canShuffleRipple,
     canStepRipple,
     canStepPicked,
@@ -50,6 +57,11 @@ import {
     pullByHand,
     pullSteady,
     removeShownRipple,
+    reverseRipple,
+    rippleInOrder,
+    rippleReach,
+    LEVEL_STEPS,
+    shownSuggestion,
     shuffleRipple,
     stepPicked,
     stepRipple,
@@ -58,6 +70,8 @@ import {
     type RippleCount,
 } from "./rippleCommands";
 import type { XY } from "./rippleLoop";
+import { boxRound, sweepFrom, sweepSteps } from "./rippleBox";
+import { selectById } from "./rippleSelect";
 
 /** The page the edit window ends in: the one its performers ripple on; `null` at home */
 export const ripplePageNow = (): PageBox | null => {
@@ -90,6 +104,34 @@ export function rippleCountMs(
 
 /** A count at 120 beats a minute */
 const USUAL_COUNT_MS = 500;
+
+/**
+ * Who would go when, for performers `ids` in no ripple yet: the order they have on the page's move
+ * (Follow's, DL-34), else along the line, arc or ring they stand in, else file by file from the left.
+ */
+async function suggestedOrder(
+    ids: readonly number[],
+    at: ReadonlyMap<number, XY>,
+    box: PageBox,
+): Promise<number[][] | null> {
+    if (ids.length < 2) return null;
+    const known = followRememberedOrder(
+        await readOrderForms(db, ids),
+        ids,
+        box.start,
+        box.end,
+    );
+    if (known?.length === ids.length) return known.map((id) => [id]);
+    const stand = ids.map((id) => at.get(id)!);
+    const line = followSource(stand.map(({ x, y }) => [x, y]));
+    if (line) return line.order.map((i) => [ids[i]!]);
+    const round = boxRound(stand, 0)!;
+    return sweepSteps(
+        sweepFrom(round, "left"),
+        new Map(ids.map((id) => [id, at.get(id)!])),
+        rippleReach().step * LEVEL_STEPS,
+    );
+}
 
 /** Reads what the tool is about, for the performers selected (`selected`, none: everyone) */
 export async function readRippleTarget(
@@ -142,13 +184,15 @@ export async function readRippleTarget(
         const read = await readRippleMove(db, timelineId);
         return read && { ...read, timelineId };
     };
+    const ripple = await only(rippled);
     return {
         box,
         at,
         to,
         ids,
         noneCan: selected.length > 0 && ids.length === 0,
-        ripple: await only(rippled),
+        ripple,
+        suggested: ripple ? null : await suggestedOrder(ids, at, box),
         join: await only(onPage),
         windows: new Map(
             [...candidates].map(([id, { start, end, rippled }]) => [
@@ -298,6 +342,15 @@ export function RippleKeys() {
     useActionHandler("shuffleRipple", () => shuffleRipple(), {
         enabled: () => canShuffleRipple(),
     });
+    useActionHandler("reverseRipple", () => reverseRipple(), {
+        enabled: () => canReverseRipple(),
+    });
+    const queryClient = useQueryClient();
+    useActionHandler(
+        "rippleInOrder",
+        () => void rippleInOrder((ids) => selectById(queryClient, ids)),
+        { enabled: () => shownSuggestion() !== null },
+    );
     const byHand = useRippleStore((s) => s.hand);
     useActionHandler("rippleSteady", pullSteady, { checked: !byHand });
     useActionHandler("rippleMyHand", pullByHand, { checked: byHand });

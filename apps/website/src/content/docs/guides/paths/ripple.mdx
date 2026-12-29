@@ -1,6 +1,6 @@
 ---
 title: Ripple a line
-description: Make marchers leave one after another (a ripple, a wave, a domino, staggered starts), one by one, in groups or in a random order, and choose the counts they leave and arrive on.
+description: Make marchers leave one after another (a ripple, a wave, a domino, staggered starts), across a box or shape, in an order you draw, in groups or at random, and choose the counts they leave and arrive on.
 type: how-to
 covers:
   - apps/desktop/src/ripple
@@ -19,6 +19,8 @@ covers:
   - action:rippleArriveSooner
   - action:rippleSteady
   - action:rippleMyHand
+  - action:rippleInOrder
+  - action:reverseRipple
   - action:shuffleRipple
   - action:removeRipple
   - i18n:ripple
@@ -34,7 +36,7 @@ import Term from "@/components/docs/Term.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps } from "@astrojs/starlight/components";
 
-<InShort>Place the marchers at their next set, select **Ripple** in the toolbar's Paths tab, or press I. Draw a box around them on the field, then pull one side of the box across. Each marcher leaves as the side reaches it.</InShort>
+<InShort>Place the marchers at their next set, select **Ripple** in the toolbar's Paths tab, or press I. Draw a box around them on the field, then pull one side of the box across. Each marcher leaves as the side reaches it. Or drag from marcher to marcher in the order they should leave.</InShort>
 
 In a ripple, the marchers of a line don't all step off with the page. The first leaves on count 1, the next on count 2, and so on down the line, and each one takes the same number of counts to reach its spot.
 
@@ -59,11 +61,32 @@ In a ripple, the marchers of a line don't all step off with the page. The first 
 
 The ripple plays once when you let go, and the side goes across again with it. You don't have to pull all the way: let go early and the rest follow. Put the side back where it was to change your mind.
 
-Any side works, and so does any corner. Pull the left side to send a block off file by file, the front or back side to go rank by rank, or a corner to go along the diagonal. Pull the opposite side to turn the ripple around.
+Any side works, and so does any corner. Pull the left side to send a block off file by file, the front or back side to go rank by rank, or a corner to go along the diagonal.
 
 While <Ui k="actions.ripple.ripple" plain /> is on at a page's flag, the field shows the marchers where they leave from, and hollow circles show where they arrive. They're back at the flag when you select <Ui k="ripple.doneButton" />.
 
 Marchers who stand still on the page, follow a leader, or are locked aren't part of it.
+
+## Turn the box, or draw your own shape
+
+Drag the round knob above the box to turn it, then pull a side across at that angle. It turns 15 degrees at a time. Hold <kbd>Shift</kbd> to turn it one degree at a time.
+
+For any other shape, drag all the way around the marchers, back to where you began. The shape stays on the field with handles around it, and its own edge is what goes across. If you draw an arrow and pull it from its point, the outer ranks leave before the middle ones.
+
+## Draw the order
+
+You can also draw who goes when. With <Ui k="actions.ripple.ripple" plain /> on, press on the marcher who should leave first and drag through the others. A line joins them in that order, around a ring, along a curve or in a zigzag.
+
+<Media
+  id="paths-ripple-order"
+  alt="Page 3 is selected with Ripple on, and flags F1 to F8 stand in a line. A drag starts on F8 and goes through the flags to F1. A line follows it, and each flag gets a number as the drag reaches it, 1 to 8. When the drag ends, F8 leaves first and the ripple plays down the line."
+/>
+
+- If you selected the marchers first, the ones you skip follow after, in the order they had.
+- To change part of a ripple, start on the marcher where the order should change. Everyone before that marcher keeps their place.
+- Selected marchers show a dotted line with an order to start from. It's the order you gave them with [Set order](/guides/paths/follow-the-leader/), if there is one, or the order they stand in. Select <Ui k="ripple.inOrder" /> on the bar to use it.
+
+To make the last marcher the first, select <Ui k="actions.ripple.reverse" /> on the bar.
 
 ## Change the counts
 
@@ -73,7 +96,7 @@ The bar over the field reads "1 at a time", "1 count apart" and "4 counts each" 
 - Counts apart: how long after one marcher the next one leaves. At 0 they all leave together.
 - Counts each: how many counts each marcher moves. A marcher who leaves on count 1 and moves 4 counts arrives on count 5.
 
-To set the timing by feel, select <Ui k="ripple.myHand" /> on the bar and pull the box again. The marchers leave at the pace you pull, to the nearest count at the page's tempo. Select <Ui k="ripple.steady" /> to make them leave evenly again.
+To set the timing by feel, select <Ui k="ripple.myHand" /> on the bar, then pull the box or draw the order again. The marchers leave at the pace of your drag, to the nearest count at the page's tempo. Select <Ui k="ripple.steady" /> to make them leave evenly again.
 
 Longer lines and more counts can take a ripple past the page's flag. The last marchers then finish their moves on the next page's counts, and leave from there. Place everyone on the next page as usual. The ripple only has to end before that page's moves do. To move the spot of a marcher who is still on its way at the flag, go to the count it arrives on.
 
@@ -120,7 +143,7 @@ Select <Ui k="actions.ripple.remove" /> on the bar over the field. The marchers 
 
 ## On a tablet
 
-<Ui k="actions.ripple.ripple" plain /> is a button in the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box, pull its sides and circle marchers with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts.
+<Ui k="actions.ripple.ripple" plain /> is a button in the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box, turn it, pull its sides, circle marchers and draw the order with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts.
 
 ## Related
 

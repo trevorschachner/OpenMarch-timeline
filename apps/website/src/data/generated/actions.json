@@ -2188,6 +2188,16 @@
         "category": "path",
         "bindings": []
     },
+    "rippleInOrder": {
+        "label": "Ripple in the suggested order",
+        "category": "path",
+        "bindings": []
+    },
+    "reverseRipple": {
+        "label": "Turn the ripple around",
+        "category": "path",
+        "bindings": []
+    },
     "shuffleRipple": {
         "label": "Shuffle who leaves when",
         "category": "path",
