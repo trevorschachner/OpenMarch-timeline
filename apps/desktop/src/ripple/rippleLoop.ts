@@ -1,6 +1,6 @@
 /**
- * What a drag on the field draws while Ripple is on (docs/timeline/ui.md UI-29), pure: a box from
- * where it began to where it is, or, once it comes round, a loop about some performers.
+ * The shape drawn by hand while Ripple is on (docs/timeline/ui.md UI-29), pure: its outline without the
+ * hand's wobble, and who it goes round.
  */
 export type XY = { readonly x: number; readonly y: number };
 
@@ -44,41 +44,6 @@ export function straightened(
         ...straightened(points.slice(0, at + 1), tolerance).slice(0, -1),
         ...straightened(points.slice(at), tolerance),
     ];
-}
-
-/** How long the line through `points` is */
-const lengthOf = (points: readonly XY[]): number =>
-    points.reduce(
-        (sum, p, i) => (i === 0 ? 0 : sum + distance(points[i - 1]!, p)),
-        0,
-    );
-
-/** The ground `points` go round, closed from the last to the first */
-const areaOf = (points: readonly XY[]): number =>
-    Math.abs(
-        points.reduce((sum, p, i) => {
-            const q = points[(i + 1) % points.length]!;
-            return sum + p.x * q.y - q.x * p.y;
-        }, 0),
-    ) / 2;
-
-/**
- * A box is drawn from corner to corner, at most round one corner of it (1.41 times as long). A line
- * this many times as long as the way from its start to its end has turned back: over half a circle.
- */
-const ROUND = 1.75;
-/**
- * Whether a drag through `points` draws a loop, not a box. `wobble` is how far a hand strays: out and
- * back again nearer to itself than that goes round nothing.
- */
-export function isLoop(points: readonly XY[], wobble: number): boolean {
-    const line = straightened(points, wobble);
-    if (line.length < 3) return false;
-    const length = lengthOf(line);
-    return (
-        length > ROUND * distance(line[0]!, line[line.length - 1]!) &&
-        areaOf(line) > (wobble * length) / 4
-    );
 }
 
 /** Whether `p` is inside the loop `points` closes */

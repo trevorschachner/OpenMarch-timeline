@@ -37,8 +37,10 @@ import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import {
     atLeast,
     boxRound,
+    boxTaking,
     handCounts,
     inBox,
+    padded,
     runsThrough,
     sweepSteps,
     type Box,
@@ -183,6 +185,7 @@ function shapeThem(
     if (ids.length === 0) return;
     // Without the hand's wobble, which would send a rank off raggedly
     const outline = straightened(points, step * LEVEL_STEPS);
+    if (outline.length < 3) return;
     const at = new Map(ids.map((id) => [id, target.at.get(id)!]));
     // Straightened, it may cut someone off at its very edge
     const box = boxRound([...outline, ...at.values()], 0)!;
@@ -195,6 +198,9 @@ function shapeThem(
 /** A box less than this across was drawn along a line, not round it */
 const LEAST_BOX_STEPS = 2;
 
+/** A box takes in whoever it comes this near: it touches their dot, as one begun on a performer does */
+const TOUCH_STEPS = 0.4;
+
 /** Selects whoever `box` is drawn over, and keeps it over them. Over nobody it changes nothing */
 function boxThem(
     target: RippleTarget,
@@ -203,12 +209,17 @@ function boxThem(
     select: Select,
 ): void {
     const least = step * LEAST_BOX_STEPS;
-    const over = atLeast(box, least);
+    const near = step * TOUCH_STEPS;
+    const over = padded(atLeast(box, least), near);
     const at = new Map([...target.at].filter(([, p]) => inBox(over, p)));
     if (at.size === 0) return;
     const drawn =
         box.right - box.left >= least && box.bottom - box.top >= least;
-    showRipple({ drawn: drawn ? { box, at, on: editWindow() } : null });
+    showRipple({
+        drawn: drawn
+            ? { box: boxTaking(box, [...at.values()]), at, on: editWindow() }
+            : null,
+    });
     setRipplePicked(null);
     select([...at.keys()]);
 }
@@ -383,11 +394,12 @@ async function rippleAsMade(
         select(result.marcherIds);
 }
 
-/** The order suggested for the performers selected; `null` once they ripple, or are circled */
+/** The order suggested for the performers selected, while orders are drawn; `null` once they ripple */
 export function shownSuggestion(): RipplePlan["steps"] | null {
-    const { target, picked, draft } = useRippleStore.getState();
-    if (!target?.suggested || target.ripple || draft) return null;
-    return picked === keyOf(target.ids) ? null : target.suggested;
+    const { target, way, draft } = useRippleStore.getState();
+    return way === "order" && target && !target.ripple && !draft
+        ? target.suggested
+        : null;
 }
 
 /** The ripple the order suggested makes */
@@ -629,14 +641,15 @@ export const shownGroups = (): RipplePlan["steps"] | null => {
 
 /**
  * The line through the performers in the order they go, for the ripple shown or the order suggested.
- * `null` where it would tell nothing: ranks that go as one, or an order dealt out at random.
+ * `null` where it would tell nothing: ranks that go as one, or an order dealt out at random. Only
+ * while orders are drawn: a box and its counts tell it without.
  */
 export function shownThread(): {
     readonly order: readonly number[];
     readonly suggested: boolean;
 } | null {
-    const { target } = useRippleStore.getState();
-    if (!target) return null;
+    const { target, way } = useRippleStore.getState();
+    if (!target || way !== "order") return null;
     const suggestion = shownSuggestion();
     if (suggestion) return { order: suggestion.flat(), suggested: true };
     const plan = shownPlan();

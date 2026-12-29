@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import type { ReactNode } from "react";
 import { PathIcon, PenNibIcon } from "@phosphor-icons/react";
 import tolgee from "@/global/singletons/Tolgee";
 import ActionButton from "@/shortcuts/ActionButton";
@@ -16,15 +15,9 @@ export const TOOL_BUTTON =
 /**
  * The toolbar's Path pen (pathways step 1): runs `pathPen` (P), lit while it draws. With no marcher
  * selected it's greyed and its tooltip says why; with several it draws a group path (step 15).
- * Follow sits beside it, then the other ways to a page's spots (`children`: Ripple).
+ * Follow sits beside it.
  */
-export function PathPenButton({
-    performers,
-    children,
-}: {
-    performers: number;
-    children?: ReactNode;
-}) {
+export function PathPenButton({ performers }: { performers: number }) {
     // Lit for the kind being drawn: a path, or a trail (Follow, pathways step 4)
     const drawing = usePathPenStore(
         (s) => s.session?.phase === "drawing" && !s.session.target.trail,
@@ -93,7 +86,6 @@ export function PathPenButton({
                     </ActionButton>
                 </span>
             </Tip>
-            {children}
         </ToolbarSection>
     );
 }

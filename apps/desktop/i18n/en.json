@@ -474,6 +474,9 @@
             "arriveSooner": "Arrive a count sooner",
             "steady": "Time ripples evenly",
             "myHand": "Time ripples by hand",
+            "box": "Ripple with a box",
+            "shape": "Ripple with a shape",
+            "order": "Ripple in an order you draw",
             "inOrder": "Ripple in the suggested order",
             "reverse": "Turn the ripple around",
             "shuffle": "Shuffle who leaves when",
@@ -7422,9 +7425,23 @@
         }
     },
     "ripple": {
-        "hint": "Draw around the marchers, or drag through them in order",
-        "hintSelected": "Pull a side of the shape across them, or",
-        "hintOrder": "Pull a side across them, or drag through them in order",
+        "ways": {
+            "box": "Box",
+            "boxTip": "Box: draw it over the marchers, turn it if you like, and pull a side across them",
+            "shape": "Shape",
+            "shapeTip": "Shape: draw any shape around the marchers, and pull its edge across them",
+            "order": "Order",
+            "orderTip": "Order: drag from marcher to marcher in the order they leave",
+            "name": "Ripple: {way}",
+            "group": "How to draw the ripple"
+        },
+        "hintBox": "Draw a box over the marchers",
+        "hintShape": "Draw any shape around the marchers",
+        "hintOrder": "Drag from marcher to marcher in the order they leave",
+        "hintSelected": "Pull a side across them, or",
+        "hintShapeSelected": "Draw any shape around them, or",
+        "hintOne": "Set the counts",
+        "hintOrderSelected": "Drag through them in order, or",
         "inOrder": "Use this order",
         "inOrderTip": "They leave one after another along the dotted line",
         "steady": "Steady",
@@ -7443,7 +7460,7 @@
         "countsEach": "{count, plural, one {count each} other {counts each}}",
         "done": "Finish rippling",
         "doneButton": "Done",
-        "tip": "Ripple: draw a box, a shape or a line through marchers, and they leave one after another",
+        "tip": "Ripple: marchers leave one after another. Draw it with a box, a shape or an order",
         "refuseHome": "Go to a page: performers ripple on their way to it",
         "error": "Couldn't ripple them"
     }

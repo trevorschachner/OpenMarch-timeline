@@ -223,6 +223,86 @@ test("change: Ripple is in the Paths tab beside Follow, and in the menu of the p
     await expect(page.getByTestId("ripple-gap")).toContainText("1");
 });
 
+/** Picks how the ripple is drawn, in the bar beside the marchers */
+const drawWith = async (page: Page, way: "box" | "shape" | "order") => {
+    const button = page.getByTestId(`ripple-way-${way}`);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+};
+
+test("change: the ways to draw a ripple are pictures in the Paths tab, as shapes are in theirs, and in the bar beside the marchers", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await page.getByTestId("toolbar-paths-tab").click();
+    const order = page.getByTestId("toolbar-ripple-order");
+    await expect(order).toBeDisabled();
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+
+    // Picking one opens the tool that way
+    await order.click();
+    await expect(order).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("toolbar-ripple")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+    await expect(page.getByTestId("ripple-way-order")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+    await expect(page.getByTestId("ripple-hint")).toContainText(
+        "marcher to marcher",
+    );
+
+    // Either place changes it, and a drag from a performer is then a box
+    await page.getByTestId("toolbar-ripple-box").click();
+    await expect(page.getByTestId("ripple-way-box")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+    await waitForIdle(page);
+    const [t1, t4] = await dotsOf(page, [1, 4]);
+    await drag(page, t1!, { x: t4!.x + 6, y: t4!.y + 30 });
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([1, 2, 3, 4]);
+    expect(await counts(show)).toEqual([]);
+
+    // The bar comes beside the box, over none of the marchers
+    const boxOf = async (id: string) =>
+        (await page.getByTestId(id).boundingBox())!;
+    const gap = async () => {
+        const [bar, box] = [
+            await boxOf("ripple-bar"),
+            await boxOf("ripple-box"),
+        ];
+        return Math.max(bar.y - box.y - box.height, box.y - bar.y - bar.height);
+    };
+    await expect.poll(gap).toBeLessThan(100);
+    expect(await gap()).toBeGreaterThan(0);
+    const bar = await boxOf("ripple-bar");
+    for (const p of await dotsOf(page, LINE))
+        expect(
+            p.x > bar.x &&
+                p.x < bar.x + bar.width &&
+                p.y > bar.y &&
+                p.y < bar.y + bar.height,
+        ).toBe(false);
+
+    // The one picked again puts the tool away, and it opens that way next time
+    await page.getByTestId("toolbar-ripple-shape").click();
+    await page.getByTestId("toolbar-ripple-shape").click();
+    await expect(page.getByTestId("ripple-bar")).toHaveCount(0);
+    await page.getByTestId("toolbar-ripple").click();
+    await expect(page.getByTestId("ripple-way-shape")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+});
+
 /** A loop round performers `ids`, as screen points */
 const loopRound = async (page: Page, ids: readonly number[]) => {
     const at = (await drawnMarchers(page))
@@ -242,6 +322,7 @@ const loopRound = async (page: Page, ids: readonly number[]) => {
 };
 
 const circle = async (page: Page, ids: readonly number[]) => {
+    await drawWith(page, "shape");
     const [first, ...rest] = await loopRound(page, ids);
     await page.mouse.move(first!.x, first!.y);
     await page.mouse.down();
@@ -458,6 +539,7 @@ const dotsOf = async (page: Page, ids: readonly number[]): Promise<Point[]> => {
 
 /** Drags from performer to performer through `ids` */
 const drawThrough = async (page: Page, ids: readonly number[]) => {
+    await drawWith(page, "order");
     const [first, ...rest] = await dotsOf(page, ids);
     await page.mouse.move(first!.x, first!.y);
     await page.mouse.down();
@@ -479,6 +561,11 @@ test("change: the order suggested is taken with a button and turned around, and 
     await page.keyboard.press("i");
     const { from, to } = await cornersOver(page);
     await drag(page, from, to);
+    await expect(page.getByTestId("ripple-side-left")).toBeVisible();
+    await expect(page.getByTestId("ripple-suggested")).toHaveCount(0);
+    // An order needs no box
+    await drawWith(page, "order");
+    await expect(page.getByTestId("ripple-box")).toHaveCount(0);
     await expect(page.getByTestId("ripple-suggested")).toHaveCount(LINE.length);
     await expect(page.getByTestId("ripple-line-suggested")).toHaveCount(1);
     await page.getByTestId("ripple-in-order").click();
@@ -701,6 +788,7 @@ test.describe("a block", () => {
         await waitForIdle(page);
         await page.keyboard.press("i");
         await expect(page.getByTestId("ripple-hint")).toBeVisible();
+        await drawWith(page, "shape");
         // An arrow pointing left round the block
         const [front, back, rear] = await dotsOf(page, [1, 19, 24]);
         const [first, ...rest] = [
@@ -742,6 +830,7 @@ test.describe("by finger", () => {
         await waitForIdle(page);
         await page.keyboard.press("i");
         await expect(page.getByTestId("ripple-hint")).toBeVisible();
+        await drawWith(page, "order");
         const [t8, t1] = await dotsOf(page, [8, 1]);
         await touchDrag(page, t8!, t1!);
         await expect

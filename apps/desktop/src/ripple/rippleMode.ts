@@ -1,9 +1,9 @@
 /**
  * The Ripple tool on the field (docs/timeline/ui.md UI-29): while it's on it takes every edit press.
- * A drag from a performer draws the order through them, as Set order does. A drag from empty field
- * draws a box over them, or once it comes round, a shape of its own; pulling a side or corner of it
- * across them sends each one off as it hits them, and its knob turns it. A click picks one, or on
- * empty field everyone again. Mouse, finger and pen alike.
+ * What a drag draws is the way picked (`RippleWay`), wherever it starts: a box over performers, a shape
+ * round them, or the order through them, as Set order does. Pulling a side or corner of the box or
+ * shape across them sends each one off as it hits them, and its knob turns it. A click picks one, or
+ * on empty field everyone again. Mouse, finger and pen alike.
  */
 import type {
     FieldCursor,
@@ -16,7 +16,6 @@ import { rolesOf } from "@/input/modifierRoles";
 import { sweepThrough } from "@/pathways/orderSweep";
 import {
     editWindow,
-    rippleTargetRead,
     shownBox,
     showRipple,
     threadAbout,
@@ -37,7 +36,7 @@ import {
     sweepFrom,
     type BoxSide,
 } from "./rippleBox";
-import { isLoop, nearestTo, type XY } from "./rippleLoop";
+import { nearestTo, type XY } from "./rippleLoop";
 
 /** The field a drag is drawn on */
 export interface RippleField {
@@ -86,6 +85,24 @@ function pulledTo(pull: RipplePull, p: XY, now: number): RipplePull {
     return { ...pull, across, hits, moved: now };
 }
 
+/** `hits` with whoever a move `from`→`to` passes, hit `now` */
+function goneThrough(
+    hits: ReadonlyMap<number, number>,
+    [from, to]: readonly [XY, XY],
+    candidates: ReadonlyMap<number, XY>,
+    tolerance: number,
+    now: number,
+): ReadonlyMap<number, number> {
+    const picked = sweepThrough({
+        picked: [...hits.keys()],
+        from,
+        to,
+        candidates,
+        tolerance,
+    });
+    return new Map(picked.map((id) => [id, hits.get(id) ?? now]));
+}
+
 /** What a press took hold of, and does as it moves */
 type Held =
     | {
@@ -102,14 +119,12 @@ type Held =
           readonly drag: RotationDrag;
           shape: ShownBox;
       }
-    | HeldThread;
-
-interface HeldThread {
-    readonly kind: "thread";
-    thread: RippleThread;
-    /** Who it can go through, where they stand */
-    readonly through: ReadonlyMap<number, XY>;
-}
+    | {
+          readonly kind: "thread";
+          thread: RippleThread;
+          /** Who it can go through, where they stand; `null` until it reaches the first of them */
+          through: ReadonlyMap<number, XY> | null;
+      };
 
 export class RippleMode implements FieldMode {
     readonly ownsSelectionBox = true;
@@ -118,10 +133,8 @@ export class RippleMode implements FieldMode {
     readonly gesture = { kind: "ripple" as const, always: false };
 
     private points: XY[] = [];
-    /** `null`: the press is on empty field, and draws a box or a shape */
+    /** `null`: the press draws a box or a shape */
     private held: Held | null = null;
-    /** The press, while it isn't known yet who stands there: a quick drag begins before that's read */
-    private unread: FieldPointer | null = null;
     private frame: number | null = null;
     /** The counts edited when it began (`editWindow`) */
     private drawnOn = "";
@@ -136,13 +149,13 @@ export class RippleMode implements FieldMode {
         this.ports.began();
         this.points = [pointer.field];
         this.drawnOn = editWindow();
-        const under = this.under(pointer);
-        if (!under) {
-            if (!useRippleStore.getState().target) this.unread = pointer;
+        if (useRippleStore.getState().way === "order") {
+            this.held = this.startThread(pointer);
             return;
         }
-        if (under.on === "performer") this.held = this.startThread(under.id);
-        else if (under.on === "knob")
+        const under = this.under(pointer);
+        if (!under) return;
+        if (under.on === "knob")
             this.held = {
                 kind: "turn",
                 from: under.shape,
@@ -175,18 +188,11 @@ export class RippleMode implements FieldMode {
         if (this.points.length === 0) return;
         this.goTo(pointer);
         const drag = this.drawn();
-        const { unread, points } = this;
         this.cancel();
         // Gone to another page meanwhile: it was drawn over where they stood on this one
         if (this.drawnOn !== editWindow()) return;
         if (click !== null) this.ports.tap(pointer.field);
-        else if (!unread) this.ports.finish(drag);
-        else
-            void rippleTargetRead().then(() =>
-                this.ports.finish(
-                    this.threadFrom(unread, points)?.thread ?? drag,
-                ),
-            );
+        else this.ports.finish(drag);
     }
 
     cancel(): void {
@@ -194,7 +200,6 @@ export class RippleMode implements FieldMode {
         this.frame = null;
         this.points = [];
         this.held = null;
-        this.unread = null;
         showRipple({ drag: null });
     }
 
@@ -208,7 +213,10 @@ export class RippleMode implements FieldMode {
                   : null;
         if (hover !== useRippleStore.getState().hover) showRipple({ hover });
         if (hover) return "grab";
-        return under ? "pointer" : "crosshair";
+        return useRippleStore.getState().way === "order" &&
+            this.performerAt(pointer) !== null
+            ? "pointer"
+            : "crosshair";
     }
 
     leave(): void {
@@ -232,41 +240,21 @@ export class RippleMode implements FieldMode {
         return this.ports.now?.() ?? performance.now();
     }
 
-    /** The order `points` draw, if the press was on a performer after all */
-    private threadFrom(
-        press: FieldPointer,
-        points: readonly XY[],
-    ): HeldThread | null {
-        const id = this.performerAt(press);
-        const held = id === null ? null : this.startThread(id);
-        if (held)
-            points.forEach((p, i) =>
-                this.threadTo(held, points[Math.max(0, i - 1)]!, p),
-            );
-        return held;
-    }
-
-    private startThread(id: number): HeldThread | null {
-        const { target, hand } = useRippleStore.getState();
-        const stands = target?.at.get(id);
-        if (!target || !stands) return null;
-        const { ids } = threadAbout(target, id);
-        return {
+    /** An order from `pointer` on: it starts at the first performer it reaches */
+    private startThread(pointer: FieldPointer): Held {
+        const held: Extract<Held, { kind: "thread" }> = {
             kind: "thread",
             thread: {
                 kind: "thread",
-                hits: new Map([[id, this.now()]]),
-                pointer: stands,
-                hand,
+                hits: NOTHING_HIT,
+                pointer: pointer.field,
+                hand: useRippleStore.getState().hand,
                 countMs: this.ports.field().countMs,
             },
-            through: new Map(
-                ids.flatMap((i) => {
-                    const p = target.at.get(i);
-                    return p ? [[i, p] as const] : [];
-                }),
-            ),
+            through: null,
         };
+        this.threadTo(held, pointer.field, pointer);
+        return held;
     }
 
     private startPull(shape: ShownBox, side: BoxSide, at: XY): Held {
@@ -295,11 +283,6 @@ export class RippleMode implements FieldMode {
     private goTo(pointer: FieldPointer): void {
         const last = this.points[this.points.length - 1]!;
         this.points.push(pointer.field);
-        if (this.unread && useRippleStore.getState().target) {
-            this.held = this.threadFrom(this.unread, this.points);
-            this.unread = null;
-            return;
-        }
         const { held } = this;
         if (held?.kind === "pull") this.pullTo(held, pointer.field);
         else if (held?.kind === "turn") {
@@ -314,30 +297,68 @@ export class RippleMode implements FieldMode {
                 step,
                 zoom,
             );
-        } else if (held) this.threadTo(held, last, pointer.field);
+        } else if (held) this.threadTo(held, last, pointer);
     }
 
-    /** The order goes on from `from` to `to`, through whoever that passes */
-    private threadTo(held: HeldThread, from: XY, to: XY): void {
-        const { hits } = held.thread;
+    /** The order goes on from `from` to where `pointer` is, through whoever that passes */
+    private threadTo(
+        held: Extract<Held, { kind: "thread" }>,
+        from: XY,
+        pointer: FieldPointer,
+    ): void {
+        const to = pointer.field;
+        const { reach } = this.ports.field();
+        const { target } = useRippleStore.getState();
         const now = this.now();
-        const picked = sweepThrough({
-            picked: [...hits.keys()],
-            from,
-            to,
-            candidates: held.through,
-            tolerance: this.ports.field().reach,
+        let hits = held.thread.hits;
+        if (!held.through && target) {
+            // Who the page has may only be read once a quick drag is under way, so all of it counts
+            const first =
+                this.passed(target.at, reach) ??
+                (this.points.length === 1 ? this.performerAt(pointer) : null);
+            if (first !== null) {
+                const { ids } = threadAbout(target, first);
+                held.through = new Map(
+                    ids.flatMap((id) => {
+                        const p = target.at.get(id);
+                        return p ? [[id, p] as const] : [];
+                    }),
+                );
+                hits = new Map([[first, now]]);
+                for (let i = 1; i < this.points.length - 1; i++)
+                    hits = goneThrough(
+                        hits,
+                        [this.points[i - 1]!, this.points[i]!],
+                        held.through,
+                        reach,
+                        now,
+                    );
+            }
+        }
+        if (held.through)
+            hits = goneThrough(hits, [from, to], held.through, reach, now);
+        held.thread = { ...held.thread, pointer: to, hits };
+    }
+
+    /** The first of those standing `at` that the drag so far has gone through */
+    private passed(at: ReadonlyMap<number, XY>, reach: number): number | null {
+        let hits = NOTHING_HIT;
+        this.points.forEach((p, i) => {
+            if (hits.size === 0)
+                hits = goneThrough(
+                    hits,
+                    [this.points[Math.max(0, i - 1)]!, p],
+                    at,
+                    reach,
+                    0,
+                );
         });
-        held.thread = {
-            ...held.thread,
-            pointer: to,
-            hits: new Map(picked.map((id) => [id, hits.get(id) ?? now])),
-        };
+        return [...hits.keys()][0] ?? null;
     }
 
     /**
-     * The press on a side is at `at` now. One that went along the side, not across, draws a box or a
-     * shape from there: circling some often starts at the edge of the box over them.
+     * The press on a side is at `at` now. One that went along the side, not across, draws a new box or
+     * shape from there.
      */
     private pullTo(held: Extract<Held, { kind: "pull" }>, at: XY): void {
         const to = { x: at.x + held.hold.x, y: at.y + held.hold.y };
@@ -354,9 +375,8 @@ export class RippleMode implements FieldMode {
         held.pull = pulledTo(held.pull, to, this.now());
     }
 
-    /** What a press at `pointer` takes hold of */
-    private under(pointer: FieldPointer):
-        | { readonly on: "performer"; readonly id: number }
+    /** The knob or side a press at `pointer` takes hold of */
+    private under({ field: at, kind }: FieldPointer):
         | { readonly on: "knob"; readonly shape: ShownBox }
         | {
               readonly on: "side";
@@ -365,33 +385,14 @@ export class RippleMode implements FieldMode {
           }
         | null {
         const { step, zoom } = this.ports.field();
-        const { shapeHandleReach } = thresholdsFor(pointer.kind);
-        const state = useRippleStore.getState();
-        const shape = shownBox(state, step, zoom);
-        const at = pointer.field;
-        if (shape) {
-            const knob = knobOf(shape.box, KNOB_PX / zoom).at;
-            if (
-                Math.hypot(at.x - knob.x, at.y - knob.y) <=
-                shapeHandleReach / zoom
-            )
-                return { on: "knob", shape };
-        }
-        const id = this.performerAt(pointer);
-        const p = id === null ? undefined : state.target!.at.get(id)!;
-        // A side beats a performer outside the box who stands under it, and inside it the nearer wins
-        const reach = shapeHandleReach / zoom;
-        const side =
-            shape &&
-            sideAt(
-                shape.box,
-                at,
-                p && shape.at.has(id!)
-                    ? Math.min(reach, Math.hypot(at.x - p.x, at.y - p.y))
-                    : reach,
-            );
-        if (shape && side) return { on: "side", shape, side };
-        return id === null ? null : { on: "performer", id };
+        const reach = thresholdsFor(kind).shapeHandleReach / zoom;
+        const shape = shownBox(useRippleStore.getState(), step, zoom);
+        if (!shape) return null;
+        const knob = knobOf(shape.box, KNOB_PX / zoom).at;
+        if (Math.hypot(at.x - knob.x, at.y - knob.y) <= reach)
+            return { on: "knob", shape };
+        const side = sideAt(shape.box, at, reach);
+        return side && { on: "side", shape, side };
     }
 
     private performerAt({ field, kind }: FieldPointer): number | null {
@@ -408,15 +409,13 @@ export class RippleMode implements FieldMode {
         if (held?.kind === "thread") return held.thread;
         if (held?.kind === "turn") return { kind: "turn", shape: held.shape };
         const points = [...this.points];
-        // Also of a side pulled: it comes round some, so it circles them
-        if (isLoop(points, this.ports.field().step))
-            return { kind: "loop", points };
-        return (
-            held?.pull ?? {
-                kind: "box",
-                box: boxBetween(points[0]!, points[points.length - 1]!),
-            }
-        );
+        if (held) return held.pull;
+        return useRippleStore.getState().way === "shape"
+            ? { kind: "loop", points }
+            : {
+                  kind: "box",
+                  box: boxBetween(points[0]!, points[points.length - 1]!),
+              };
     }
 
     private show(): void {

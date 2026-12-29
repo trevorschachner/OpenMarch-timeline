@@ -49,6 +49,7 @@ import {
     type Rect,
 } from "@/components/canvas/fieldLayers";
 import { pathBarPlacement } from "./pathBarPlacement";
+import { useBarSize, useMarchersAt } from "./fieldBar";
 import type { FieldMarchers } from "@/field/three/fieldMarchers";
 import type { FieldItems } from "@/field/three/fieldItems";
 import { useShapeEditorRect } from "@/shapes/editor/shapeEditorRect";
@@ -317,35 +318,6 @@ function OwnPathsBar({
     );
 }
 
-const NO_MARCHERS: readonly XY[] = [];
-const noSubscribe = () => () => {};
-
-/**
- * Where the field draws every marcher (not an item, not hidden), in field units, as the same array
- * until one of them moves. Props are kept off by their footprint (`usePropFootprints`)
- */
-function useMarchersAt(marchers: FieldMarchers | undefined): readonly XY[] {
-    const version = useSyncExternalStore(
-        marchers?.subscribe ?? noSubscribe,
-        () => marchers?.version ?? 0,
-    );
-    const last = useRef<readonly XY[]>(NO_MARCHERS);
-    return useMemo(() => {
-        void version;
-        if (!marchers) return NO_MARCHERS;
-        const at: XY[] = [];
-        const { positions, hidden, isItem } = marchers;
-        for (let i = 0; i < marchers.ids.length; i++)
-            if (!hidden[i] && !isItem[i])
-                at.push({ x: positions[i * 2]!, y: positions[i * 2 + 1]! });
-        const before = last.current;
-        const same =
-            before.length === at.length &&
-            before.every((p, i) => p.x === at[i]!.x && p.y === at[i]!.y);
-        return same ? before : (last.current = at);
-    }, [marchers, version]);
-}
-
 const NO_FOOTPRINTS: readonly (readonly XY[])[] = [];
 
 /**
@@ -384,48 +356,6 @@ function usePropFootprints(
             );
         return same ? before : (last.current = at);
     }, [outlines]);
-}
-
-/**
- * The bar's size and the field's, measured as they change; `measuredWhile` is the `phase` it was
- * last measured in, as the bar's contents change with it
- */
-function useBarSize(
-    ref: React.RefObject<HTMLDivElement | null>,
-    phase?: string,
-) {
-    const [size, setSize] = useState({
-        width: 0,
-        height: 0,
-        fw: Infinity,
-        fh: Infinity,
-        measuredWhile: undefined as string | undefined,
-        layers: [] as Rect[],
-    });
-    useLayoutEffect(() => {
-        const el = ref.current;
-        const field = el?.offsetParent;
-        if (!el || !field) return;
-        const measure = () =>
-            setSize({
-                width: el.offsetWidth,
-                height: el.offsetHeight,
-                fw: field.clientWidth,
-                fh: field.clientHeight,
-                measuredWhile: phase,
-                layers: fieldLayersIn(field, PATH_BAR_AVOIDS, el),
-            });
-        measure();
-        const observer = new ResizeObserver(measure);
-        observer.observe(el);
-        observer.observe(field);
-        const off = subscribeFieldLayers(measure);
-        return () => {
-            observer.disconnect();
-            off();
-        };
-    }, [ref, phase]);
-    return size;
 }
 
 /**

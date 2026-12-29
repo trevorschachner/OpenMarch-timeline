@@ -2128,6 +2128,21 @@
             }
         ]
     },
+    "rippleBox": {
+        "label": "Ripple with a box",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleShape": {
+        "label": "Ripple with a shape",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleOrder": {
+        "label": "Ripple in an order you draw",
+        "category": "path",
+        "bindings": []
+    },
     "rippleMoreTogether": {
         "label": "More at a time",
         "category": "path",

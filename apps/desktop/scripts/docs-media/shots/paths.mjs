@@ -72,6 +72,19 @@ function boxAround(marchers, gap) {
     return { a, b, left: { x: a.x, y }, right: { x: b.x, y } };
 }
 
+/** The field round `marchers`, with the ripple's bar at the top of it and beside them */
+function withBar(marchers, gap) {
+    const xs = marchers.map((m) => m.x);
+    const ys = marchers.map((m) => m.y);
+    const mid = (Math.min(...xs) + Math.max(...xs)) / 2;
+    return boxOf(
+        Math.max(54, mid - 560),
+        Math.min(120, ...ys.map((y) => y - 3 * gap)),
+        Math.max(1000, mid + 500),
+        Math.max(...ys) + 4.5 * gap,
+    );
+}
+
 /** Selects the flags where they stand now: a click on the first, Shift-clicks on the rest. */
 async function selectFlags(page) {
     const ms = await flags(page);
@@ -339,16 +352,7 @@ const shots = [
             await page.keyboard.press("Escape");
             await page.waitForTimeout(300);
             this.points = { line, gap };
-            const xs = [...line, ...now].map((m) => m.x);
-            const ys = [...line, ...now].map((m) => m.y);
-            return {
-                box: boxOf(
-                    Math.min(480, ...xs.map((x) => x - 2 * gap)),
-                    Math.min(120, ...ys.map((y) => y - 3 * gap)),
-                    Math.max(1000, ...xs.map((x) => x + 2 * gap)),
-                    Math.max(...ys) + 3 * gap,
-                ),
-            };
+            return { box: withBar([...line, ...now], gap) };
         },
         async perform({ page, film, overlay }) {
             await film.release();
@@ -374,27 +378,19 @@ const shots = [
     {
         id: "paths-ripple-order",
         kind: "clip",
-        // Page 3 with Ripple on: a drag from F8 through the line to F1, which then plays
+        // Page 3 with Ripple on, by Order: a drag from F8 through the line to F1, which then plays
         async setup({ page }) {
             const { line, gap } = await start(page);
             const now = await flags(page);
             await page.keyboard.press("KeyI");
+            await page.getByTestId("ripple-way-order").click();
             await page
                 .locator('[data-testid="ripple-suggested"]')
                 .nth(7)
                 .waitFor();
             await page.waitForTimeout(400);
             this.points = { line, gap };
-            const xs = [...line, ...now].map((m) => m.x);
-            const ys = [...line, ...now].map((m) => m.y);
-            return {
-                box: boxOf(
-                    Math.min(480, ...xs.map((x) => x - 2 * gap)),
-                    Math.min(120, ...ys.map((y) => y - 3 * gap)),
-                    Math.max(1000, ...xs.map((x) => x + 2 * gap)),
-                    Math.max(...ys) + 3 * gap,
-                ),
-            };
+            return { box: withBar([...line, ...now], gap) };
         },
         async perform({ page, film, overlay }) {
             await film.release();
@@ -413,7 +409,7 @@ const shots = [
     {
         id: "paths-ripple-group",
         kind: "clip",
-        // Page 3, F1–F8 already ripple: a loop round F3 to F6, whose counts the bar then shows, and
+        // Page 3, F1–F8 already ripple: a box over F3 to F6, whose counts the bar then shows, and
         // presses that have them leave together on 3, then on 4, and arrive on 9
         async setup({ page }) {
             const { line, gap } = await start(page);
@@ -432,53 +428,29 @@ const shots = [
             await page.waitForTimeout(400);
             this.points = { now: await flags(page), gap };
             const { now } = this.points;
-            const xs = [...line, ...now].map((m) => m.x);
-            const ys = [...line, ...now].map((m) => m.y);
-            return {
-                box: boxOf(
-                    Math.min(480, ...xs.map((x) => x - 2 * gap)),
-                    Math.min(120, ...ys.map((y) => y - 3 * gap)),
-                    Math.max(1000, ...xs.map((x) => x + 2 * gap)),
-                    Math.max(...ys) + 3 * gap,
-                ),
-            };
+            return { box: withBar([...line, ...now], gap) };
         },
         async perform({ page, film, overlay }) {
             await film.release();
             await overlay.enable();
             const { now, gap } = this.points;
-            const four = now.slice(2, 6);
-            const cx = (four[0].x + four[3].x) / 2;
-            const cy = (four[0].y + four[3].y) / 2;
-            const rx = Math.abs(four[3].x - four[0].x) / 2 + gap / 2;
-            const ry = Math.max(
-                gap * 0.8,
-                Math.abs(four[3].y - four[0].y) / 2 + gap / 2,
-            );
-            const loop = Array.from({ length: 13 }, (_, i) => {
-                const a = -Math.PI * 0.75 + (i / 12) * 2 * Math.PI;
-                return { x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) };
-            });
-            await page.mouse.move(loop[0].x - gap, loop[0].y + 2 * gap);
+            // Tight enough to leave F2 and F7 out
+            const { a, b } = boxAround(now.slice(2, 6), gap);
+            const from = { x: a.x + gap / 2, y: a.y };
+            const to = { x: b.x - gap / 2, y: b.y };
+            const rest = { x: from.x - gap, y: from.y + 2 * gap };
+            await page.mouse.move(rest.x, rest.y);
             await film.hold(0.6);
-            await film.moveTo(
-                page,
-                { x: loop[0].x - gap, y: loop[0].y + 2 * gap },
-                loop[0],
-                0.5,
-            );
-            await page.mouse.down();
-            for (let i = 1; i < loop.length; i++)
-                await film.moveTo(page, loop[i - 1], loop[i], 0.12);
-            await page.mouse.up();
+            await film.moveTo(page, rest, from, 0.5);
+            await film.drag(page, from, to, 1.2);
             await page.getByTestId("ripple-picked").waitFor();
             await film.hold(0.6);
-            let at = loop[loop.length - 1];
+            let at = to;
             const press = async (testId, times) => {
                 const b = await page.getByTestId(testId).boundingBox();
-                const to = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
-                await film.moveTo(page, at, to, 0.6);
-                at = to;
+                const mid = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+                await film.moveTo(page, at, mid, 0.6);
+                at = mid;
                 for (let i = 0; i < times; i++) {
                     await page.mouse.down();
                     await page.mouse.up();

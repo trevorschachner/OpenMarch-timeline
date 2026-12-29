@@ -99,6 +99,31 @@ export function atLeast(box: Box, least: number): Box {
     };
 }
 
+/** `box` with `by` more on every side */
+export function padded(box: Box, by: number): Box {
+    return {
+        ...box,
+        left: box.left - by,
+        top: box.top - by,
+        right: box.right + by,
+        bottom: box.bottom + by,
+    };
+}
+
+/** `box`, stretched as far as it takes to have all of `points` in it */
+export function boxTaking(box: Box, points: readonly XY[]): Box {
+    const on = points.map((p) => toBox(box, p));
+    const x = on.map((p) => p.x);
+    const y = on.map((p) => p.y);
+    return {
+        ...box,
+        left: Math.min(box.left, ...x),
+        top: Math.min(box.top, ...y),
+        right: Math.max(box.right, ...x),
+        bottom: Math.max(box.bottom, ...y),
+    };
+}
+
 /** The side or corner of `box` within `reach` of `p`, a corner before the sides it joins */
 export function sideAt(box: Box, on: XY, reach: number): BoxSide | null {
     if (

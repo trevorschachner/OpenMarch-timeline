@@ -6,6 +6,7 @@ import {
     closeRipple,
     openRipple,
     setRippleTarget,
+    setRippleWay,
     shownBox,
     showRipple,
     useRippleStore,
@@ -49,6 +50,7 @@ describe("the Ripple tool's presses", () => {
         useTimelineSelectionStore.setState({
             selection: { kind: "range", start: 9, end: 17 },
         });
+        setRippleWay("box");
         openRipple();
         setRippleTarget(target());
         mode = new RippleMode({
@@ -110,39 +112,43 @@ describe("the Ripple tool's presses", () => {
         expect(pulled()).toMatchObject({ hand: true, countMs: 500, began: 0 });
     });
 
-    it("draws a box from inside it or beside it, and a loop once it comes round", () => {
-        mode.press(at(60, 0));
-        mode.move(at(130, 60));
-        expect(useRippleStore.getState().drag).toMatchObject({
-            kind: "box",
-            box: { left: 60, top: 0, right: 130, bottom: 60 },
-        });
-        for (const [x, y] of [
-            [130, -60],
-            [60, -60],
-            [60, -5],
-        ] as const)
-            mode.move(at(x, y));
-        expect(useRippleStore.getState().drag?.kind).toBe("loop");
-        mode.release(at(60, -2), null);
-        expect(finish.mock.lastCall![0].kind).toBe("loop");
+    it("draws a box wherever the drag starts, on a performer too", () => {
+        for (const from of [60, 80]) {
+            mode.press(at(from, 0));
+            mode.move(at(130, 60));
+            expect(useRippleStore.getState().drag).toMatchObject({
+                kind: "box",
+                box: { left: from, top: 0, right: 130, bottom: 60 },
+            });
+            mode.release(at(from, 2), null);
+            expect(finish.mock.lastCall![0].kind).toBe("box");
+        }
     });
 
-    it("circles some from the edge of the box, along it or across", () => {
-        const round = [
-            [60, -24],
-            [140, -24],
-            [140, 24],
-            [60, 24],
-            [60, -20],
-        ] as const;
-        // Along the top first, then the other way round, down through it
-        for (const points of [round, [...round].reverse()]) {
-            mode.press(at(...points[0]!));
-            for (const p of points.slice(1)) mode.move(at(...p));
-            mode.release(at(...points.at(-1)!), null);
-            expect(finish.mock.lastCall![0].kind).toBe("loop");
+    it("draws a shape wherever the drag starts, once that way is picked", () => {
+        setRippleWay("shape");
+        // The box is Box's: nothing to pull until a shape is drawn
+        expect(shownBox(useRippleStore.getState(), STEP, 1)).toBeNull();
+        for (const from of [14, 40, 60]) {
+            mode.press(at(from, 0));
+            mode.move(at(100, -40));
+            mode.release(at(100, 40), null);
+            expect(finish.mock.lastCall![0]).toEqual({
+                kind: "loop",
+                points: [
+                    { x: from, y: 0 },
+                    { x: 100, y: -40 },
+                    { x: 100, y: 40 },
+                ],
+            });
         }
+    });
+
+    it("draws a new box from a side pressed and dragged along", () => {
+        mode.press(at(60, -26));
+        mode.move(at(140, -24));
+        mode.release(at(140, 24), null);
+        expect(finish.mock.lastCall![0].kind).toBe("box");
         // Across the box and straight back is a side put back
         mode.press(at(100, -26));
         mode.move(at(100, 20));
@@ -167,22 +173,8 @@ describe("the Ripple tool's presses", () => {
         expect(finish).not.toHaveBeenCalled();
     });
 
-    it("pulls a side though somebody outside the box stands under it, and inside it goes by the nearer", () => {
-        const beside = new Map([...target().at, [9, { x: 12, y: 0 }]]);
-        setRippleTarget(target({ at: beside }));
-        expect(mode.cursorAt(at(12, 0))).toBe("grab");
-        mode.press(at(12, 0));
-        mode.move(at(90, 0));
-        expect(shown()).toMatchObject({ kind: "pull", side: "left" });
-        mode.cancel();
-        // By finger both are in reach: 1 stands at 40, and the side is at 14
-        const finger = (x: number) =>
-            ({ ...at(x, 0), kind: "touch" }) as FieldPointer;
-        expect(mode.cursorAt(finger(24))).toBe("grab");
-        expect(mode.cursorAt(finger(30))).toBe("pointer");
-    });
-
-    describe("from a performer", () => {
+    describe("in order", () => {
+        beforeEach(() => setRippleWay("order"));
         const drawn = () => finish.mock.lastCall![0] as RippleThread;
         const through = (...points: (readonly [number, number])[]) => {
             mode.press(at(...points[0]!));
@@ -233,25 +225,25 @@ describe("the Ripple tool's presses", () => {
             ]);
         });
 
-        it("draws the order though who stands there is only read during the drag, or after it", async () => {
+        it("draws the order though who stands there is only read during the drag", () => {
             const ids = () => [...drawn().hits.keys()];
             useRippleStore.setState({ target: null, reading: true });
             mode.press(at(40, 0));
             mode.move(at(80, 0));
-            expect(useRippleStore.getState().drag?.kind).toBe("box");
+            expect(useRippleStore.getState().drag?.kind).toBe("thread");
             setRippleTarget(target());
             mode.move(at(120, 0));
             mode.release(at(122, 0), null);
             expect(ids()).toEqual([1, 2, 3]);
+        });
 
-            finish.mockReset();
-            useRippleStore.setState({ target: null, reading: true });
-            mode.press(at(160, 0));
-            mode.release(at(80, 0), null);
-            expect(finish).not.toHaveBeenCalled();
-            setRippleTarget(target());
-            await vi.waitFor(() => expect(finish).toHaveBeenCalled());
-            expect(ids()).toEqual([4, 3, 2]);
+        it("starts at the first performer it reaches, over a side too, and never pulls", () => {
+            expect(shownBox(useRippleStore.getState(), STEP, 1)).toBeNull();
+            expect(
+                through([14, 0], [90, 0], [90, 50]).map(([id]) => id),
+            ).toEqual([1, 2]);
+            // Through nobody it is an order of nobody
+            expect(through([60, 40], [60, 90])).toEqual([]);
         });
 
         it("still picks one on a click", () => {
@@ -304,6 +296,7 @@ describe("the Ripple tool's presses", () => {
                 { x: 180, y: -20 },
                 { x: 100, y: 40 },
             ];
+            setRippleWay("shape");
             showRipple({
                 drawn: {
                     box: { left: 20, top: -20, right: 180, bottom: 40 },
@@ -342,7 +335,7 @@ describe("shownBox", () => {
     };
     const box = (over: Partial<Parameters<typeof shownBox>[0]>) =>
         shownBox(
-            { target: target(), drawn: null, picked: null, ...over },
+            { target: target(), drawn: null, way: "box", ...over },
             STEP,
             1,
         )?.box;
@@ -371,24 +364,21 @@ describe("shownBox", () => {
         ).toBeUndefined();
     });
 
-    it("keeps a shape drawn round some picked from their ripple, and no box", () => {
-        const ripple = {
-            windows: new Map([1, 2, 3, 4].map((id) => [id, {}])),
-        } as unknown as RippleTarget["ripple"];
-        const about = {
-            target: target({ ids: [1, 2], ripple }),
-            picked: "1,2",
-        };
-        expect(box(about)).toBeUndefined();
-        expect(box({ ...about, drawn })).toBeUndefined();
+    it("is each way's own: a box goes round them, a shape is only there once drawn, an order has none", () => {
+        const about = target({ ids: [1, 2] });
         const outline = [
             { x: 20, y: -50 },
             { x: 100, y: -50 },
             { x: 60, y: 50 },
         ];
-        expect(box({ ...about, drawn: { ...drawn, outline } })).toEqual(
+        const shape = { ...drawn, outline };
+        expect(box({ target: about, way: "shape" })).toBeUndefined();
+        expect(box({ target: about, way: "shape", drawn })).toBeUndefined();
+        expect(box({ target: about, way: "shape", drawn: shape })).toEqual(
             drawn.box,
         );
+        expect(box({ target: about, drawn: shape })).not.toEqual(drawn.box);
+        expect(box({ target: about, way: "order", drawn })).toBeUndefined();
     });
 
     it("isn't there for nobody, or one alone", () => {

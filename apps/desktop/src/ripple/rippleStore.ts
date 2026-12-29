@@ -128,8 +128,17 @@ export interface Swept {
     readonly on: string;
 }
 
+/**
+ * How a ripple is drawn, picked like a kind of shape: a box a side of which is pulled across, a shape
+ * drawn by hand pulled across the same way, or the order, from performer to performer
+ */
+export const RIPPLE_WAYS = ["box", "shape", "order"] as const;
+export type RippleWay = (typeof RIPPLE_WAYS)[number];
+
 interface RippleState {
     readonly on: boolean;
+    /** What a drag draws; kept for the next time the tool is opened */
+    readonly way: RippleWay;
     /** `null` while it's off or first read, and on a page with nothing to ripple */
     readonly target: RippleTarget | null;
     /** The show is being read, so `target` may be out of date */
@@ -154,7 +163,7 @@ interface RippleState {
     readonly picked: string | null;
 }
 
-const OFF: RippleState = {
+const OFF: Omit<RippleState, "way"> = {
     on: false,
     target: null,
     reading: false,
@@ -174,7 +183,10 @@ const OFF: RippleState = {
 export const keyOf = (ids: readonly number[]): string =>
     [...ids].sort((a, b) => a - b).join(",");
 
-export const useRippleStore = create<RippleState>(() => OFF);
+export const useRippleStore = create<RippleState>(() => ({
+    ...OFF,
+    way: "box",
+}));
 
 export const openRipple = (): void =>
     useRippleStore.setState({ ...OFF, on: true, reading: true });
@@ -185,6 +197,10 @@ export function closeRipple(): boolean {
     useRippleStore.setState(OFF);
     return true;
 }
+
+/** Picks how the next drag draws */
+export const setRippleWay = (way: RippleWay): void =>
+    useRippleStore.setState({ way, drag: null, hover: null });
 
 export const setRippleTarget = (target: RippleTarget | null): void =>
     useRippleStore.setState((s) => (s.on ? { target, reading: false } : s));
@@ -308,38 +324,46 @@ export const turnedTo = (
 });
 
 /**
- * The box to pull a side of: as it was drawn or turned while it still holds just the performers the
- * tool is about, else round them. None round one alone, nor over some picked from their ripple, whose
- * own counts the bar is about, unless a shape was drawn round them. `step` is a step in field units,
- * and `zoom` screen pixels to one.
+ * What to pull a side of, for the way it's drawn: the box as it was drawn or turned while it still
+ * holds just the performers the tool is about, else one round them; or the shape drawn round them.
+ * None round one alone, and none for an order. `step` is a step in field units, and `zoom` screen
+ * pixels to one.
  */
 export function shownBox(
-    { target, drawn, picked }: Pick<RippleState, "target" | "drawn" | "picked">,
+    { target, drawn, way }: Pick<RippleState, "target" | "drawn" | "way">,
     step: number,
     zoom: number,
 ): ShownBox | null {
-    const own = drawn && drawn.on === editWindow() ? drawn : null;
+    if (way === "order") return null;
+    const own =
+        drawn &&
+        drawn.on === editWindow() &&
+        (drawn.outline !== undefined) === (way === "shape")
+            ? drawn
+            : null;
     // Just drawn: those in it are being selected
-    if (!target) return picked === null || own?.outline ? own : null;
+    if (!target) return own;
+    const at = aboutAt(target);
+    if (
+        own &&
+        keyOf([...own.at.keys()]) === keyOf([...at.keys()]) &&
+        [...at.values()].every((p) => inBox(own.box, p))
+    )
+        return { box: own.box, at, outline: own.outline };
+    if (way === "shape" || at.size < 2) return null;
+    const box = boxRound([...at.values()], padOf(step, zoom));
+    return box && { box, at };
+}
+
+/** Where the performers the tool is about stand: those selected, else everyone in the ripple */
+export function aboutAt(target: RippleTarget): Map<number, XY> {
     const { ids, ripple } = target;
     const about =
         ids.length > 0 ? ids : ripple ? membersOf(ripple, target) : [];
-    const at = new Map(
+    return new Map(
         about.flatMap((id) => {
             const p = target.at.get(id);
             return p ? [[id, p] as const] : [];
         }),
     );
-    const circled = picked !== null && picked === keyOf(ids);
-    if (
-        own &&
-        (own.outline || !ripple || !circled) &&
-        keyOf([...own.at.keys()]) === keyOf(about) &&
-        [...at.values()].every((p) => inBox(own.box, p))
-    )
-        return { box: own.box, at, outline: own.outline };
-    if (ripple && circled) return null;
-    if (at.size < 2) return null;
-    const box = boxRound([...at.values()], padOf(step, zoom));
-    return box && { box, at };
 }

@@ -694,15 +694,15 @@
         "chapter": "paths",
         "kind": "clip",
         "width": 1280,
-        "height": 1120,
+        "height": 968,
         "seconds": 15.8
     },
     "paths-ripple-group": {
         "chapter": "paths",
         "kind": "clip",
         "width": 1280,
-        "height": 1110,
-        "seconds": 9
+        "height": 974,
+        "seconds": 8.6
     },
     "paths-ripple-in": {
         "chapter": "paths",
@@ -715,7 +715,7 @@
         "chapter": "paths",
         "kind": "clip",
         "width": 1280,
-        "height": 1120,
+        "height": 968,
         "seconds": 13
     },
     "paths-set-order": {

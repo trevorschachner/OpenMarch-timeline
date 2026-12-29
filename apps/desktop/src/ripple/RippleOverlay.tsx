@@ -4,7 +4,14 @@
  * leaves on over their dot, and the bar with a ripple's numbers, or those of the performers picked
  * from it.
  */
-import { useMemo, useSyncExternalStore, type ReactNode } from "react";
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useSyncExternalStore,
+    type ReactNode,
+    type RefObject,
+} from "react";
 import { useShallow } from "zustand/react/shallow";
 import { T, useTranslate } from "@tolgee/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -21,7 +28,18 @@ import {
     EDITOR_BAR,
     IconButton,
 } from "@/shapes/editor/EditorBarParts";
-import { useFieldLayerRef } from "@/components/canvas/fieldLayers";
+import {
+    boxAround,
+    clearSpot,
+    noteFieldLayersChanged,
+} from "@/components/canvas/fieldLayers";
+import { useBarSize, useMarchersAt } from "@/pathways/fieldBar";
+import {
+    EDGE_GAP_PX,
+    MARCHER_REACH_PX,
+    marcherBoxes,
+    pathBarPlacement,
+} from "@/pathways/pathBarPlacement";
 import {
     fieldToElement,
     useFieldViewStore,
@@ -33,6 +51,7 @@ import type { ActionId } from "@/shortcuts/definitions";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { countOn } from "@/timeline/moveRipple";
 import {
+    aboutAt,
     editWindow,
     shownBox,
     useRippleStore,
@@ -42,6 +61,7 @@ import {
     type ShownBox,
 } from "./rippleStore";
 import { KNOB_PX } from "./rippleMode";
+import { RippleWaySwitch } from "./RippleWays";
 import {
     canReverseRipple,
     canShuffleRipple,
@@ -119,7 +139,7 @@ export function RippleOverlay({
     stepPx: number;
     isPlaying: boolean;
 }) {
-    const { on, target, drag, draft: stepped, picked } = useRippleStore();
+    const { on, way, target, drag, draft: stepped } = useRippleStore();
     const draft = draftOf(stepped, target);
     const version = useSyncExternalStore(
         marchers.subscribe,
@@ -139,14 +159,14 @@ export function RippleOverlay({
     );
     const boxes = useTimelineSelectionStore((s) => s.pageBoxes);
     const suggested = useMemo(() => {
-        // Read again once some are circled, or a count is stepped
+        // Read again once orders are drawn, or a count is stepped
         void target;
-        void picked;
+        void way;
         void stepped;
         return drag
             ? new Map<number, number>()
             : new Map([...suggestedWindows()].map(([id, w]) => [id, w.start]));
-    }, [target, picked, stepped, drag]);
+    }, [target, way, stepped, drag]);
     const leaving = useMemo(
         () => leavingBeats(target, drag, draft, stepPx),
         [target, drag, draft, stepPx],
@@ -226,7 +246,14 @@ export function RippleOverlay({
                         </g>
                     ))}
             </svg>
-            {!drag && <RippleBar target={target} />}
+            {!drag && (
+                <RippleBar
+                    target={target}
+                    marchers={marchers}
+                    stepPx={stepPx}
+                    isPlaying={isPlaying}
+                />
+            )}
         </>
     );
 }
@@ -447,10 +474,9 @@ function RestingBox({
     view: MaybeTurnedView & { readonly zoom: number };
     stepPx: number;
 }) {
-    const { target, drag, drawn, picked, hover, draft, plan } =
-        useRippleStore();
+    const { target, drag, drawn, way, hover, draft, plan } = useRippleStore();
     const held = useTimelineSelectionStore((s) => s.fieldHold !== null);
-    const shown = shownBox({ target, drawn, picked }, stepPx, view.zoom);
+    const shown = shownBox({ target, drawn, way }, stepPx, view.zoom);
     const groups = useMemo(() => {
         // Read again as a count is stepped, or a side pulled
         void draft;
@@ -461,7 +487,7 @@ function RestingBox({
     const thread = useMemo(() => {
         void draft;
         void plan;
-        void picked;
+        void way;
         const now = target && shownThread();
         return (
             now && {
@@ -469,7 +495,7 @@ function RestingBox({
                 points: standsOf(now.order, target.at),
             }
         );
-    }, [target, draft, plan, picked]);
+    }, [target, draft, plan, way]);
     if (drag?.kind === "loop")
         return (
             <polyline
@@ -484,35 +510,24 @@ function RestingBox({
     if (drag?.kind === "box") return <BoxFrame view={view} shape={drag} />;
     if (drag?.kind === "thread")
         return (
-            <>
-                {shown && <BoxFrame view={view} shape={shown} />}
-                <ThreadLine
-                    view={view}
-                    points={[
-                        ...standsOf([...drag.hits.keys()], target?.at),
-                        drag.pointer,
-                    ]}
-                />
-            </>
+            <ThreadLine
+                view={view}
+                points={[
+                    ...standsOf([...drag.hits.keys()], target?.at),
+                    drag.pointer,
+                ]}
+            />
         );
-    const line = thread && !drag && (
-        <ThreadLine
-            view={view}
-            points={thread.points}
-            suggested={thread.suggested}
-        />
-    );
-    // Some picked from their ripple, without a shape round them
-    if (!shown) return line;
     const shape = drag?.shape ?? shown;
-    const { box } = shape;
+    const about = shape?.at ?? (target ? aboutAt(target) : null);
     return (
         <>
-            <BoxFrame view={view} shape={shape} />
+            {shape && <BoxFrame view={view} shape={shape} />}
             {/* Where they are going, from where they stand */}
             {held &&
                 target &&
-                [...shown.at.keys()].map((id) => {
+                about &&
+                [...about.keys()].map((id) => {
                     const to = target.to.get(id);
                     if (!to) return null;
                     const { x, y } = fieldToElement(view, to.x, to.y);
@@ -528,51 +543,75 @@ function RestingBox({
                         />
                     );
                 })}
-            {drag?.kind === "turn" ? (
-                <Knob view={view} box={box} held />
-            ) : drag ? (
+            {!drag &&
+                groups.map(([a, b], i) => (
+                    <polyline
+                        key={i}
+                        points={onScreen(view, [a, b])}
+                        className="stroke-accent fill-none"
+                        strokeOpacity={0.25}
+                        strokeWidth={Math.min(22, stepPx * view.zoom * 1.2)}
+                        strokeLinecap="round"
+                        data-testid="ripple-group"
+                    />
+                ))}
+            {!drag && thread && (
+                <ThreadLine
+                    view={view}
+                    points={thread.points}
+                    suggested={thread.suggested}
+                />
+            )}
+            {drag?.kind === "pull" && (
                 <Marker
                     view={view}
-                    shape={shape}
+                    shape={drag.shape}
                     side={drag.side}
                     at={drag.across}
                 />
-            ) : (
-                <>
-                    {groups.map(([a, b], i) => (
-                        <polyline
-                            key={i}
-                            points={onScreen(view, [a, b])}
-                            className="stroke-accent fill-none"
-                            strokeOpacity={0.25}
-                            strokeWidth={Math.min(22, stepPx * view.zoom * 1.2)}
-                            strokeLinecap="round"
-                            data-testid="ripple-group"
-                        />
-                    ))}
-                    {line}
-                    {hover && hover !== "knob" && (
-                        <Marker view={view} shape={shape} side={hover} at={0} />
-                    )}
-                    <Knob view={view} box={box} held={hover === "knob"} />
-                    {BOX_SIDES.map((side) => {
-                        const grip = gripOf(box, side);
-                        const { x, y } = fieldToElement(view, grip.x, grip.y);
-                        return (
-                            <circle
-                                key={side}
-                                cx={x}
-                                cy={y}
-                                r={side === hover ? 7 : 5}
-                                className="fill-accent"
-                                stroke="#fff"
-                                strokeWidth={1.5}
-                                data-testid={`ripple-side-${side}`}
-                            />
-                        );
-                    })}
-                </>
             )}
+            {drag?.kind === "turn" && (
+                <Knob view={view} box={drag.shape.box} held />
+            )}
+            {!drag && shape && (
+                <Grips view={view} shape={shape} hover={hover} />
+            )}
+        </>
+    );
+}
+
+/** What the box or shape is taken hold of by: its sides and corners, and the knob */
+function Grips({
+    view,
+    shape,
+    hover,
+}: {
+    view: MaybeTurnedView & { readonly zoom: number };
+    shape: ShownBox;
+    hover: BoxSide | "knob" | null;
+}) {
+    return (
+        <>
+            {hover && hover !== "knob" && (
+                <Marker view={view} shape={shape} side={hover} at={0} />
+            )}
+            <Knob view={view} box={shape.box} held={hover === "knob"} />
+            {BOX_SIDES.map((side) => {
+                const grip = gripOf(shape.box, side);
+                const { x, y } = fieldToElement(view, grip.x, grip.y);
+                return (
+                    <circle
+                        key={side}
+                        cx={x}
+                        cy={y}
+                        r={side === hover ? 7 : 5}
+                        className="fill-accent"
+                        stroke="#fff"
+                        strokeWidth={1.5}
+                        data-testid={`ripple-side-${side}`}
+                    />
+                );
+            })}
         </>
     );
 }
@@ -588,25 +627,46 @@ const standsOf = (
     });
 
 /**
- * What to do; an order to take for those selected; once they ripple, how many leave at a time, how far apart, and for how long; and for
- * those picked, the counts they leave and arrive on. Done for touch, which has no Escape.
+ * The bar: how to draw the ripple (box, shape or order), what to do next, and once they ripple, how
+ * many leave at a time, how far apart, and for how long; for those picked, the counts they leave and
+ * arrive on. Done for touch, which has no Escape. As the shape's editor does, it sits beside what it's
+ * about; with nobody yet, at the top of the field.
  */
-function RippleBar({ target }: { target: RippleTarget | null }) {
-    const layerRef = useFieldLayerRef<HTMLDivElement>();
+function RippleBar({
+    target,
+    marchers,
+    stepPx,
+    isPlaying,
+}: {
+    target: RippleTarget | null;
+    marchers: FieldMarchers;
+    stepPx: number;
+    isPlaying: boolean;
+}) {
+    const ref = useRef<HTMLDivElement>(null);
     const { t } = useTranslate();
     // Read again as a count is stepped, or others are picked
     useRippleStore(useShallow((s) => [s.draft, s.picked, s.plan, s.hand]));
+    const place = useBesideThem(ref, target, marchers, stepPx, isPlaying);
     const counts = shownCounts();
     const picked = shownPicked();
     const suggestion = shownSuggestion();
     return (
         <div
-            className={`${EDITOR_BAR} text-body text-text touch:z-30 pointer-events-auto absolute top-[calc(var(--field-top-inset,0px)+12px)] left-1/2 z-10 w-max max-w-[calc(100%-112px)] -translate-x-1/2 gap-6 whitespace-nowrap`}
-            ref={layerRef}
+            className={`${EDITOR_BAR} text-body text-text touch:z-30 pointer-events-auto absolute z-10 w-max max-w-[calc(100%-24px)] gap-6 whitespace-nowrap ${
+                place
+                    ? ""
+                    : "top-[calc(var(--field-top-inset,0px)+12px)] left-1/2 -translate-x-1/2"
+            }`}
+            style={place ?? undefined}
+            ref={ref}
+            onPointerDown={(e) => e.stopPropagation()}
             data-testid="ripple-bar"
-            data-field-layer="task"
+            data-field-layer={target?.ids.length ? "mover" : "task"}
         >
             <div className="flex flex-wrap items-center justify-center gap-6">
+                <RippleWaySwitch className={TOUCH} />
+                <Divider />
                 {counts ? (
                     <WholeCounts counts={counts} />
                 ) : suggestion ? (
@@ -614,13 +674,7 @@ function RippleBar({ target }: { target: RippleTarget | null }) {
                 ) : picked ? (
                     <PickedCounts picked={picked} hint={!target?.ripple} />
                 ) : (
-                    <span className="px-4" data-testid="ripple-hint">
-                        {target?.noneCan ? (
-                            <T keyName="ripple.noneCan" />
-                        ) : (
-                            <T keyName="ripple.hint" />
-                        )}
-                    </span>
+                    <Hint noneCan={!!target?.noneCan} />
                 )}
             </div>
             <EditorButton
@@ -631,6 +685,92 @@ function RippleBar({ target }: { target: RippleTarget | null }) {
                 {t("ripple.doneButton")}
             </EditorButton>
         </div>
+    );
+}
+
+/**
+ * Where the bar goes: beside the performers it's about, clear of the box, its knob, the marchers and
+ * where these ones go; with nobody, at the top of the field, off the marchers there. `null` when
+ * there's no room there either. While the ripple plays it goes by where everyone stood before, so it
+ * doesn't chase them.
+ */
+function useBesideThem(
+    ref: RefObject<HTMLDivElement | null>,
+    target: RippleTarget | null,
+    marchers: FieldMarchers,
+    stepPx: number,
+    isPlaying: boolean,
+): { left: number; top: number } | null {
+    const view = useFieldViewStore();
+    const { drawn, way } = useRippleStore(
+        useShallow(({ drawn, way }) => ({ drawn, way })),
+    );
+    const now = useMarchersAt(marchers);
+    const stood = useRef(now);
+    const everyone = isPlaying ? stood.current : now;
+    useEffect(() => {
+        if (!isPlaying) stood.current = now;
+    }, [isPlaying, now]);
+    const size = useBarSize(ref);
+    useEffect(() => {
+        noteFieldLayersChanged();
+        return noteFieldLayersChanged;
+    }, []);
+    if (size.width === 0) return null;
+    const { width, height, fw, fh, layers } = size;
+    const at = (p: XY) => fieldToElement(view, p.x, p.y);
+    const shape = shownBox({ target, drawn, way }, stepPx, view.zoom);
+    const about = target ? aboutAt(target) : new Map<number, XY>();
+    if (about.size === 0) {
+        const { left, top, clear } = clearSpot(
+            { left: (fw - width) / 2, top: EDGE_GAP_PX, width, height },
+            [...layers, ...marcherBoxes(everyone.map(at), fw, fh)],
+            { left: 0, top: 0, width: fw, height: fh },
+        );
+        return clear ? { left, top } : null;
+    }
+    const arrivals = boxAround(
+        [...about.keys()].flatMap((id) => target!.to.get(id) ?? []).map(at),
+        MARCHER_REACH_PX,
+    );
+    const { left, top } = pathBarPlacement(
+        {
+            outline: (shape
+                ? [...cornersOf(shape.box), ...(shape.outline ?? [])]
+                : [...about.values()]
+            ).map(at),
+            knob: shape
+                ? at(knobOf(shape.box, KNOB_PX / view.zoom).at)
+                : undefined,
+            width,
+            height,
+            fieldWidth: fw,
+            fieldHeight: fh,
+            // Where they go as one block: between the spots of a grid there's never room for it
+            layers: [...layers, ...(arrivals ? [arrivals] : [])],
+            marchers: everyone.map(at),
+        },
+        null,
+        false,
+    );
+    return { left, top };
+}
+
+/** What the next drag does, with nobody to ripple yet */
+function Hint({ noneCan }: { noneCan: boolean }) {
+    const way = useRippleStore((s) => s.way);
+    return (
+        <span className="px-4" data-testid="ripple-hint">
+            {noneCan ? (
+                <T keyName="ripple.noneCan" />
+            ) : way === "box" ? (
+                <T keyName="ripple.hintBox" />
+            ) : way === "shape" ? (
+                <T keyName="ripple.hintShape" />
+            ) : (
+                <T keyName="ripple.hintOrder" />
+            )}
+        </span>
     );
 }
 
@@ -722,7 +862,7 @@ function Suggested() {
     return (
         <>
             <span className="px-4" data-testid="ripple-hint">
-                <T keyName="ripple.hintOrder" />
+                <T keyName="ripple.hintOrderSelected" />
             </span>
             <EditorButton
                 onClick={() => runAction("rippleInOrder")}
@@ -768,16 +908,28 @@ function PickedCounts({
     hint,
 }: {
     picked: NonNullable<ReturnType<typeof shownPicked>>;
-    /** They are in no ripple yet, so pulling the box is the other thing to do */
+    /** They are in no ripple yet, so there's drawing one too */
     hint: boolean;
 }) {
     const { t } = useTranslate();
     const queryClient = useQueryClient();
+    const { way, shape } = useRippleStore(
+        useShallow((s) => ({
+            way: s.way,
+            shape: s.drawn?.outline !== undefined,
+        })),
+    );
     return (
         <>
             {hint ? (
                 <span className="px-4" data-testid="ripple-hint">
-                    <T keyName="ripple.hintSelected" />
+                    {way === "shape" && !shape ? (
+                        <T keyName="ripple.hintShapeSelected" />
+                    ) : way === "order" || picked.count < 2 ? (
+                        <T keyName="ripple.hintOne" />
+                    ) : (
+                        <T keyName="ripple.hintSelected" />
+                    )}
                 </span>
             ) : (
                 <span className="px-4" data-testid="ripple-picked">

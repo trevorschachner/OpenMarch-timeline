@@ -4,6 +4,7 @@ import {
     openRipple,
     setRipplePicked,
     setRippleTarget,
+    setRippleWay,
     useRippleStore,
     type RipplePull,
     type RippleTarget,
@@ -301,6 +302,7 @@ describe("pulling the box", () => {
         useTimelineSelectionStore.setState({
             selection: { kind: "range", start: 9, end: 25 },
         });
+        setRippleWay("box");
         openRipple();
         setRippleTarget(onWindows(1, 9, new Map()));
     });
@@ -321,6 +323,16 @@ describe("pulling the box", () => {
         await finishRippleDrag({ kind: "box", box: nobody }, 10, select);
         expect(select).not.toHaveBeenCalled();
         expect(useRippleStore.getState().drawn).toMatchObject({ box });
+    });
+
+    it("takes in whoever a box touches the dot of, and reaches as far as they do", async () => {
+        const [second, fourth] = [40, 120];
+        const box = { left: second + 3, top: 1, right: fourth, bottom: 60 };
+        await finishRippleDrag({ kind: "box", box }, 10, select);
+        expect(select).toHaveBeenLastCalledWith([2, 3, 4]);
+        expect(useRippleStore.getState().drawn).toMatchObject({
+            box: { left: second, top: 0, right: fourth, bottom: 60 },
+        });
     });
 
     it("takes a drag straight along a line for a box round it", async () => {
@@ -358,6 +370,7 @@ describe("pulling the box", () => {
     const order = () => rippleMoves.mock.lastCall![0].order;
 
     it("goes in the order drawn through some, and only them when nobody was selected", async () => {
+        setRippleWay("order");
         await finishRippleDrag(thread([5, 2, 7]), 10, select);
         expect(order()).toEqual([[5], [2], [7]]);
         expect(select).toHaveBeenLastCalledWith([5, 2, 7]);
@@ -394,6 +407,7 @@ describe("pulling the box", () => {
     });
 
     it("takes the pace of the hand, and Steady evens it out in the same order", async () => {
+        setRippleWay("order");
         pullByHand();
         const hits = new Map([
             [4, 0],
@@ -409,16 +423,16 @@ describe("pulling the box", () => {
         expect(written()).toEqual({ 4: [1, 5], 1: [2, 6], 3: [3, 7] });
     });
 
-    it("takes the order suggested, which isn't there for some circled", async () => {
+    it("takes the order suggested, which is only there while orders are drawn", async () => {
         const target = {
             ...onWindows(1, 9, new Map(), [1, 2, 3]),
             suggested: [[3], [1], [2]],
         };
         setRippleTarget(target);
-        expect(shownThread()).toEqual({ order: [3, 1, 2], suggested: true });
-        setRipplePicked([1, 2, 3]);
         expect(shownSuggestion()).toBeNull();
-        setRipplePicked(null);
+        expect(shownThread()).toBeNull();
+        setRippleWay("order");
+        expect(shownThread()).toEqual({ order: [3, 1, 2], suggested: true });
         await rippleInOrder(select);
         expect(order()).toEqual([[3], [1], [2]]);
         await asWritten([1, 2, 3]);

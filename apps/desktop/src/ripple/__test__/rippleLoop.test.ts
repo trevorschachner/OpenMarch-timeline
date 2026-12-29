@@ -1,14 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import {
-    isLoop,
-    loopedBy,
-    nearestTo,
-    straightened,
-    type XY,
-} from "../rippleLoop";
+import { loopedBy, nearestTo, straightened, type XY } from "../rippleLoop";
 
-const WOBBLE = 10;
 const ring = (cx: number, cy: number, rx: number, ry = rx, turn = 1): XY[] =>
     Array.from({ length: 41 }, (_, i) => {
         const a = (i / 40) * turn * 2 * Math.PI;
@@ -28,36 +21,6 @@ describe("straightened", () => {
             { x: 100, y: 100 },
         ];
         expect(straightened(corner, 10)).toEqual(corner);
-    });
-});
-
-describe("isLoop", () => {
-    it("is one that comes round, closed or nearly", () => {
-        expect(isLoop(ring(0, 0, 100), WOBBLE)).toBe(true);
-        expect(isLoop(ring(0, 0, 100, 100, 0.75), WOBBLE)).toBe(true);
-        // Long and thin, round a rank
-        expect(isLoop(ring(0, 0, 400, 25), WOBBLE)).toBe(true);
-    });
-
-    it("isn't a box drawn straight, on a bow, or round one corner of it", () => {
-        const across = { x: 200, y: 120 };
-        expect(isLoop([{ x: 0, y: 0 }, across], WOBBLE)).toBe(false);
-        expect(isLoop([{ x: 0, y: 0 }, { x: 200, y: 0 }, across], WOBBLE)).toBe(
-            false,
-        );
-        expect(isLoop(ring(0, 0, 100, 100, 0.4), WOBBLE)).toBe(false);
-    });
-
-    it("isn't a box drawn too far and back a little", () => {
-        const out = Array.from({ length: 30 }, (_, i) => ({
-            x: i * 10,
-            y: i * 6,
-        }));
-        const back = out
-            .slice(16, 29)
-            .reverse()
-            .map(({ x, y }) => ({ x: x + 3, y }));
-        expect(isLoop([...out, ...back], WOBBLE)).toBe(false);
     });
 });
 

@@ -43,9 +43,11 @@ import {
     openRipple,
     readingRipple,
     setRippleTarget,
+    setRippleWay,
     useRippleStore,
     type RippleTarget,
     type ShownRipple,
+    type RippleWay,
 } from "./rippleStore";
 import {
     canRemoveRipple,
@@ -217,6 +219,39 @@ const useRippleRefusal = (): string | null => {
     return drawing;
 };
 
+function openIt(): void {
+    cancelOrderSweep();
+    // An open shape tool or path would hide it
+    if (makeRoomForOrderSweep()) openRipple();
+}
+
+/** One of the ways to draw a ripple, picked like a kind of shape: again, it puts the tool away */
+function useWay(
+    action: ActionId,
+    way: RippleWay,
+    refusal: string | null,
+): void {
+    const on = useRippleStore((s) => s.on);
+    const current = useRippleStore((s) => s.way);
+    useActionHandler(
+        action,
+        () => {
+            const now = useRippleStore.getState();
+            if (now.on && now.way === way) {
+                finishRipple();
+                return;
+            }
+            setRippleWay(way);
+            if (!now.on) openIt();
+        },
+        {
+            enabled: on || refusal === null,
+            disabledReason: refusal || undefined,
+            checked: on && current === way,
+        },
+    );
+}
+
 /** Ripple's actions, mounted with the editor's other handlers */
 export function useRippleActions(): void {
     const on = useRippleStore((s) => s.on);
@@ -228,9 +263,7 @@ export function useRippleActions(): void {
                 finishRipple();
                 return;
             }
-            cancelOrderSweep();
-            // An open shape tool or path would hide it
-            if (makeRoomForOrderSweep()) openRipple();
+            openIt();
         },
         {
             enabled: on || refusal === null,
@@ -238,6 +271,9 @@ export function useRippleActions(): void {
             checked: on,
         },
     );
+    useWay("rippleBox", "box", refusal);
+    useWay("rippleShape", "shape", refusal);
+    useWay("rippleOrder", "order", refusal);
     useFollowShow(on);
     useEffect(() => () => void closeRipple(), []);
 }
