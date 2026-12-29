@@ -15,7 +15,7 @@ import { useLastLayoutStore } from "./lastLayout";
 import type { Roles } from "@/input/modifierRoles";
 import type { NudgeArgs } from "@/shortcuts/definitions";
 import { isSnapOn, useUiSettingsStore } from "@/stores/UiSettingsStore";
-import { stepRoundingOf, type StepRounding } from "./stepGrid";
+import { gridUnit, stepRoundingOf, type StepRounding } from "./stepGrid";
 import {
     thresholdsFor,
     type PointerKind,
@@ -179,13 +179,14 @@ export function toolEnvFor(
 export function nudgeEnvFor(
     field: ShapeField,
     nudge: Pick<NudgeArgs, "step" | "snap">,
+    rounding?: UiSettings["coordinateRounding"],
 ): ToolEnv {
     const fine =
         !nudge.snap && (nudge.step === "quarter" || nudge.step === "tenth");
     return toolEnvFor(
         field,
         { ...NO_ROLES, fine },
-        { snapOn: isSnapOn() && (nudge.snap || fine) },
+        { snapOn: isSnapOn() && (nudge.snap || fine), rounding },
     );
 }
 
@@ -201,8 +202,9 @@ const NUDGE_DIRECTIONS = {
  * With Coordinate Rounding's Lines option on the nudge's axis, the plain arrow moves it on to the
  * next line or half line, the first that one of `points` (the shape's corners and center, its
  * `snapPoints`) reaches, exactly, as it moves marchers (`nudgeToNextLine`); otherwise by the
- * nudge's steps ({@link nudgeEnvFor}). On Coordinate Rounding's grid only the arrow's axis snaps, as
- * for marchers: a shape off the grid the other way stays where it is that way.
+ * nudge's steps ({@link nudgeEnvFor}), rounded up to the grid a snapping shape lands on. On
+ * Coordinate Rounding's grid only the arrow's axis snaps, as for marchers, and with Lock X or Lock Y
+ * on, that axis doesn't: a shape off the grid the other way stays where it is that way.
  */
 export function shapeNudge(
     field: ShapeField,
@@ -211,17 +213,18 @@ export function shapeNudge(
     points: readonly XY[],
 ): { delta: XY; env: ToolEnv } {
     const { fieldProperties } = field;
-    const both = nudgeEnvFor(field, nudge);
+    const free = nudgeEnvFor(field, nudge, rounding);
+    const { lockX, lockY } = useUiSettingsStore.getState().uiSettings;
     const vertical = nudge.direction === "up" || nudge.direction === "down";
-    const env: ToolEnv = both.rounding
-        ? {
-              ...both,
-              gridSnap: (p) => {
-                  const on = both.gridSnap(p);
-                  return vertical ? { x: p.x, y: on.y } : { x: on.x, y: p.y };
-              },
-          }
-        : both;
+    const holdX = lockX || (free.rounding !== undefined && vertical);
+    const holdY = lockY || (free.rounding !== undefined && !vertical);
+    const env: ToolEnv = {
+        ...free,
+        gridSnap: (p) => {
+            const at = free.gridSnap(p);
+            return { x: holdX ? p.x : at.x, y: holdY ? p.y : at.y };
+        },
+    };
     const toLine = nudgeToNextLine(
         { ...nudge, snap: nudge.snap && isSnapOn() },
         rounding,
@@ -229,10 +232,19 @@ export function shapeNudge(
         roundingLinesOf(fieldProperties),
         fieldProperties.pixelsPerStep,
     );
-    const px =
-        (toLine ?? resolveNudgeDistance(nudge, rounding)) *
-        fieldProperties.pixelsPerStep;
+    // A shape that snaps lands on its grid, so a snapping nudge moves whole grid steps: on half
+    // steps, a ¼ step would round back where it started one way and a whole half step the other
+    // (fork #1664), and ¾ would land 1 step one way and ½ the other
+    const stepPx = fieldProperties.pixelsPerStep;
     const d = NUDGE_DIRECTIONS[nudge.direction];
+    const unit = gridUnit(env, d.x === 0 ? "y" : "x");
+    const distance = resolveNudgeDistance(nudge, rounding) * stepPx;
+    const px =
+        toLine !== null
+            ? toLine * stepPx
+            : env.snap
+              ? Math.max(Math.ceil(distance / unit - 1e-6), 1) * unit
+              : distance;
     return {
         delta: { x: d.x * px, y: d.y * px },
         // On a line exactly: the grid would round it off one that isn't on it (a hash)
