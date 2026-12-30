@@ -20,6 +20,8 @@ import {
 } from "./definitions";
 import { isMacPlatform } from "./platform";
 import { keyTypesText } from "@/global/menuActions";
+import { isWebBuild } from "@/utilities/webBuild";
+import { VIEW3D_PLAYBACK_ACTIONS } from "@/view3d/sync/protocol";
 
 export type ShortcutOverrides = Partial<Record<ActionId, string[]>>;
 
@@ -57,9 +59,9 @@ export interface ShortcutContext {
 }
 
 interface ChosenKey {
+    id: ActionId;
     /** `$mod` resolved for the platform */
     binding: string;
-    id: string;
     scope: ActionScope;
 }
 
@@ -91,8 +93,8 @@ function chosenKeys(
         if (!def || !bindings) continue;
         for (const binding of bindings)
             keys.push({
+                id: id as ActionId,
                 binding: platformBinding(binding, isMac),
-                id,
                 scope: def.scope,
             });
     }
@@ -105,7 +107,8 @@ function chosenKeys(
  * action in an overlapping scope. A default that moves onto a key the user already uses (Cmd/Ctrl+S
  * became Save now while a saved Swap held it, fork #1491) yields to the user's choice instead of
  * colliding with it. Derived each time and never saved: resetting the other action gives the
- * default back, and an action the user never changed stays unchanged in storage.
+ * default back, and an action the user never changed stays unchanged in storage. A 3D View
+ * default also yields to the user's key on an action that works in that window.
  */
 export function getEffectiveBindings(
     id: ActionId,
@@ -121,7 +124,10 @@ export function getEffectiveBindings(
     return defaultBindings.filter((binding) => {
         const target = platformBinding(binding, isMac);
         return !taken.some(
-            (key) => key.binding === target && keysCollide(key, { id, scope }),
+            (key) =>
+                key.binding === target &&
+                (keysCollide(key, { id, scope }) ||
+                    (scope === "view3d" && firesInView3d(key, target))),
         );
     });
 }
@@ -154,7 +160,7 @@ export function buildKeymap(
     return entries;
 }
 
-type ScopedAction = { readonly id: string; readonly scope: ActionScope };
+type ScopedAction = { readonly id: ActionId; readonly scope: ActionScope };
 
 /** `canvas` actions that are off while anything is drawn, so a `drawing` key can't take theirs */
 const OFF_WHILE_DRAWING: ReadonlySet<string> = new Set<ActionId>([
@@ -170,11 +176,55 @@ const OFF_WHILE_DRAWING: ReadonlySet<string> = new Set<ActionId>([
 function keysCollide(a: ScopedAction, b: ScopedAction): boolean {
     if (a.scope === "cueLane" || b.scope === "cueLane")
         return a.scope === b.scope;
+    if (a.scope === "view3d" || b.scope === "view3d")
+        return a.scope === b.scope;
     if (a.scope === "drawing" && b.scope === "canvas")
         return !OFF_WHILE_DRAWING.has(b.id);
     if (a.scope === "canvas" && b.scope === "drawing")
         return !OFF_WHILE_DRAWING.has(a.id);
     return a.scope === b.scope || a.scope === "global" || b.scope === "global";
+}
+
+/** The editor's actions the 3D View window runs on their keys (#1499) */
+const RUN_IN_VIEW3D: ReadonlySet<string> = new Set(VIEW3D_PLAYBACK_ACTIONS);
+
+/** Whether the action's key works in the 3D View window: its own keys, and the editor's it sends on */
+export function runsInView3d(id: ActionId, scope: ActionScope): boolean {
+    return scope === "view3d" || RUN_IN_VIEW3D.has(id);
+}
+
+/**
+ * Open and New: the main process registers their keys while the 3D View window is in front, if
+ * the key can't type text (ADR 0003)
+ */
+const MAIN_RUNS_IN_VIEW3D: ReadonlySet<string> = new Set([
+    "launchLoadFileDialogue",
+    "launchNewFileDialogue",
+]);
+
+/** Whether pressing `binding` with the 3D View in front can run the action */
+function firesInView3d(
+    { id, scope }: { id: ActionId; scope: ActionScope },
+    binding: string,
+): boolean {
+    return (
+        runsInView3d(id, scope) ||
+        (!isWebBuild &&
+            MAIN_RUNS_IN_VIEW3D.has(id) &&
+            !bindingTypesText(binding))
+    );
+}
+
+/** Whether two actions' `binding` can collide: in the editor (`keysCollide`), or in the 3D View */
+function actionsOverlap(
+    a: { id: ActionId; scope: ActionScope },
+    b: { id: ActionId; scope: ActionScope },
+    binding: string,
+): boolean {
+    return (
+        keysCollide(a, b) ||
+        (firesInView3d(a, binding) && firesInView3d(b, binding))
+    );
 }
 
 /**
@@ -188,6 +238,9 @@ const SCOPE_RANK: Record<ActionScope, number> = {
     drawing: 2,
     canvas: 3,
     global: 4,
+    // Only the 3D View window has their handlers, and there only the editor's actions it sends on
+    // could share a key (a conflict Settings shows): those win
+    view3d: 5,
 };
 
 export function findConflicts(
@@ -208,7 +261,7 @@ export function findConflicts(
         for (let i = 0; i < entries.length; i++) {
             for (let j = i + 1; j < entries.length; j++) {
                 if (entries[i].id === entries[j].id) continue;
-                if (keysCollide(entries[i], entries[j])) {
+                if (actionsOverlap(entries[i], entries[j], binding)) {
                     involved.add(entries[i].id);
                     involved.add(entries[j].id);
                 }
@@ -344,7 +397,7 @@ export function findBindingOwners(
             (entry) =>
                 entry.id !== id &&
                 entry.binding === target &&
-                keysCollide(entry, { id, scope: actions[id].scope }),
+                actionsOverlap(entry, { id, scope: actions[id].scope }, target),
         )
         .map((entry) => entry.id);
     return [...new Set(owners)];
