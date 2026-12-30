@@ -110,8 +110,13 @@ export const invalidatePageQueries = async (
     await Promise.all([
         qc.invalidateQueries({ queryKey: beatKeys.all(), predicate: narrower }),
         qc.invalidateQueries({ queryKey: pageKeys.all(), predicate: narrower }),
-        // Its own read makes the missing row
-        !utility && qc.invalidateQueries({ queryKey: utilityKeys.all() }),
+        // With the row read, nothing here is narrower: this only tells the 3D View's window, which
+        // follows what is invalidated, that the last page's length may have changed. A missing row
+        // is made by the query's own read
+        qc.invalidateQueries({
+            queryKey: utilityKeys.all(),
+            predicate: utility ? narrower : undefined,
+        }),
     ]);
 };
 
