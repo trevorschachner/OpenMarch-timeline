@@ -39,6 +39,7 @@ import { shiftTimeline } from "../timelineCommands";
 import { splitTimelineAtBeat } from "../timelineSplitAtBeat";
 import { mergeMoves, splitMarchersIntoNewMove } from "../timelineSplitMoves";
 import { movePageFlag } from "../pageFlags";
+import { setLocked } from "../lockedItems";
 import { readBasicRows } from "../basicRows";
 import { lockedMarchersByPage } from "@/timeline/basicSimple";
 import { deletePagesWithMoves } from "../pageDelete";
@@ -784,6 +785,27 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
                 () => rippleMoves({ db, box, order: [[a], [b]] }),
                 /doesn't move on this page/,
             );
+        });
+
+        it("a locked performer, until it's unlocked", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b] = ids(marchersAndPages, 2) as [number, number];
+            const box = show.box(2);
+            await sendTo(db, show, 2, [a, b], (i) => [100 + 50 * i, 300]);
+            await setLocked({ db, marcherIds: [b], locked: true });
+            expect((await readRippleCandidates(db, box)).get(b)?.blocked).toBe(
+                "locked",
+            );
+            await refused(
+                db,
+                () => rippleMoves({ db, box, order: [[a], [b]] }),
+                /is locked/,
+            );
+            await setLocked({ db, marcherIds: [b], locked: false });
+            await rippleMoves({ db, box, order: [[a], [b]] });
         });
 
         it("nobody, and a start before the show", async ({

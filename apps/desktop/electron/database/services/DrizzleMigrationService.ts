@@ -64,7 +64,7 @@ export const CONVERTER_SCHEMA_MIGRATION_TAGS = [
     "0029_timeline_exact_paths",
     // A marcher's own counts in a move (spec R-5′): a column on `timeline_assignments`, which the
     // converter writes. Safe twice (`addColumnGuard.ts`)
-    "0032_row_path_timing",
+    "0033_row_path_timing",
 ];
 
 /** The migrations folder, also found from a built `dist-electron/main`. */

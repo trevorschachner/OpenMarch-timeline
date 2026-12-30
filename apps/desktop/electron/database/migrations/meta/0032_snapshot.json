@@ -1,7 +1,7 @@
 {
     "version": "6",
     "dialect": "sqlite",
-    "id": "f69ff380-5718-4344-8742-12faef1f9183",
+    "id": "d60e80e1-788a-4f37-9b61-723e72ab7700",
     "prevId": "8322e2b3-1e12-4975-a09b-d396fba90520",
     "tables": {
         "audio_files": {
@@ -1091,6 +1091,14 @@
                     "notNull": true,
                     "autoincrement": false,
                     "default": "'marcher'"
+                },
+                "locked": {
+                    "name": "locked",
+                    "type": "integer",
+                    "primaryKey": false,
+                    "notNull": true,
+                    "autoincrement": false,
+                    "default": false
                 }
             },
             "indexes": {
@@ -1833,13 +1841,6 @@
                     "notNull": true,
                     "autoincrement": false,
                     "default": 0
-                },
-                "path_timing": {
-                    "name": "path_timing",
-                    "type": "text",
-                    "primaryKey": false,
-                    "notNull": false,
-                    "autoincrement": false
                 }
             },
             "indexes": {
@@ -1882,10 +1883,6 @@
             "compositePrimaryKeys": {},
             "uniqueConstraints": {},
             "checkConstraints": {
-                "timeline_assignments_path_timing_check": {
-                    "name": "timeline_assignments_path_timing_check",
-                    "value": "path_timing IS NULL OR json_valid(path_timing)"
-                },
                 "timeline_assignments_marcher_id_type_check": {
                     "name": "timeline_assignments_marcher_id_type_check",
                     "value": "typeof(marcher_id) = 'integer'"

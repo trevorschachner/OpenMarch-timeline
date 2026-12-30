@@ -85,7 +85,7 @@ const hasTransitionRoute = (dbConnection: DatabaseSync): boolean =>
 const hasRouteExact = (dbConnection: DatabaseSync): boolean =>
     hasColumn(dbConnection, "timeline_routes", "exact_path");
 
-/** Whether the file's `timeline_assignments` has `path_timing` (migration 0032). */
+/** Whether the file's `timeline_assignments` has `path_timing` (migration 0033). */
 const hasRowTiming = (dbConnection: DatabaseSync): boolean =>
     hasColumn(dbConnection, "timeline_assignments", "path_timing");
 
@@ -513,7 +513,7 @@ function timelineChangeLogTriggers(
                 `json_object('id', ${r}.id, 'marcher', ${r}.marcher_id, 'transition', ${r}.transition_id, ` +
                 `'slot', ${r}.slot_index, 'start', ${r}.start_beat, 'end', ${r}.end_beat, 'layer', ${r}.layer` +
                 // R-5′: whether it walks its whole path in its own counts, when the file has the
-                // column (migration 0032)
+                // column (migration 0033)
                 (rowTiming
                     ? `, 'whole', coalesce(json_extract(${r}.path_timing, '$.join') = 'whole', 0))`
                     : `)`),

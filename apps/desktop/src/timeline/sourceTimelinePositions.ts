@@ -141,7 +141,7 @@ export async function readSourceTimelinePositions({
         // A source saved before 0029 has no exact paths (ADR 0018 step 3)
         const { snapshot } = await readTimelineTables(db, {
             exactPaths: await hasColumn(db, "timeline_routes", "exact_path"),
-            // ...and one saved before 0032 has no marcher on its own counts (spec R-5′)
+            // ...and one saved before 0033 has no marcher on its own counts (spec R-5′)
             rowTiming: await hasColumn(
                 db,
                 "timeline_assignments",

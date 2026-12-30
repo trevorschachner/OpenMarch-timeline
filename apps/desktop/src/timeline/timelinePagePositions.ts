@@ -35,7 +35,10 @@ export interface TimelinePageSnapshot {
      */
     walks?: {
         host: TimelineSnapshot;
-        resolver: Pick<Resolver, "spanInfos" | "positionAt" | "ftlEntry">;
+        resolver: Pick<
+            Resolver,
+            "marcherIds" | "spanInfos" | "positionAt" | "ftlEntry"
+        >;
         /** The page box each ripple row is on, by assignment id; absent with none */
         ripplePages?: ReadonlyMap<number, { readonly start: number }>;
     };

@@ -103,7 +103,7 @@ const restoreUpstreamTable = (db: DatabaseSync, table: string) => {
 };
 
 /**
- * Takes 0032's column (a marcher's own counts in a move, ADR 0017 §6) off `timeline_assignments`,
+ * Takes 0033's column (a marcher's own counts in a move, ADR 0017 §6) off `timeline_assignments`,
  * once the change-log and history triggers that name it are off the table (they are rebuilt on open)
  */
 export const rollBackRowTiming = (db: DatabaseSync) =>
@@ -290,7 +290,13 @@ const ROLLBACKS: Record<number, (db: DatabaseSync) => void> = {
     30: (db) => dropTables(db, ["performer_figures"]),
     // Camera sequences and their shots (ADR 0021): shots first, they name the sequences
     31: (db) => dropTables(db, ["cinema_shots", "cinema_sequences"]),
-    32: (db) => rollBackRowTiming(db),
+    // A marcher's lock: the column goes. The history triggers name it
+    32: (db) => {
+        dropTriggers(db);
+        db.exec("ALTER TABLE marchers DROP COLUMN locked");
+    },
+    // A marcher's own counts in a move (ADR 0017 §6)
+    33: (db) => rollBackRowTiming(db),
 };
 
 /**

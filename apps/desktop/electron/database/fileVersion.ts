@@ -87,7 +87,7 @@
  * - 26 is taken by shapes at a count (`shape-count/host`) and by cues that follow a tag
  *   (`tag-cues/follow`), neither merged here. This build refuses it as unknown
  *   (`UNKNOWN_USER_VERSIONS`).
- * - 27: a marcher's own counts in a move (ADR 0017 §6, spec R-5′; migration 0032): a row may walk
+ * - 27: a marcher's own counts in a move (ADR 0017 §6, spec R-5′; migration 0033): a row may walk
  *   its whole path in its own counts (`timeline_assignments.path_timing`), as a ripple's do. A
  *   build that doesn't know it would stop those marchers partway, so a file is written as 27 with
  *   its first such row. A file without one stays at the version it had, and the number is not

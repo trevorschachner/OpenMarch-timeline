@@ -25,6 +25,7 @@ import {
 // The schema itself, not the renderer's `@/global/database/db`: the main process loads this module
 // (through `sourceTimelinePositions`, for the previous-show import).
 import * as schema from "@om-electron/database/migrations/schema";
+import { batchInTransaction } from "@/db-functions/transactionBatch";
 import type { DbConnection, DbTransaction } from "@/db-functions/types";
 
 /**
@@ -310,7 +311,7 @@ export interface TimelineTables {
 export interface TimelineTableReadOptions {
     /** Whether `timeline_routes` has `exact_path` (migration 0029); without it every route is drawn */
     exactPaths?: boolean;
-    /** Whether `timeline_assignments` has `path_timing` (migration 0032); without it no row has any */
+    /** Whether `timeline_assignments` has `path_timing` (migration 0033); without it no row has any */
     rowTiming?: boolean;
 }
 
@@ -392,32 +393,17 @@ function assembleTimelineTables([
 }
 
 /**
- * Reads the post-commit timeline state for a cold build (ADR 0012 §4), one statement at a time.
- * Call it where no timeline write can commit between its reads, such as inside the write lock or a
+ * Reads the post-commit timeline state for a cold build (ADR 0012 §4), in one round trip inside a
+ * transaction (ADR 0027) and one statement at a time outside one. Call it where no timeline write can commit between its reads, such as inside the write lock or a
  * transaction. Anywhere else (another window, an export), use {@link readTimelineTablesSnapshot}.
  */
 export async function readTimelineTables(
     db: DbConnection | DbTransaction,
     options?: TimelineTableReadOptions,
 ): Promise<TimelineTables> {
-    const [
-        marchers,
-        shapes,
-        transitions,
-        assignments,
-        slotDestinations,
-        routes,
-        lanes,
-    ] = timelineTableQueries(db, options);
-    return assembleTimelineTables([
-        await marchers,
-        await shapes,
-        await transitions,
-        await assignments,
-        await slotDestinations,
-        await routes,
-        await lanes,
-    ]);
+    return assembleTimelineTables(
+        await batchInTransaction(db, timelineTableQueries(db, options)),
+    );
 }
 
 /** A connection whose `batch` runs its reads as one snapshot (the renderer's `db`). */

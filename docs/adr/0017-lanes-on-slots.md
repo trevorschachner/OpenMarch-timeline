@@ -185,7 +185,7 @@ route's `to`. It reads only the lane's own destination, so the lane never reads 
   with the occupancy it describes, so a second occupant of the same spot never inherits them.
 
 **Amended 2026-12-23: what is built, for ripples (`docs/timeline/ui.md` UI-29).** The column and
-`{"join":"whole"}` are in (migration 0032, file version 27), without `counts`:
+`{"join":"whole"}` are in (migration 0033, file version 27), without `counts`:
 
 - **A whole row's counts are its own.** It leaves on `start_beat` and arrives on `end_beat` (spec
   R-5′). `counts` would say the same thing twice, and the two could disagree. An early arrival is a
