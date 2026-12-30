@@ -8,8 +8,16 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { waitForRest, waitForScene } from "../../media-kit/view3d.mjs";
 import { addDemoFlags, giveFlag } from "../flags.mjs";
 import { ensureSelected } from "../select.mjs";
+
+/**
+ * How long this chapter's 3D View shots take, for balancing shards (`COST` in refresh.mjs: 1 is
+ * a 2D still, about 20 seconds). On a CI runner, in software: 2 to 4 minutes to load a scene,
+ * then 5 to 6 seconds a filmed frame, at about 100 frames a clip and 260 a long one.
+ */
+const COST = { scene: 9, twoScenes: 15, clip: 33, longClip: 80 };
 
 /** The nth page box on the timeline ruler, in order. */
 const pageBox = (page, n) => page.locator("[data-timeline-range-page]").nth(n);
@@ -58,8 +66,6 @@ async function open3d({ app, page, window: size, wait, log }) {
     const opened = app.waitForEvent("window");
     await page.getByRole("button", { name: "Open 3D View" }).click();
     const view = await opened;
-    const logs = [];
-    view.on("console", (m) => logs.push(m.text()));
     await view.waitForLoadState("domcontentloaded");
     await app.evaluate(({ BrowserWindow }, s) => {
         const w = BrowserWindow.getAllWindows().find((x) =>
@@ -81,26 +87,33 @@ async function open3d({ app, page, window: size, wait, log }) {
         return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
     });
     log?.(`3D View renderer: ${renderer}`);
-    const baked = async (count) => {
-        for (
-            let i = 0;
-            i < 120 && logs.filter((l) => l.includes("baked")).length < count;
-            i++
-        )
-            await wait(500);
-    };
-    await baked(1);
-    // The stadium, crowd and field detail load after the marchers: wait for the loading notice to go
-    await view
-        .getByTestId("view3d-loading-indicator")
-        .waitFor({ state: "detached", timeout: 60000 })
-        .catch(() => log?.("3D View still loading after 60 s"));
+    // Drawn in software, one click costs several draws at 4 to 6 seconds each on a CI runner
+    // (Playwright's own waits draw at the display's pace, not a frame at a time)
+    view.setDefaultTimeout(120_000);
+    await waitForScene(view);
     await wait(2500);
     await tidy(view);
     // The pointer off the scene, so no hover shows
     await view.mouse.move(size.width - 4, size.height / 2);
     await wait(800);
-    return { view, baked };
+    await waitForRest(view);
+    return { view };
+}
+
+/** Picks a venue in the open settings panel, then one of its lightings; waits for both to draw. */
+async function pickVenue(view, wait, kit, lighting) {
+    await view
+        .getByTestId("view3d-venue-picker")
+        .locator(`[data-value="${kit}"]`)
+        .click();
+    await waitForScene(view, { kit });
+    await wait(1500);
+    await view
+        .getByTestId("view3d-lighting-picker")
+        .locator(`[data-value="${lighting}"]`)
+        .click();
+    await wait(1500);
+    await waitForRest(view);
 }
 
 /** Opens the Cameras panel and the nth camera's settings; returns the settings. */
@@ -455,6 +468,7 @@ const viewClip = (gesture) => ({
                 height: b.height - 220,
             },
             target: view,
+            drawOnce: true,
         };
     },
     async perform({ film, box }) {
@@ -814,6 +828,7 @@ const shots = [
     {
         id: "3d-window",
         kind: "still",
+        cost: COST.scene,
         // The whole 3D View window on its default camera, a few pages in
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
@@ -824,6 +839,7 @@ const shots = [
     {
         id: "3d-controls",
         kind: "still",
+        cost: COST.scene,
         // The playback controls and readout at the 3D View's bottom left, a few pages in
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
@@ -838,6 +854,7 @@ const shots = [
     {
         id: "3d-move-view",
         kind: "clip",
+        cost: COST.clip,
         // The default (Orbit) controls, one gesture: a plain drag orbits the camera
         ...viewClip(async (view, film, c) => {
             const a = { x: c.x + 130, y: c.y + 150 };
@@ -851,6 +868,7 @@ const shots = [
     {
         id: "3d-orbit-view",
         kind: "clip",
+        cost: COST.clip,
         // The default (Orbit) controls, one gesture: a right-drag pans across the field
         ...viewClip(async (view, film, c) => {
             const a = { x: c.x + 120, y: c.y + 120 };
@@ -864,6 +882,7 @@ const shots = [
     {
         id: "3d-zoom-view",
         kind: "clip",
+        cost: COST.clip,
         // The default (Map) controls, one gesture: the wheel zooms toward the pointer, on the band
         ...viewClip(async (view, film, c) => {
             // The middle of the band, from the press box
@@ -883,6 +902,7 @@ const shots = [
     {
         id: "3d-pick-seat",
         kind: "clip",
+        cost: COST.longClip,
         // Pick a seat: select the armchair, click a seat in the visitors' stands, the view flies
         // there with the Camera lens, then the glasses turn on Human eye there
         async setup(ctx) {
@@ -894,6 +914,7 @@ const shots = [
                 // the page than the whole window
                 box: { x: 0, y: 36, width: 1200, height: 720 },
                 target: view,
+                drawOnce: true,
             };
         },
         async perform({ film, box }) {
@@ -904,7 +925,7 @@ const shots = [
             // A seat near the top of the visitors' stands, across the field from the press box
             // (seen with the Camera lens, its default), so the view from it looks over the
             // field, not the track
-            const seat = { x: 700, y: 445 };
+            const seat = { x: 700, y: 548 };
             await view.mouse.move(at.x + 160, at.y + 140);
             await film.hold(0.3);
             await film.moveTo(view, { x: at.x + 160, y: at.y + 140 }, at, 0.6);
@@ -940,6 +961,7 @@ const shots = [
     {
         id: "3d-lens-type",
         kind: "clip",
+        cost: COST.longClip,
         // The press box with Camera, its own lens, then Human eye, picked with the Lens Type
         // switch in its settings; a drag across the view then looks around from the press box
         async setup(ctx) {
@@ -952,7 +974,7 @@ const shots = [
                 .scrollIntoViewIfNeeded();
             await view.mouse.move(ctx.window.width - 4, ctx.window.height / 2);
             await ctx.wait(800);
-            return { box: ctx.whole, target: view };
+            return { box: ctx.whole, target: view, drawOnce: true };
         },
         async perform({ film, box }) {
             const view = this.view;
@@ -984,6 +1006,7 @@ const shots = [
     {
         id: "3d-cameras-panel",
         kind: "still",
+        cost: COST.scene,
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
             const { view } = await open3d(ctx);
@@ -1115,6 +1138,7 @@ const shots = [
     {
         id: "3d-camera-row-menu",
         kind: "still",
+        cost: COST.scene,
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
             const { view } = await open3d(ctx);
@@ -1139,6 +1163,7 @@ const shots = [
     {
         id: "3d-camera-settings",
         kind: "still",
+        cost: COST.scene,
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
             const { view } = await open3d(ctx);
@@ -1175,6 +1200,7 @@ const shots = [
     {
         id: "3d-settings",
         kind: "still",
+        cost: COST.scene,
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
             const { view } = await open3d(ctx);
@@ -1204,6 +1230,7 @@ const shots = [
     {
         id: "3d-venue-arena",
         kind: "still",
+        cost: COST.twoScenes,
         // Narrower than the usual 1600 pixels: the crowd is busy, and a full-size still runs past 150 KB
         width: 1280,
         // Another venue for comparison: the Indoor arena under Show lights, from its first camera
@@ -1217,21 +1244,10 @@ const shots = [
                     "run",
                 ),
             );
-            const { view, baked } = await open3d(ctx);
+            const { view } = await open3d(ctx);
             await view.getByTestId("view3d-settings-button").click();
             await view.getByTestId("view3d-settings").waitFor();
-            await view
-                .getByTestId("view3d-venue-picker")
-                .locator('[data-value="arena"]')
-                .click();
-            await baked(2);
-            await ctx.wait(1500);
-            await view
-                .getByTestId("view3d-lighting-picker")
-                .locator('[data-value="show"]')
-                .click()
-                .catch(() => {});
-            await ctx.wait(1500);
+            await pickVenue(view, ctx.wait, "arena", "show");
             await view.getByTestId("view3d-settings-button").click();
             await tidy(view);
             await view.keyboard.press("Digit1");
@@ -1248,6 +1264,7 @@ const shots = [
     {
         id: "3d-venue-mark-diesel",
         kind: "still",
+        cost: COST.twoScenes,
         // Narrower than the usual 1600 pixels, like the arena: the crowd is busy
         width: 1280,
         covers: [
@@ -1257,21 +1274,11 @@ const shots = [
         // Mark Diesel Stadium with its roof closed, from its first camera
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
-            const { view, baked } = await open3d(ctx);
+            const { view } = await open3d(ctx);
             await view.getByTestId("view3d-settings-button").click();
             await view.getByTestId("view3d-settings").waitFor();
-            await view
-                .getByTestId("view3d-venue-picker")
-                .locator('[data-value="markDiesel"]')
-                .click();
-            await baked(2);
-            await ctx.wait(1500);
             // The sample show's Day carries over, and Day opens the roof
-            await view
-                .getByTestId("view3d-lighting-picker")
-                .locator('[data-value="roofClosed"]')
-                .click();
-            await ctx.wait(1500);
+            await pickVenue(view, ctx.wait, "markDiesel", "roofClosed");
             await view.getByTestId("view3d-settings-button").click();
             await tidy(view);
             await view.keyboard.press("Digit1");
@@ -1283,6 +1290,7 @@ const shots = [
     {
         id: "3d-venue-nightpound",
         kind: "still",
+        cost: COST.twoScenes,
         // Narrower than the usual 1600 pixels, like the arena: the crowd is busy
         width: 1280,
         covers: [
@@ -1307,21 +1315,10 @@ const shots = [
             await ctx.wait(1500);
             await page.keyboard.press("Escape");
             await seekInPage(page, 3, 0.5);
-            const { view, baked } = await open3d(ctx);
+            const { view } = await open3d(ctx);
             await view.getByTestId("view3d-settings-button").click();
             await view.getByTestId("view3d-settings").waitFor();
-            await view
-                .getByTestId("view3d-venue-picker")
-                .locator('[data-value="nightpound"]')
-                .click();
-            await baked(2);
-            await ctx.wait(1500);
-            await view
-                .getByTestId("view3d-lighting-picker")
-                .locator('[data-value="show"]')
-                .click()
-                .catch(() => {});
-            await ctx.wait(1500);
+            await pickVenue(view, ctx.wait, "nightpound", "show");
             await view.getByTestId("view3d-settings-button").click();
             await tidy(view);
             // The Floor camera (fifth): no crowd in front of it, unlike the seats
@@ -1339,6 +1336,7 @@ const shots = [
     {
         id: "3d-flag-silks",
         kind: "still",
+        cost: COST.scene,
         // The guard carrying the show's two flags from Props › Flags, from the front row: the
         // left of the guard the Opener silk, the right the Closer silk, each with its own design
         async setup(ctx) {
@@ -1369,12 +1367,14 @@ const shots = [
     {
         id: "3d-uniforms",
         kind: "still",
+        cost: COST.scene,
         // The band in Night Watch and the guard in Ultraviolet Fade, from the front row
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
             const { view } = await open3d(ctx);
             await view.getByTestId("view3d-settings-button").click();
             await view.getByTestId("view3d-settings").waitFor();
+            await view.getByTestId("view3d-settings-tab-performers").click();
             await view
                 .getByTestId("view3d-uniform-picker")
                 .locator('[data-value="military"]')
@@ -1399,6 +1399,7 @@ const shots = [
     {
         id: "3d-marchers",
         kind: "still",
+        cost: COST.scene,
         // Close in on the band: brass with horns up, the drumline, a flag
         async setup(ctx) {
             await seekInPage(ctx.page, 3, 0.5);
@@ -1781,6 +1782,7 @@ const shots = [
     {
         id: "3d-props-block",
         kind: "still",
+        cost: COST.scene,
         // An amber riser, 1.2 m tall, drawn in the 3D View as a block behind the band
         async setup(ctx) {
             const { page } = ctx;
@@ -1812,6 +1814,7 @@ const shots = [
     {
         id: "3d-props-imported",
         kind: "still",
+        cost: COST.scene,
         // Three imported chairs behind the band, where the riser stands in 3d-props-block, drawn
         // in the 3D View as the model
         async setup(ctx) {
@@ -1920,6 +1923,7 @@ const shots = [
     {
         id: "3d-front-ensemble-3d",
         kind: "still",
+        cost: COST.scene,
         // A little under the usual 1600 pixels, to stay under 150 KB
         width: 1400,
         // The Medium pit in the 3D View: players at their instruments, the drum major on the podium
@@ -2080,6 +2084,7 @@ const shots = [
     {
         id: "venue-camera-on-field",
         kind: "still",
+        cost: COST.scene,
         // The 3D View's camera on the 2D field (#1227): the camera chip, its wedge and the ring it
         // looks at, zoomed out, with the 3D View open on its default camera
         covers: [
