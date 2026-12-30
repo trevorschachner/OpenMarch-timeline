@@ -88,6 +88,7 @@ import {
     type ShownOrder,
 } from "./marcherOrderStore";
 import type { XY } from "./orderSweep";
+import { useRippleStore } from "@/ripple/rippleStore";
 import {
     BADGE_FONT,
     BADGE_HEIGHT,
@@ -334,7 +335,8 @@ interface DrawnLine {
 /**
  * A line through `points` (leader first; the first `marchers` are marchers, a last one past them is
  * Set order's pointer) as drawn: its kind, the tip and darts of a plain lane, and its numbers when
- * `numbered` or when the lane can't tell the order (doubling back, crossing). Numbers keep clear of
+ * `numbered` or when the lane can't tell the order (doubling back, crossing); never when `counted`,
+ * as their dots have a ripple's counts. Numbers keep clear of
  * the tip, the marchers' name labels (`busy`), every dot (`dots`) and the other lines' lanes.
  */
 function drawLine({
@@ -342,6 +344,7 @@ function drawLine({
     marchers,
     guessed,
     numbered,
+    counted = false,
     halfWidth,
     dotRadius,
     busy,
@@ -355,6 +358,7 @@ function drawLine({
     marchers: number;
     guessed: boolean;
     numbered: boolean;
+    counted?: boolean;
     halfWidth: number;
     dotRadius: number;
     busy: readonly Box[];
@@ -407,7 +411,7 @@ function drawLine({
     const tipOutlined =
         !!tip && !!lead && !!next && floorAt(pastLead[0] ?? lead) < 0.4;
     const { badges, crowded } =
-        numbered || kind !== "lane"
+        !counted && (numbered || kind !== "lane")
             ? placeNumbers({
                   points: own,
                   kind,
@@ -519,7 +523,10 @@ export default function MarcherOrderOverlay({
 }) {
     const setting = useUiSettingsStore((s) => s.uiSettings.lineOrder ?? "off");
     const isPlaying = useIsPlaying()?.isPlaying ?? false;
-    const sweep = useMarcherOrderStore((s) => s.sweep);
+    // Ripple's Order draws the same line (UI-29), with a bar and the counts of its own
+    const setOrder = useMarcherOrderStore((s) => s.sweep);
+    const rippling = useRippleStore((s) => s.sweep);
+    const sweep = setOrder ?? rippling;
     const forms = useMarcherOrderStore((s) => s.forms);
     // Marchers and props alike (props epic, fork #1239): a line's order runs on to the props at
     // its end; a locked item has no place in an order
@@ -759,9 +766,11 @@ export default function MarcherOrderOverlay({
                     drawLine({
                         points,
                         marchers: points.length,
-                        // At full strength even when guessed: it's the order Done keeps
-                        guessed: false,
+                        // At full strength even when guessed: it's the order Done keeps. Not so a
+                        // ripple's, which waits for "Use this order"
+                        guessed: !setOrder && sweep.beforeGuessed,
                         numbered: true,
+                        counted: !setOrder,
                         halfWidth: laneHalfWidth(dotRadius, reach, true),
                         dotRadius,
                         busy: busyOf(sweep.ids, sweep.at),
@@ -778,13 +787,14 @@ export default function MarcherOrderOverlay({
             const count = points.length;
             if (sweep.pointer && count > 0)
                 points.push(onScreen(sweep.pointer));
-            // Numbers show throughout Set order (touch has no Alt)
+            // Numbers show throughout Set order (touch has no Alt); a ripple has its counts there
             return [
                 drawLine({
                     points,
                     marchers: count,
                     guessed: false,
                     numbered: true,
+                    counted: !setOrder,
                     halfWidth: laneHalfWidth(dotRadius, reach, true),
                     dotRadius,
                     busy: busyOf(sweep.ids, sweep.at),
@@ -842,6 +852,7 @@ export default function MarcherOrderOverlay({
         marchers,
         floor,
         sweep,
+        setOrder,
         lines,
         lineIds,
         linesAt,
@@ -934,7 +945,7 @@ export default function MarcherOrderOverlay({
     // The dots the lanes are cut away from: everyone's dot, and a selected marcher's ring too
     const holes = useMemo(() => {
         const selectedAt = [
-            ...(sweep ? sweep.ids : ids).flatMap((id) => {
+            ...(setOrder ? setOrder.ids : ids).flatMap((id) => {
                 const p = (sweep ? sweep.at : linesAt).get(id);
                 return p ? [{ at: scaled(p), r: reach }] : [];
             }),
@@ -943,7 +954,7 @@ export default function MarcherOrderOverlay({
             ...everyone.map((at) => ({ at, r: dotRadius + 0.5 })),
             ...selectedAt,
         ];
-    }, [sweep, ids, linesAt, everyone, scaled, dotRadius, reach]);
+    }, [sweep, setOrder, ids, linesAt, everyone, scaled, dotRadius, reach]);
     const fieldBackground = theme.background;
     const ink = useMemo(
         () => orderInk(isDarkField(fieldBackground)),
@@ -954,12 +965,14 @@ export default function MarcherOrderOverlay({
     const haloIds = useMemo(
         () =>
             sweep
-                ? sweep.picked.length === 0
-                    ? (sweep.before ?? [])
-                    : sweep.picked
+                ? sweep.picked.length > 0
+                    ? sweep.picked
+                    : setOrder || !sweep.beforeGuessed
+                      ? (sweep.before ?? [])
+                      : []
                 : // A guess is only a hollow dashed outline: no halos
                   lines.filter((l) => !l.guessed).flatMap((l) => l.order),
-        [sweep, lines],
+        [sweep, setOrder, lines],
     );
     const indexOf = useMemo(
         () => new Map(marchers.ids.map((id, i) => [id, i])),
@@ -985,7 +998,7 @@ export default function MarcherOrderOverlay({
                       ? look.outline
                       : look.fill;
             const inner =
-                selectedSet.has(id) || sweep ? reach : dotRadius + 0.5;
+                selectedSet.has(id) || setOrder ? reach : dotRadius + 0.5;
             return [
                 {
                     at: scaled(p),
@@ -998,6 +1011,7 @@ export default function MarcherOrderOverlay({
     }, [
         haloIds,
         sweep,
+        setOrder,
         linesAt,
         marchers,
         version,
@@ -1181,12 +1195,14 @@ export default function MarcherOrderOverlay({
                     )}
                 </g>
             </svg>
-            {sweep && (
+            {setOrder && (
                 <OrderSweepBar
-                    picked={sweep.picked.length}
-                    of={sweep.ids.length}
-                    following={sweep.following}
-                    shown={sweep.picked.length === 0 && sweep.before !== null}
+                    picked={setOrder.picked.length}
+                    of={setOrder.ids.length}
+                    following={setOrder.following}
+                    shown={
+                        setOrder.picked.length === 0 && setOrder.before !== null
+                    }
                 />
             )}
         </>

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FieldPointer } from "@/field/editor/fieldEditor";
-import { OrderSweepMode } from "../orderSweepMode";
+import { OrderSweepMode, setOrderPorts } from "../orderSweepMode";
 import {
     cancelOrderSweep,
     endOrderSweep,
@@ -50,7 +50,7 @@ const open = () => {
         beforeGuessed: false,
     });
     const finish = vi.fn();
-    return { mode: new OrderSweepMode(finish), finish };
+    return { mode: new OrderSweepMode(setOrderPorts(finish)), finish };
 };
 
 afterEach(() => void cancelOrderSweep());

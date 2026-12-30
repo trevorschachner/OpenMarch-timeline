@@ -13,11 +13,10 @@ import {
     type RippleDrag,
     type RipplePull,
     type RippleTarget,
-    type RippleThread,
 } from "../rippleStore";
 
 const STEP = 10;
-const FIELD = { step: STEP, zoom: 1, countMs: 500, reach: 10 };
+const FIELD = { step: STEP, zoom: 1, countMs: 500 };
 
 /** Four performers in a line, 40 apart from (40, 0) */
 const target = (over: Partial<RippleTarget> = {}): RippleTarget => ({
@@ -171,88 +170,6 @@ describe("the Ripple tool's presses", () => {
         });
         mode.release(at(120, 0), null);
         expect(finish).not.toHaveBeenCalled();
-    });
-
-    describe("in order", () => {
-        beforeEach(() => setRippleWay("order"));
-        const drawn = () => finish.mock.lastCall![0] as RippleThread;
-        const through = (...points: (readonly [number, number])[]) => {
-            mode.press(at(...points[0]!));
-            for (const p of points.slice(1)) {
-                now += 250;
-                mode.move(at(...p));
-            }
-            mode.release(at(...points.at(-1)!), null);
-            return [...drawn().hits];
-        };
-
-        it("draws the order through them, and when each was passed", () => {
-            expect(
-                through([121, 3], [100, 30], [80, 2], [40, 4], [80, 0]),
-            ).toEqual([
-                [3, 0],
-                [2, 500],
-                [1, 750],
-            ]);
-            expect(drawn().kind).toBe("thread");
-            expect(useRippleStore.getState().drag).toBeNull();
-        });
-
-        it("goes through several passed in one move, and stays an order when it comes round", () => {
-            expect(
-                through([40, 0], [160, 0], [160, 60], [40, 60], [40, 8]).map(
-                    ([id]) => id,
-                ),
-            ).toEqual([1, 2, 3, 4]);
-            expect(drawn().kind).toBe("thread");
-        });
-
-        it("goes only through those selected, or from anyone else, those who don't ripple", () => {
-            setRippleTarget(target({ ids: [1, 3, 4] }));
-            expect(through([40, 0], [160, 0]).map(([id]) => id)).toEqual([
-                1, 3, 4,
-            ]);
-            setRippleTarget(
-                target({
-                    ids: [1],
-                    windows: new Map([
-                        [3, { start: 9, end: 13, rippled: true }],
-                    ]),
-                }),
-            );
-            expect(through([80, 0], [160, 0]).map(([id]) => id)).toEqual([
-                2, 4,
-            ]);
-        });
-
-        it("draws the order though who stands there is only read during the drag", () => {
-            const ids = () => [...drawn().hits.keys()];
-            useRippleStore.setState({ target: null, reading: true });
-            mode.press(at(40, 0));
-            mode.move(at(80, 0));
-            expect(useRippleStore.getState().drag?.kind).toBe("thread");
-            setRippleTarget(target());
-            mode.move(at(120, 0));
-            mode.release(at(122, 0), null);
-            expect(ids()).toEqual([1, 2, 3]);
-        });
-
-        it("starts at the first performer it reaches, over a side too, and never pulls", () => {
-            expect(shownBox(useRippleStore.getState(), STEP, 1)).toBeNull();
-            expect(
-                through([14, 0], [90, 0], [90, 50]).map(([id]) => id),
-            ).toEqual([1, 2]);
-            // Through nobody it is an order of nobody
-            expect(through([60, 40], [60, 90])).toEqual([]);
-        });
-
-        it("still picks one on a click", () => {
-            mode.press(at(82, 0));
-            mode.release(at(82, 1), { double: false, ownFirst: false });
-            expect(tap).toHaveBeenCalledWith({ x: 82, y: 1 });
-            expect(finish).not.toHaveBeenCalled();
-            expect(mode.cursorAt(at(82, 0))).toBe("pointer");
-        });
     });
 
     describe("the knob", () => {

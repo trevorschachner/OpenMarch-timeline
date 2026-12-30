@@ -14,7 +14,7 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 // The Ripple tool (docs/timeline/ui.md UI-29): Ripple (I) on, the field shows where the page's
 // performers leave from. A box drawn over them, and a side of it pulled across, sends each off as it
 // hits them, a count apart and four counts each, and plays it. The bar on the field changes those two
-// counts and how many leave at a time, Shuffle deals them out again, My hand takes the pace of the
+// counts and how many leave at a time, Shuffle deals them out again, My speed takes the pace of the
 // pull, pulling the other side turns it round, Remove ripple puts everyone back with the page, and
 // each is one undo step. Circling some, or a click on one, is about their counts alone. The box turns
 // by its knob, a shape drawn by hand sends them off along its own edge, and a drag from performer to
@@ -507,7 +507,7 @@ test("change: they stand where they leave from, go as the side hits them, and ar
     await expectCanvasMatchesShow(show);
 });
 
-test("change: My hand takes the pace of the pull, and Steady evens it out", async ({
+test("change: My speed takes the pace of the pull, and Steady evens it out", async ({
     show,
 }) => {
     const { page } = show;
@@ -560,10 +560,13 @@ const drawThrough = async (page: Page, ids: readonly number[]) => {
     await page.mouse.up();
 };
 
+/** The line through them in order: Set order's own */
+const orderLine = (page: Page) => page.getByTestId("marcherOrderOverlay");
+
 const leavesOf = async (show: Show) =>
     (await counts(show)).map(([leave]) => leave!);
 
-test("change: the order suggested is taken with a button and turned around, and a drag through some of them changes it from there", async ({
+test("change: the order suggested is taken with a button and turned around, and a drag through some of them sends those first", async ({
     show,
 }) => {
     const { page } = show;
@@ -580,11 +583,12 @@ test("change: the order suggested is taken with a button and turned around, and 
     await drawWith(page, "order");
     await expect(page.getByTestId("ripple-box")).toHaveCount(0);
     await expect(page.getByTestId("ripple-suggested")).toHaveCount(LINE.length);
-    await expect(page.getByTestId("ripple-line-suggested")).toHaveCount(1);
+    await expect(orderLine(page)).toHaveAttribute("data-guessed", "true");
     await page.getByTestId("ripple-in-order").click();
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
     await played(page);
-    await expect(page.getByTestId("ripple-line")).toHaveCount(1);
+    await expect(orderLine(page)).toHaveAttribute("data-lines", "1");
+    await expect(orderLine(page)).not.toHaveAttribute("data-guessed", "true");
 
     await page.getByTestId("ripple-reverse").click();
     await expect
@@ -593,7 +597,8 @@ test("change: the order suggested is taken with a button and turned around, and 
     await page.getByTestId("ripple-reverse").click();
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 
-    // Up over the line and down onto T8, then T6: they go right after T3, and those before it stay
+    // Up over the line and down onto T8, then T6: as in Set order they go first, and the rest
+    // follow in the order they had
     await waitForIdle(page);
     const [t3, t8, t6] = await dotsOf(page, [3, 8, 6]);
     await page.mouse.move(t3!.x, t3!.y);
@@ -611,7 +616,7 @@ test("change: the order suggested is taken with a button and turned around, and 
     await page.mouse.up();
     await expect
         .poll(() => counts(show))
-        .toEqual(rippled(1, 4, [1, 2, 3, 8, 6, 4, 5, 7]));
+        .toEqual(rippled(1, 4, [3, 8, 6, 1, 2, 4, 5, 7]));
     await page.keyboard.press("ControlOrMeta+z");
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 });
@@ -638,6 +643,49 @@ test("change: with nobody selected, a drag from performer to performer ripples t
     await expect
         .poll(async () => (await readField(page)).selection)
         .toEqual([3, 4, 5, 6]);
+});
+
+test("change: a click picks who leaves first and the order follows the mouse to the next click, as in Set order; Backspace, Escape and undo let go of picks before anything else", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await drawWith(page, "order");
+    const at = await dotsOf(page, LINE);
+    const begin = async () => {
+        await page.mouse.click(at[5]!.x, at[5]!.y);
+        await expect(page.getByTestId("ripple-remove-last")).toBeVisible();
+        await page.mouse.move(at[3]!.x, at[3]!.y, { steps: 10 });
+        await expect(page.getByTestId("ripple-count")).toHaveCount(3);
+    };
+    const below = { x: at[3]!.x, y: at[3]!.y + 40 };
+    await begin();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("ripple-count")).toHaveCount(0);
+    await expect(page.getByTestId("ripple-bar")).toBeVisible();
+    await begin();
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.getByTestId("ripple-count")).toHaveCount(0);
+    await expect(page.getByTestId("ripple-bar")).toBeVisible();
+
+    await begin();
+    await page.keyboard.press("Backspace");
+    await expect(page.getByTestId("ripple-count")).toHaveCount(2);
+    // Beside the marchers, where the bar was: it's out of the way
+    await page.mouse.click(below.x, below.y);
+    await expect
+        .poll(() => counts(show))
+        .toEqual([
+            [1, 5],
+            [0, 4],
+        ]);
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([5, 6]);
 });
 
 test.describe("a ring", () => {
@@ -677,7 +725,7 @@ test.describe("a ring", () => {
         await expect
             .poll(() => leavesOf(show))
             .toEqual(RING.map((id) => round.indexOf(id)));
-        await expect(page.getByTestId("ripple-line")).toHaveCount(1);
+        await expect(orderLine(page)).toHaveAttribute("data-lines", "1");
     });
 });
 
@@ -849,6 +897,29 @@ test.describe("by finger", () => {
         await expect
             .poll(() => counts(show))
             .toEqual(rippled(1, 4, [...LINE].reverse()));
+    });
+    test("change: a finger taps who leaves first, next and last, and Done sends them off", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        await drawWith(page, "order");
+        for (const p of await dotsOf(page, [4, 2, 7]))
+            await page.touchscreen.tap(p.x, p.y);
+        await expect(page.getByTestId("ripple-count")).toHaveCount(3);
+        await page.getByTestId("ripple-done").click();
+        await expect
+            .poll(() => counts(show))
+            .toEqual([
+                [1, 5],
+                [0, 4],
+                [2, 6],
+            ]);
+        await expect(page.getByTestId("ripple-bar")).toBeVisible();
     });
     test("change: a finger draws the box and pulls it", async ({ show }) => {
         const { page } = show;

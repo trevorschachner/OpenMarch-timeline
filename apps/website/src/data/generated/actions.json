@@ -2204,7 +2204,7 @@
         "bindings": []
     },
     "rippleMyHand": {
-        "label": "Time ripples by hand",
+        "label": "Time ripples by how fast you drag",
         "category": "path",
         "bindings": []
     },

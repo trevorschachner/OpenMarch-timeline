@@ -1,7 +1,6 @@
 /**
  * The Ripple tool on the field (docs/timeline/ui.md UI-29): the box or shape over the performers and
- * the side of it that sweeps across them, the line through them in the order they go, the count each
- * leaves on over their dot, and the bar with a ripple's numbers, or those of the performers picked
+ * the side of it that sweeps across them, the count each leaves on over their dot, and the bar with a ripple's numbers, or those of the performers picked
  * from it.
  */
 import {
@@ -17,6 +16,7 @@ import { T, useTranslate } from "@tolgee/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
     ArrowsLeftRightIcon,
+    BackspaceIcon,
     MinusIcon,
     PlusIcon,
     ShuffleIcon,
@@ -53,11 +53,13 @@ import { countOn } from "@/timeline/moveRipple";
 import {
     aboutAt,
     editWindow,
+    rippleSweepBegun,
     shownBox,
     useRippleStore,
     type RippleDraft,
     type RippleDrag,
     type RippleTarget,
+    type RippleThread,
     type ShownBox,
 } from "./rippleStore";
 import { KNOB_PX } from "./rippleMode";
@@ -75,11 +77,14 @@ import {
     shownGroups,
     shownPicked,
     shownSuggestion,
-    shownThread,
     suggestedWindows,
     threadedRipple,
 } from "./rippleCommands";
 import { selectById } from "./rippleSelect";
+import { threadOf } from "./rippleSweep";
+import { rippleCountMs } from "./useRipple";
+import { idsToSweep } from "@/pathways/marcherOrderStore";
+import { useTimingObjects } from "@/hooks/useTimingObjects";
 import {
     BOX_SIDES,
     fromBox,
@@ -105,18 +110,20 @@ const COUNT_HEIGHT = 16;
 function leavingBeats(
     target: RippleTarget | null,
     drag: RippleDrag | null,
+    thread: RippleThread | null,
     draft: RippleDraft | null,
     step: number,
 ): ReadonlyMap<number, number> {
     if (!target) return new Map();
-    if (drag?.kind === "pull" || drag?.kind === "thread") {
+    const drawing = drag?.kind === "pull" ? drag : thread;
+    if (drawing) {
         const made =
-            drag.kind === "pull"
+            drag?.kind === "pull"
                 ? pulledRipple(drag, target, step)
-                : threadedRipple(drag, target);
+                : threadedRipple(drawing, target);
         return new Map(
             [...(made?.windows ?? [])]
-                .filter(([id]) => drag.hits.has(id))
+                .filter(([id]) => drawing.hits.has(id))
                 .map(([id, w]) => [id, w.start]),
         );
     }
@@ -139,7 +146,21 @@ export function RippleOverlay({
     stepPx: number;
     isPlaying: boolean;
 }) {
-    const { on, way, target, drag, draft: stepped } = useRippleStore();
+    const {
+        on,
+        way,
+        target,
+        drag,
+        sweep,
+        hand,
+        draft: stepped,
+    } = useRippleStore();
+    const grid = useTimingObjects()?.countGrid;
+    // The order drawn so far: Set order's line shows it (`MarcherOrderOverlay`)
+    const thread = useMemo(
+        () => threadOf(sweep, { hand, countMs: rippleCountMs(grid) }),
+        [sweep, hand, grid],
+    );
     const draft = draftOf(stepped, target);
     const version = useSyncExternalStore(
         marchers.subscribe,
@@ -163,13 +184,13 @@ export function RippleOverlay({
         void target;
         void way;
         void stepped;
-        return drag
+        return drag || thread
             ? new Map<number, number>()
             : new Map([...suggestedWindows()].map(([id, w]) => [id, w.start]));
-    }, [target, way, stepped, drag]);
+    }, [target, way, stepped, drag, thread]);
     const leaving = useMemo(
-        () => leavingBeats(target, drag, draft, stepPx),
-        [target, drag, draft, stepPx],
+        () => leavingBeats(target, drag, thread, draft, stepPx),
+        [target, drag, thread, draft, stepPx],
     );
     const beats = useMemo(
         () => new Map([...leaving, ...suggested]),
@@ -246,7 +267,7 @@ export function RippleOverlay({
                         </g>
                     ))}
             </svg>
-            {!drag && (
+            {!drag && (!sweep?.pointer || sweep.following) && (
                 <RippleBar
                     target={target}
                     marchers={marchers}
@@ -395,34 +416,6 @@ function Knob({
     );
 }
 
-/** The line through performers in the order they go, strongest where it starts */
-function ThreadLine({
-    view,
-    points,
-    suggested = false,
-}: {
-    view: MaybeTurnedView;
-    points: readonly XY[];
-    suggested?: boolean;
-}) {
-    const last = Math.max(1, points.length - 2);
-    return (
-        <g data-testid={suggested ? "ripple-line-suggested" : "ripple-line"}>
-            {points.slice(1).map((p, i) => (
-                <polyline
-                    key={i}
-                    points={onScreen(view, [points[i]!, p])}
-                    className="stroke-accent fill-none"
-                    strokeWidth={3}
-                    strokeOpacity={suggested ? 0.55 : 1 - (0.65 * i) / last}
-                    strokeDasharray={suggested ? "1 7" : undefined}
-                    strokeLinecap="round"
-                />
-            ))}
-        </g>
-    );
-}
-
 /** As the ripple plays: the side that was pulled goes across again, with the performers it sends */
 function PlayingBox({
     view,
@@ -484,18 +477,6 @@ function RestingBox({
         const now = target && shownGroups();
         return now ? groupLines(now, target.at) : [];
     }, [target, draft, plan]);
-    const thread = useMemo(() => {
-        void draft;
-        void plan;
-        void way;
-        const now = target && shownThread();
-        return (
-            now && {
-                suggested: now.suggested,
-                points: standsOf(now.order, target.at),
-            }
-        );
-    }, [target, draft, plan, way]);
     if (drag?.kind === "loop")
         return (
             <polyline
@@ -508,16 +489,6 @@ function RestingBox({
             />
         );
     if (drag?.kind === "box") return <BoxFrame view={view} shape={drag} />;
-    if (drag?.kind === "thread")
-        return (
-            <ThreadLine
-                view={view}
-                points={[
-                    ...standsOf([...drag.hits.keys()], target?.at),
-                    drag.pointer,
-                ]}
-            />
-        );
     const shape = drag?.shape ?? shown;
     const about = shape?.at ?? (target ? aboutAt(target) : null);
     return (
@@ -555,13 +526,6 @@ function RestingBox({
                         data-testid="ripple-group"
                     />
                 ))}
-            {!drag && thread && (
-                <ThreadLine
-                    view={view}
-                    points={thread.points}
-                    suggested={thread.suggested}
-                />
-            )}
             {drag?.kind === "pull" && (
                 <Marker
                     view={view}
@@ -616,16 +580,6 @@ function Grips({
     );
 }
 
-/** Where performers `ids` stand, in that order */
-const standsOf = (
-    ids: readonly number[],
-    at: ReadonlyMap<number, XY> | undefined,
-): XY[] =>
-    ids.flatMap((id) => {
-        const p = at?.get(id);
-        return p ? [p] : [];
-    });
-
 /**
  * The bar: how to draw the ripple (box, shape or order), what to do next, and once they ripple, how
  * many leave at a time, how far apart, and for how long; for those picked, the counts they leave and
@@ -646,7 +600,9 @@ function RippleBar({
     const ref = useRef<HTMLDivElement>(null);
     const { t } = useTranslate();
     // Read again as a count is stepped, or others are picked
-    useRippleStore(useShallow((s) => [s.draft, s.picked, s.plan, s.hand]));
+    useRippleStore(
+        useShallow((s) => [s.draft, s.picked, s.plan, s.hand, s.sweep]),
+    );
     const place = useBesideThem(ref, target, marchers, stepPx, isPlaying);
     const counts = shownCounts();
     const picked = shownPicked();
@@ -667,7 +623,9 @@ function RippleBar({
             <div className="flex flex-wrap items-center justify-center gap-6">
                 <RippleWaySwitch className={TOUCH} />
                 <Divider />
-                {counts ? (
+                {rippleSweepBegun() ? (
+                    <Drawing />
+                ) : counts ? (
                     <WholeCounts counts={counts} />
                 ) : suggestion ? (
                     <Suggested />
@@ -690,8 +648,9 @@ function RippleBar({
 
 /**
  * Where the bar goes: beside the performers it's about, clear of the box, its knob, the marchers and
- * where these ones go; with nobody, at the top of the field, off the marchers there. `null` when
- * there's no room there either. While the ripple plays it goes by where everyone stood before, so it
+ * where these ones go; with nobody, at the top of the field, off the marchers there. `null`, its
+ * usual place at the top, when there's no room there either, and while an order is drawn, whose way
+ * it would be in. While the ripple plays it goes by where everyone stood before, so it
  * doesn't chase them.
  */
 function useBesideThem(
@@ -705,6 +664,7 @@ function useBesideThem(
     const { drawn, way } = useRippleStore(
         useShallow(({ drawn, way }) => ({ drawn, way })),
     );
+    const drawing = useRippleStore(() => rippleSweepBegun());
     const now = useMarchersAt(marchers);
     const stood = useRef(now);
     const everyone = isPlaying ? stood.current : now;
@@ -716,7 +676,7 @@ function useBesideThem(
         noteFieldLayersChanged();
         return noteFieldLayersChanged;
     }, []);
-    if (size.width === 0) return null;
+    if (size.width === 0 || drawing) return null;
     const { width, height, fw, fh, layers } = size;
     const at = (p: XY) => fieldToElement(view, p.x, p.y);
     const shape = shownBox({ target, drawn, way }, stepPx, view.zoom);
@@ -773,6 +733,39 @@ function Hint({ target }: { target: RippleTarget | null }) {
                 <T keyName="ripple.hintOrder" />
             )}
         </span>
+    );
+}
+
+/** Someone is picked in an order being drawn: how to go on, and the last of them taken back */
+function Drawing() {
+    const { t } = useTranslate();
+    const sweep = useRippleStore((s) => s.sweep);
+    if (!sweep) return null;
+    return (
+        <>
+            <span className="px-4" data-testid="ripple-hint">
+                {sweep.following ? (
+                    <T
+                        keyName="pathways.order.bannerFollowing"
+                        params={{
+                            picked: sweep.picked.length,
+                            count: idsToSweep(sweep).length,
+                        }}
+                    />
+                ) : (
+                    <T keyName="ripple.hintOrder" />
+                )}
+            </span>
+            <IconButton
+                label={t("pathways.order.removeLast")}
+                action="shapeRemoveLastPoint"
+                onClick={() => runAction("shapeRemoveLastPoint")}
+                className={TOUCH}
+                testId="ripple-remove-last"
+            >
+                <BackspaceIcon size={14} />
+            </IconButton>
+        </>
     );
 }
 

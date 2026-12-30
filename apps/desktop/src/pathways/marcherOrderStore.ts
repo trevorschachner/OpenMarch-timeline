@@ -57,7 +57,15 @@ export interface OrderSweep {
      * been out of its reach, so the pointer still resting on them doesn't pick them straight back
      */
     readonly unpicked: number | null;
+    /** When each was picked, in ms: a ripple may go at that pace */
+    readonly when?: ReadonlyMap<number, number>;
+    /** Who it may go through once it began at `first` (a ripple's); absent: all of `ids` */
+    readonly among?: (first: number) => readonly number[];
 }
+
+/** Those the sweep can go through as it is */
+export const idsToSweep = ({ ids, picked, among }: OrderSweep) =>
+    among && picked.length > 0 ? among(picked[0]!) : ids;
 
 /** Whose forms are read: every marcher's (`all`, for Always), or these marchers' */
 export type OrderFormsScope = "all" | readonly number[];
@@ -280,12 +288,13 @@ export function openOrderSweep(
     });
 }
 
+/** What a sweep changes as it goes */
+export type SweepChange = Partial<
+    Pick<OrderSweep, "picked" | "when" | "pointer" | "following" | "unpicked">
+>;
+
 /** Picks, the pointer and whether it follows the pointer, as the sweep goes */
-export function updateOrderSweep(
-    change: Partial<
-        Pick<OrderSweep, "picked" | "pointer" | "following" | "unpicked">
-    >,
-) {
+export function updateOrderSweep(change: SweepChange) {
     const { sweep } = useMarcherOrderStore.getState();
     if (!sweep) return;
     useMarcherOrderStore.setState({ sweep: { ...sweep, ...change } });
@@ -297,17 +306,22 @@ export function updateOrderSweep(
  */
 export function unpickLastInOrderSweep(): boolean {
     const { sweep } = useMarcherOrderStore.getState();
-    if (!sweep || sweep.picked.length === 0) return false;
-    const picked = sweep.picked.slice(0, -1);
-    useMarcherOrderStore.setState({
-        sweep: {
-            ...sweep,
-            picked,
-            unpicked: sweep.picked.at(-1)!,
-            ...(picked.length === 0 ? { following: false, pointer: null } : {}),
-        },
-    });
+    const back = sweep && withoutLastPick(sweep);
+    if (!back) return false;
+    useMarcherOrderStore.setState({ sweep: back });
     return true;
+}
+
+/** `sweep` with its last pick taken back, or null when nothing was picked */
+export function withoutLastPick(sweep: OrderSweep): OrderSweep | null {
+    if (sweep.picked.length === 0) return null;
+    const picked = sweep.picked.slice(0, -1);
+    return {
+        ...sweep,
+        picked,
+        unpicked: sweep.picked.at(-1)!,
+        ...(picked.length === 0 ? { following: false, pointer: null } : {}),
+    };
 }
 
 /** Leaves Set order with nothing kept (Escape, Cancel). True when it was on */

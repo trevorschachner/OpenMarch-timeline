@@ -23,6 +23,7 @@ import {
     pullSteady,
     reverseRipple,
     RIPPLE_DRAFT_MS,
+    rippleByThread,
     rippleInOrder,
     shownCounts,
     shownPicked,
@@ -154,7 +155,7 @@ describe("stepping a ripple's counts", () => {
         rippleMoves.mockReset().mockResolvedValue({
             timelineId: 1,
             marcherIds: [1],
-            ripple: { start: 9, end: 17 },
+            ripple: { start: 9, end: 17, windows: new Map() },
         });
         openRipple();
         setRippleTarget(onRipple(1, 9, [1, 2]));
@@ -360,9 +361,7 @@ describe("pulling the box", () => {
         ids: readonly number[],
         over: Partial<RippleThread> = {},
     ): RippleThread => ({
-        kind: "thread",
         hits: new Map(ids.map((id, i) => [id, i * 500])),
-        pointer: { x: 0, y: 0 },
         hand: false,
         countMs: 500,
         ...over,
@@ -371,36 +370,36 @@ describe("pulling the box", () => {
 
     it("goes in the order drawn through some, and only them when nobody was selected", async () => {
         setRippleWay("order");
-        await finishRippleDrag(thread([5, 2, 7]), 10, select);
+        await rippleByThread(thread([5, 2, 7]), select);
         expect(order()).toEqual([[5], [2], [7]]);
         expect(select).toHaveBeenLastCalledWith([5, 2, 7]);
         await asWritten([5, 2, 7]);
         expect(shownThread()).toEqual({ order: [5, 2, 7], suggested: false });
         expect(shownCounts()).toEqual({ together: 1, gap: 1, counts: 4 });
         rippleMoves.mockClear();
-        await finishRippleDrag(thread([3]), 10, select);
+        await rippleByThread(thread([3]), select);
         expect(rippleMoves).not.toHaveBeenCalled();
     });
 
     it("sends those selected it wasn't drawn through after them, in the order suggested", async () => {
         const target = onWindows(1, 9, new Map(), [1, 2, 3, 4, 5]);
         setRippleTarget({ ...target, suggested: [[5], [4], [3], [2], [1]] });
-        await finishRippleDrag(thread([2, 3]), 10, select);
+        await rippleByThread(thread([2, 3]), select);
         expect(order()).toEqual([[2], [3], [5], [4], [1]]);
     });
 
-    it("takes up the order of a ripple from the performer it starts at, as many at a time", async () => {
+    it("starts a ripple over with those it goes through, as Set order does, as many at a time", async () => {
         const ids = [1, 2, 3, 4, 5, 6];
         await finishRippleDrag(pull(ids), 10, select);
         await asWritten(ids);
         stepRipple("together", 1);
         await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
         await asWritten(ids);
-        await finishRippleDrag(thread([3, 6, 5]), 10, select);
+        await rippleByThread(thread([3, 6, 5]), select);
         expect(order()).toEqual([
-            [1, 2],
             [3, 6],
-            [5, 4],
+            [5, 1],
+            [2, 4],
         ]);
         await asWritten(ids);
         expect(shownCounts()).toMatchObject({ together: 2 });
@@ -414,7 +413,7 @@ describe("pulling the box", () => {
             [1, 1000],
             [3, 1500],
         ]);
-        await finishRippleDrag(thread([], { hits, hand: true }), 10, select);
+        await rippleByThread(thread([], { hits, hand: true }), select);
         expect(written()).toEqual({ 4: [1, 5], 1: [3, 7], 3: [4, 8] });
         await asWritten([1, 3, 4]);
         expect(shownThread()?.order).toEqual([4, 1, 3]);
@@ -442,7 +441,7 @@ describe("pulling the box", () => {
 
     it("turns round, and back again, by twos of an odd number too", async () => {
         const ids = [1, 2, 3, 4, 5];
-        await finishRippleDrag(thread(ids), 10, select);
+        await rippleByThread(thread(ids), select);
         await asWritten(ids);
         stepRipple("together", 1);
         await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
@@ -522,7 +521,7 @@ describe("pulling the box", () => {
         ]);
     });
 
-    it("goes by the pace of the hand with My hand, and Steady evens it out", async () => {
+    it("goes by the pace of the hand with My speed, and Steady evens it out", async () => {
         const hits = new Map([
             [1, 1000],
             [2, 1100],
@@ -622,7 +621,12 @@ describe("while counts are being written", () => {
                         resolve({
                             timelineId: 1,
                             marcherIds: [1, 2],
-                            ripple: { start: 9, end: 17, order: [[1], [2]] },
+                            ripple: {
+                                start: 9,
+                                end: 17,
+                                order: [[1], [2]],
+                                windows: new Map(),
+                            },
                         });
                 }),
         );
@@ -711,7 +715,7 @@ describe("the counts of those picked", () => {
         rippleMoves.mockReset().mockResolvedValue({
             timelineId: 1,
             marcherIds: [1],
-            ripple: { start: 9, end: 17 },
+            ripple: { start: 9, end: 17, windows: new Map() },
         });
         openRipple();
     });

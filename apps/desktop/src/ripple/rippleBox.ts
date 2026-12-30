@@ -369,7 +369,7 @@ export function sweepSteps(
     return steps.map((step) => step.map((one) => one.id));
 }
 
-/** When a side pulled by hand hit each performer, for My hand */
+/** When a side pulled by hand hit each performer, for My speed */
 export interface HandHits {
     /** When it hit them, in ms */
     readonly hits: ReadonlyMap<number, number>;

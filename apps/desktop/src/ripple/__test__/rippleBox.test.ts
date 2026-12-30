@@ -235,7 +235,7 @@ describe("whether a line can be followed through an order", () => {
     });
 });
 
-describe("My hand", () => {
+describe("My speed", () => {
     const LINE = new Map(
         [0, 20, 40, 60].map((x, i): [number, XY] => [i + 1, { x, y: 0 }]),
     );

@@ -1431,15 +1431,19 @@ from it. The spec still wins on the model; this file decides presentation.
     field with grips round it, and what goes across is the shape's own edge on the side that is
     pulled _(default)_: a V sends the outer ranks off before the middle, a curve goes as a curve. A
     side pulled off along its own length draws a new box or shape instead.
-  - **Order: drawn (project owner, 2026-12-28),** with Set order's gesture: a drag from performer to
-    performer, starting at the first it reaches, sends them off in the order it goes through them,
-    along any path. A line joins them, darkest where it starts. From one of those selected it is
-    about all of them, and those it misses follow in the order they had; from anyone else only those
-    it goes through ripple _(default)_. From someone in a ripple it takes up the order there:
-    everyone ahead stays ahead, and the number at a time, the counts apart and the counts each stay
-    _(default)_.
+  - **Order: drawn (project owner, 2026-12-28), and it is Set order (project owner, 2026-12-30):** one
+    gesture, one line on the field and one rule for those skipped, not a second set of its own. A
+    drag from performer to performer, starting at the first it reaches, sends them off in the order
+    it goes through them, along any path. A click on the first picks them and the order follows the
+    mouse to the next click; a finger or pen may tap them one by one, till **Done**. Backspace takes
+    back the last pick; Escape and undo let go of them all, with Ripple still on. From one of those
+    selected, or from someone in a ripple, it is about all of them: those it goes through leave
+    first and the rest follow in the order they had, and of a ripple the number at a time, the
+    counts apart and the counts each stay _(default)_. From anyone else only those it goes through
+    ripple _(default)_. What differs from Set order: each dot shows the count it leaves on, not its
+    number in the line. One performer is picked for counts of their own with Box or Shape, not here.
   - **An order suggested** _(default)_. With Order, performers selected and in no ripple yet have
-    one dotted through them with its counts, and **Use this order** on the bar takes it: the order
+    one outlined through them with its counts, and **Use this order** on the bar takes it: the order
     they have from Set order or an earlier Follow, else along the line, arc or ring they stand in,
     else file by file. Ripple reads Set order's order and never changes it. With Box and Shape the
     bar has leave on and arrive on for them instead. **Turn the ripple around** makes the last to
@@ -1450,17 +1454,17 @@ from it. The spec still wins on the model; this file decides presentation.
     it, each with the count it leaves on. Let go early and the rest follow; put the side back and
     nothing changes. With reduced motion only the counts appear. The playhead, and what is edited,
     stay at the flag.
-  - **Steady or My hand** _(default)_. Steady: they leave evenly, however it is drawn. My hand: they
+  - **Steady or My speed** _(default)_. Steady: they leave evenly, however it is drawn. My speed: they
     leave when the side or the line reached them, in whole counts at the page's own tempo; let go early and it
     goes on at the pace it had. Steady again evens it out.
   - **Three numbers.** After the pull the bar has **at a time**, **counts apart** (1) and **counts
-    each** (4) _(defaults)_, Steady and My hand, **Turn the ripple around**, **Shuffle**, **Remove
+    each** (4) _(defaults)_, Steady and My speed, **Turn the ripple around**, **Shuffle**, **Remove
     ripple** and **Done**. Each performer's dot shows the count of the page it leaves on. Presses
     show at once and are written together shortly after the last one, as one undo step.
   - **The bar is beside the marchers (project owner, 2026-12-28),** as a shape's is beside the shape:
     clear of the box, its knob, everyone on the field and the spots these ones go to, where there is
     room. It stays put while the ripple plays, and is at the top of the field with nobody
-    selected _(default)_.
+    selected, and while an order is drawn _(default)_.
   - **Groups (project owner, 2026-12-27),** after the lights, whose effects are given to groups.
     **At a time** is how many performers go together, through the whole form: by threes, a block is
     dealt out in threes along the pull, up one file and down the next, and a tint joins each three

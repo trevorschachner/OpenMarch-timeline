@@ -25,6 +25,7 @@ import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useTimingObjects } from "../useTimingObjects";
 import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
+import { dropRippleSweep } from "@/ripple/rippleSweep";
 import { useMarcherOrderStore } from "@/pathways/marcherOrderStore";
 import { undoInOrderSweep } from "@/pathways/orderSweepRoom";
 import { pickSubject } from "@/shapes/tool/pickByHand";
@@ -203,6 +204,13 @@ const followSelectedPageBox = (
     store.selectRange(box.start, box.end);
 };
 
+const NOTHING_DONE: PerformHistoryActionResponse = {
+    pageIdToGoTo: undefined,
+    marcherIdsToSelect: undefined,
+    queriesToInvalidate: undefined,
+    tableNames: new Set<string>(),
+};
+
 /** Undoes or redoes one step in the database (an open Set order closes instead). */
 const startHistoryAction = async (
     type: "undo" | "redo",
@@ -212,13 +220,10 @@ const startHistoryAction = async (
     // away), whichever control asked, the title bar's or a toast's as much as the keys
     if (useMarcherOrderStore.getState().sweep) {
         undoInOrderSweep(type === "redo");
-        return {
-            pageIdToGoTo: undefined,
-            marcherIdsToSelect: undefined,
-            queriesToInvalidate: undefined,
-            tableNames: new Set<string>(),
-        };
+        return NOTHING_DONE;
     }
+    // An order begun for a ripple likewise: only what was picked goes
+    if (dropRippleSweep()) return NOTHING_DONE;
     return performHistoryAction(type, db, {
         currentPageId: ports.currentPageId(),
     });

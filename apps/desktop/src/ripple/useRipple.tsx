@@ -42,6 +42,7 @@ import {
     editWindow,
     openRipple,
     readingRipple,
+    rippleSweepBegun,
     setRippleTarget,
     setRippleWay,
     useRippleStore,
@@ -74,6 +75,15 @@ import {
 import type { XY } from "./rippleLoop";
 import { boxRound, sweepFrom, sweepSteps } from "./rippleBox";
 import { selectById } from "./rippleSelect";
+import {
+    dropRippleSweep,
+    keepRippleSweep,
+    syncRippleSweep,
+    unpickLastInRippleSweep,
+} from "./rippleSweep";
+import { useIsPlayingStore } from "@/stores/IsPlayingStore";
+import { useTimingObjects } from "@/hooks/useTimingObjects";
+import { useShallow } from "zustand/react/shallow";
 
 /** The page the edit window ends in: the one its performers ripple on; `null` at home */
 export const ripplePageNow = (): PageBox | null => {
@@ -93,7 +103,7 @@ export function rippleHold(): number | null {
     return page && playheadBeat === page.end ? firstCount(page) : null;
 }
 
-/** How long the page's first count lasts, in ms: what My hand is timed by */
+/** How long the page's first count lasts, in ms: what My speed is timed by */
 export function rippleCountMs(
     grid: Pick<CountGrid, "timeAtBeat"> | undefined,
 ): number {
@@ -275,7 +285,27 @@ export function useRippleActions(): void {
     useWay("rippleShape", "shape", refusal);
     useWay("rippleOrder", "order", refusal);
     useFollowShow(on);
+    useOrderDrawn();
     useEffect(() => () => void closeRipple(), []);
+}
+
+/** Opens Set order's sweep for the performers read while Order is on, and keeps it to them */
+function useOrderDrawn(): void {
+    const { on, way, target, draft, plan, picked } = useRippleStore(
+        useShallow(({ on, way, target, draft, plan, picked }) => ({
+            on,
+            way,
+            target,
+            draft,
+            plan,
+            picked,
+        })),
+    );
+    useEffect(syncRippleSweep, [on, way, target, draft, plan, picked]);
+    const isPlaying = useIsPlayingStore((s) => s.isPlaying);
+    useEffect(() => {
+        if (isPlaying) dropRippleSweep();
+    }, [isPlaying]);
 }
 
 /** Puts the tool away, keeping a count just stepped */
@@ -347,7 +377,8 @@ function useFollowShow(on: boolean): void {
 
 /**
  * The keys Ripple takes while it's on, over everything else: Escape and Enter put it away, Delete
- * takes the ripple out. Undo undoes the last ripple as any other edit, unless a count was just
+ * takes the ripple out. With an order begun they are Set order's: Escape drops it, Enter keeps it
+ * and Backspace takes back the last pick. Undo undoes the last ripple as any other edit, unless a count was just
  * stepped and isn't written yet.
  */
 export function RippleKeys() {
@@ -356,12 +387,34 @@ export function RippleKeys() {
         (s) => s.draft !== null && s.draft !== s.writing,
     );
     const done = { label: tolgee.t("ripple.done", "Finish rippling") };
-    useActionHandler("cancelAlignmentUpdates", () => finishRipple(), done);
-    useActionHandler("applyShape", () => finishRipple(), done);
-    useActionHandler("shapeRemoveLastPoint", () => void removeShownRipple(), {
-        enabled: rippled,
-        label: tolgee.t("actions.ripple.remove", "Remove ripple"),
-    });
+    const queryClient = useQueryClient();
+    const grid = useTimingObjects()?.countGrid;
+    const drawing = useRippleStore(() => rippleSweepBegun());
+    useActionHandler(
+        "cancelAlignmentUpdates",
+        () => void (dropRippleSweep() || finishRipple()),
+        done,
+    );
+    useActionHandler(
+        "applyShape",
+        () =>
+            rippleSweepBegun()
+                ? void keepRippleSweep(rippleCountMs(grid), (ids) =>
+                      selectById(queryClient, ids),
+                  )
+                : finishRipple(),
+        done,
+    );
+    useActionHandler(
+        "shapeRemoveLastPoint",
+        () => void (unpickLastInRippleSweep() || removeShownRipple()),
+        {
+            enabled: rippled || drawing,
+            label: drawing
+                ? tolgee.t("pathways.order.removeLast", "Remove last pick")
+                : tolgee.t("actions.ripple.remove", "Remove ripple"),
+        },
+    );
     useActionHandler("removeRipple", () => void removeShownRipple(), {
         enabled: rippled,
     });
@@ -381,7 +434,6 @@ export function RippleKeys() {
     useActionHandler("reverseRipple", () => reverseRipple(), {
         enabled: () => canReverseRipple(),
     });
-    const queryClient = useQueryClient();
     useActionHandler(
         "rippleInOrder",
         () => void rippleInOrder((ids) => selectById(queryClient, ids)),

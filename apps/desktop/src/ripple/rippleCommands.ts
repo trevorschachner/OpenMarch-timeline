@@ -13,7 +13,7 @@ import {
 } from "@/db-functions/moveRipple";
 import { useFieldViewStore } from "@/field/three/fieldView";
 import { currentShapeField } from "@/shapes/field/shapeField";
-import { sweepTolerance } from "@/pathways/orderSweep";
+import { orderAfterSweep, sweepTolerance } from "@/pathways/orderSweep";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import {
@@ -46,11 +46,12 @@ import {
     type Box,
 } from "./rippleBox";
 import { loopedBy, nearestTo, straightened, type XY } from "./rippleLoop";
-import { drawnCounts, drawnThrough, reversedWindows } from "./rippleOrder";
+import { drawnCounts, reversedWindows } from "./rippleOrder";
 import {
     editWindow,
     keyOf,
     membersOf,
+    rippleSweepBegun,
     rippleTargetRead,
     setRippleDraft,
     setRipplePicked,
@@ -137,9 +138,10 @@ async function playRipple(range: RippleMoveResult["ripple"]): Promise<void> {
     await playbackEnded();
     await rippleShown(range);
     const state = useTimelineSelectionStore.getState();
-    const { on, drag } = useRippleStore.getState();
+    const { on, drag, sweep } = useRippleStore.getState();
+    const drawing = drag || sweep?.pointer || rippleSweepBegun();
     // Not over what is being drawn or played next, nor on another page
-    if (!on || drag || state.isolation) return;
+    if (!on || drawing || state.isolation) return;
     if (state.playback && state.playback !== before) return;
     if (playing !== range || editWindow() !== madeOn) return;
     const from = Math.max(range.start - 1, SHOW_START_BEAT - 1);
@@ -199,14 +201,13 @@ async function targetNow(): Promise<RippleTarget | null> {
     return editWindow() === madeOn ? await rippleTargetRead() : null;
 }
 
-/** Does what was drawn on the field: a box, a shape, one turned or pulled across, or an order */
+/** Does what was drawn on the field: a box, a shape, or one turned or pulled across */
 export async function finishRippleDrag(
     drag: RippleDrag,
     step: number,
     select: Select,
 ): Promise<void> {
     if (drag.kind === "pull") return await rippleByPull(drag, step, select);
-    if (drag.kind === "thread") return await rippleByThread(drag, select);
     if (drag.kind === "turn")
         return showRipple({ drawn: { ...drag.shape, on: editWindow() } });
     const target = await targetNow();
@@ -283,9 +284,9 @@ interface Made {
 }
 
 /**
- * What the order drawn through performers makes: of a ripple, its order from the first of them on;
- * of those selected, a ripple starting with the first of them; of anyone else, one of just those the
- * line goes through. `null` until it has gone through two.
+ * What the order drawn through performers makes: as Set order has it, those it went through, then of
+ * a ripple, or of those selected, the rest in the order they had; of anyone else, just those the line
+ * goes through. `null` until it has gone through two.
  */
 export function threadedRipple(
     { hits, hand, countMs }: RippleThread,
@@ -301,7 +302,11 @@ export function threadedRipple(
         : target.ids.includes(first)
           ? (target.suggested?.flat() ?? ids)
           : [];
-    const order = drawnThrough(had, picked, ripple !== null);
+    const order = orderAfterSweep({
+        picked,
+        before: had,
+        selected: [...picked, ...had],
+    });
     const together =
         known &&
         atATime(
@@ -317,10 +322,7 @@ export function threadedRipple(
         drawn: true,
     };
     if (!hand) return { plan, windows: windowsOf(plan, start) };
-    const before = new Map(
-        [...(ripple?.windows ?? [])].map(([id, w]) => [id, w.start - start]),
-    );
-    const leaves = drawnCounts(order, hits, countMs, before);
+    const leaves = drawnCounts(order, hits, countMs);
     return {
         plan: { ...plan, together: null, gap: null },
         windows: new Map(
@@ -396,7 +398,7 @@ async function rippleByPull(
 }
 
 /** Ripples performers in the order drawn through them */
-async function rippleByThread(
+export async function rippleByThread(
     thread: RippleThread,
     select: Select,
 ): Promise<void> {
@@ -501,7 +503,7 @@ const pick = (ids: readonly number[], select: Select): void => {
     select(ids);
 };
 
-/** Picks whoever was clicked at `at`; on empty field, everyone in the ripple again */
+/** Picks whoever was clicked at `at`; on empty field, nobody */
 export async function pickByTap(
     at: XY,
     { step, reach }: RippleReach,
@@ -511,11 +513,15 @@ export async function pickByTap(
     if (!target) return;
     const id = nearestTo(at, target.at, Math.max(reach, step));
     if (id !== null) pick([id], select);
+    else await pickNobody(select);
+}
+
+/** A click on empty field: everyone in the ripple again */
+export async function pickNobody(select: Select): Promise<void> {
+    const target = await targetNow();
+    if (!target) return;
     // Performers selected before Ripple was on, and in none, stay who it's about
-    else if (
-        target.ripple ||
-        useRippleStore.getState().picked === keyOf(target.ids)
-    )
+    if (target.ripple || useRippleStore.getState().picked === keyOf(target.ids))
         await pickEveryone(select);
 }
 

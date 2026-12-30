@@ -21,6 +21,7 @@ import {
     type BoxSide,
     type BoxSweep,
 } from "./rippleBox";
+import type { OrderSweep } from "@/pathways/marcherOrderStore";
 import type { XY } from "./rippleLoop";
 
 /** A stored ripple, as the tool shows it */
@@ -97,18 +98,16 @@ export interface RipplePull {
     /** When it was taken hold of, and last moved, in ms */
     readonly began: number;
     readonly moved: number;
-    /** They leave by the pace of the hand (My hand) */
+    /** They leave by the pace of the hand (My speed) */
     readonly hand: boolean;
     /** How long a count lasts here, in ms */
     readonly countMs: number;
 }
 
-/** The order being drawn through performers */
+/** The order drawn through performers (`rippleSweep`) */
 export interface RippleThread {
-    readonly kind: "thread";
     /** Who it has gone through, in order, and when, in ms */
     readonly hits: ReadonlyMap<number, number>;
-    readonly pointer: XY;
     readonly hand: boolean;
     readonly countMs: number;
 }
@@ -118,7 +117,6 @@ export type RippleDrag =
     | { readonly kind: "box"; readonly box: Box }
     | { readonly kind: "loop"; readonly points: readonly XY[] }
     | { readonly kind: "turn"; readonly shape: ShownBox }
-    | RippleThread
     | RipplePull;
 
 /** The side last pulled across, which sweeps again as the ripple plays */
@@ -144,6 +142,8 @@ interface RippleState {
     /** The show is being read, so `target` may be out of date */
     readonly reading: boolean;
     readonly drag: RippleDrag | null;
+    /** Set order's sweep, while orders are drawn */
+    readonly sweep: OrderSweep | null;
     /** The box as it was last drawn; without one it goes round whoever the tool is about */
     readonly drawn: DrawnBox | null;
     readonly swept: Swept | null;
@@ -168,6 +168,7 @@ const OFF: Omit<RippleState, "way"> = {
     target: null,
     reading: false,
     drag: null,
+    sweep: null,
     drawn: null,
     swept: null,
     hover: null,
@@ -198,9 +199,13 @@ export function closeRipple(): boolean {
     return true;
 }
 
+/** Someone is picked in an order being drawn, and it isn't kept yet */
+export const rippleSweepBegun = (): boolean =>
+    (useRippleStore.getState().sweep?.picked.length ?? 0) > 0;
+
 /** Picks how the next drag draws */
 export const setRippleWay = (way: RippleWay): void =>
-    useRippleStore.setState({ way, drag: null, hover: null });
+    useRippleStore.setState({ way, drag: null, sweep: null, hover: null });
 
 export const setRippleTarget = (target: RippleTarget | null): void =>
     useRippleStore.setState((s) => (s.on ? { target, reading: false } : s));
@@ -238,7 +243,7 @@ export const rippleTargetRead = (): Promise<RippleTarget | null> =>
         });
     });
 
-type Shown = "drag" | "drawn" | "swept" | "hover" | "hand" | "timed";
+type Shown = "drag" | "sweep" | "drawn" | "swept" | "hover" | "hand" | "timed";
 
 /** What the tool shows on the field, which the show knows nothing of */
 export const showRipple = (now: Partial<Pick<RippleState, Shown>>): void =>

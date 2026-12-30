@@ -47,7 +47,8 @@ import {
     cancelOrderSweep,
     useMarcherOrderStore,
 } from "@/pathways/marcherOrderStore";
-import { OrderSweepMode } from "@/pathways/orderSweepMode";
+import { OrderSweepMode, setOrderPorts } from "@/pathways/orderSweepMode";
+import { rippleSweepPorts } from "@/ripple/rippleSweep";
 import { keepOrderSweep } from "@/pathways/marcherOrderCommands";
 import { selectById } from "@/ripple/rippleSelect";
 import { RippleMode } from "@/ripple/rippleMode";
@@ -239,7 +240,10 @@ function useOrderSweepMode(isPlaying: boolean): OrderSweepMode | null {
     const queryClient = useQueryClient();
     const sweeping = useMarcherOrderStore((s) => s.sweep !== null);
     const mode = useMemo(
-        () => new OrderSweepMode(() => void keepOrderSweep(queryClient)),
+        () =>
+            new OrderSweepMode(
+                setOrderPorts(() => void keepOrderSweep(queryClient)),
+            ),
         [queryClient],
     );
     return sweeping && !isPlaying ? mode : null;
@@ -249,26 +253,30 @@ function useOrderSweepMode(isPlaying: boolean): OrderSweepMode | null {
  * The Ripple tool's mode while it's on (UI-29): it takes every press, playing too, since a drag
  * plays what it made and the next may come before that ends
  */
-function useRippleMode(): RippleMode | null {
+function useRippleMode(): RippleMode | OrderSweepMode | null {
     const queryClient = useQueryClient();
     const grid = useTimingObjects()?.countGrid;
     const clock = useRef(grid);
     clock.current = grid;
     const on = useRippleStore((s) => s.on);
+    const inOrder = useRippleStore((s) => s.way === "order");
     const mode = useMemo(() => {
         const select = (ids: readonly number[]) => selectById(queryClient, ids);
+        const countMs = () => rippleCountMs(clock.current);
+        if (inOrder)
+            return new OrderSweepMode(rippleSweepPorts({ countMs, select }));
         return new RippleMode({
             field: () => ({
-                ...rippleReach(),
+                step: rippleReach().step,
                 zoom: useFieldViewStore.getState().zoom,
-                countMs: rippleCountMs(clock.current),
+                countMs: countMs(),
             }),
             finish: (drag) =>
                 void finishRippleDrag(drag, rippleReach().step, select),
             tap: (at) => void pickByTap(at, rippleReach(), select),
             began: stopRipplePlayback,
         });
-    }, [queryClient]);
+    }, [queryClient, inOrder]);
     return on ? mode : null;
 }
 
