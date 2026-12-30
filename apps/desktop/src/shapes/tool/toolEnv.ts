@@ -10,7 +10,7 @@ import type { XY } from "../types";
 import type { FieldProperties } from "@openmarch/core";
 import { fieldReferenceLines } from "@/field/fieldPlan";
 import { LINE_PULL_PX } from "@/field/editor/linePull";
-import type { FieldLines, ToolEnv } from "./toolKind";
+import type { FieldLines, ToolEnv, ToolKind } from "./toolKind";
 import { useLastLayoutStore } from "./lastLayout";
 import type { Roles } from "@/input/modifierRoles";
 import type { NudgeArgs } from "@/shortcuts/definitions";
@@ -198,13 +198,38 @@ const NUDGE_DIRECTIONS = {
 } as const;
 
 /**
+ * The points of a shape an arrow key takes on to the next line: its kind's `snapPoints`, or, for a
+ * circle, which has none since a drag moves it on the grid alone, its edges and center
+ */
+export function nudgePointsOf<P>(
+    kind: Pick<ToolKind<P>, "snapPoints" | "frameOf">,
+    params: P,
+    n: number,
+): readonly XY[] {
+    if (kind.snapPoints) return kind.snapPoints(params, n);
+    const { center, halfWidth, halfDepth, rotation } = kind.frameOf(params, n);
+    const [cos, sin] = [Math.cos(rotation), Math.sin(rotation)];
+    // How far an ellipse turned by `rotation` reaches each way
+    const x = Math.hypot(halfWidth * cos, halfDepth * sin);
+    const y = Math.hypot(halfWidth * sin, halfDepth * cos);
+    return [
+        { x: center.x - x, y: center.y },
+        { x: center.x + x, y: center.y },
+        { x: center.x, y: center.y - y },
+        { x: center.x, y: center.y + y },
+        center,
+    ];
+}
+
+/**
  * How a keyboard nudge moves a shape: by how much, in field units, and the env to move it with.
  * With Coordinate Rounding's Lines option on the nudge's axis, the plain arrow moves it on to the
- * next line or half line, the first that one of `points` (the shape's corners and center, its
- * `snapPoints`) reaches, exactly, as it moves marchers (`nudgeToNextLine`); otherwise by the
- * nudge's steps ({@link nudgeEnvFor}), rounded up to the grid a snapping shape lands on. On
- * Coordinate Rounding's grid only the arrow's axis snaps, as for marchers, and with Lock X or Lock Y
- * on, that axis doesn't: a shape off the grid the other way stays where it is that way.
+ * next line or half line, the first that one of `points` ({@link nudgePointsOf}: the shape's
+ * corners and center) reaches, exactly, as it moves marchers (`nudgeToNextLine`); otherwise by the
+ * nudge's steps ({@link nudgeEnvFor}), rounded up to the grid a snapping shape lands on. With
+ * Coordinate Rounding on, to a step size or to Lines on either axis, only the arrow's axis snaps, as
+ * for marchers, and with Lock X or Lock Y on, that axis doesn't: a shape off the grid the other way
+ * stays where it is that way.
  */
 export function shapeNudge(
     field: ShapeField,
@@ -216,8 +241,12 @@ export function shapeNudge(
     const free = nudgeEnvFor(field, nudge, rounding);
     const { lockX, lockY } = useUiSettingsStore.getState().uiSettings;
     const vertical = nudge.direction === "up" || nudge.direction === "down";
-    const holdX = lockX || (free.rounding !== undefined && vertical);
-    const holdY = lockY || (free.rounding !== undefined && !vertical);
+    const roundingOn =
+        free.rounding !== undefined ||
+        rounding?.toLinesX === true ||
+        rounding?.toLinesY === true;
+    const holdX = lockX || (roundingOn && vertical);
+    const holdY = lockY || (roundingOn && !vertical);
     const env: ToolEnv = {
         ...free,
         gridSnap: (p) => {
@@ -248,6 +277,8 @@ export function shapeNudge(
     return {
         delta: { x: d.x * px, y: d.y * px },
         // On a line exactly: the grid would round it off one that isn't on it (a hash)
-        env: toLine === null ? env : { ...env, snap: false },
+        // Lines and arcs move by `gridSnap` whatever `snap` says, so neither snaps
+        env:
+            toLine === null ? env : { ...env, snap: false, gridSnap: (p) => p },
     };
 }

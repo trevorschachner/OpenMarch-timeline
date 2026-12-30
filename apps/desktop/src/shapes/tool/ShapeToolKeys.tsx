@@ -7,7 +7,7 @@ import { useNudgeKeys } from "@/shortcuts/handlers/useNudgeKeys";
 import { useUiSettingsStore } from "@/stores/UiSettingsStore";
 import { useActionHandler } from "@/shortcuts/useActionHandler";
 import { currentShapeField, shapeContextFor } from "../field/shapeFieldContext";
-import { shapeNudge } from "./toolEnv";
+import { nudgePointsOf, shapeNudge } from "./toolEnv";
 import {
     clearSelection,
     edit,
@@ -108,7 +108,7 @@ export function ShapeToolKeys(): null {
                 field,
                 nudge,
                 rounding,
-                tool.kind.snapPoints?.(tool.params, n) ?? [],
+                nudgePointsOf(tool.kind, tool.params, n),
             );
             const params = tool.kind.move(tool.params, n, delta, env);
             return edit(tool, params, shapeContextFor(field));
