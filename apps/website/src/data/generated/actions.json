@@ -2198,16 +2198,6 @@
         "category": "path",
         "bindings": []
     },
-    "rippleSteady": {
-        "label": "Time ripples evenly",
-        "category": "path",
-        "bindings": []
-    },
-    "rippleMyHand": {
-        "label": "Time ripples by how fast you drag",
-        "category": "path",
-        "bindings": []
-    },
     "rippleInOrder": {
         "label": "Ripple in the suggested order",
         "category": "path",

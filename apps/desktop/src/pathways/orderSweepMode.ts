@@ -254,9 +254,7 @@ export class OrderSweepMode implements FieldMode {
             !within(sweep.at.get(sweep.unpicked), to, tolerance);
         this.ports.update({
             pointer: to,
-            ...(picked.length !== sweep.picked.length
-                ? { picked, when: whenPicked(sweep, picked) }
-                : {}),
+            ...(picked.length !== sweep.picked.length ? { picked } : {}),
             ...(left ? { unpicked: null } : {}),
         });
     }
@@ -275,21 +273,6 @@ const standing = (
               }),
           )
         : sweep.at;
-
-/** When each of `picked` was, those new to `sweep` now */
-function whenPicked(
-    sweep: OrderSweep,
-    picked: readonly number[],
-): ReadonlyMap<number, number> {
-    const had = new Set(sweep.picked);
-    const now = performance.now();
-    return new Map(
-        picked.map((id) => [
-            id,
-            had.has(id) ? (sweep.when?.get(id) ?? now) : now,
-        ]),
-    );
-}
 
 /** Whether `p` is within `tolerance` of `at` */
 const within = (at: XY | undefined, p: XY, tolerance: number): boolean =>

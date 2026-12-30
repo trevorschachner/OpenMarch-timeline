@@ -38,7 +38,6 @@ import {
     atLeast,
     boxRound,
     boxTaking,
-    handCounts,
     inBox,
     padded,
     runsThrough,
@@ -46,7 +45,7 @@ import {
     type Box,
 } from "./rippleBox";
 import { loopedBy, nearestTo, straightened, type XY } from "./rippleLoop";
-import { drawnCounts, reversedWindows } from "./rippleOrder";
+import { reversedWindows } from "./rippleOrder";
 import {
     editWindow,
     keyOf,
@@ -65,7 +64,6 @@ import {
     type RipplePlan,
     type RipplePull,
     type RippleTarget,
-    type RippleThread,
     type ShownRipple,
 } from "./rippleStore";
 
@@ -289,10 +287,9 @@ interface Made {
  * goes through. `null` until it has gone through two.
  */
 export function threadedRipple(
-    { hits, hand, countMs }: RippleThread,
+    picked: readonly number[],
     target: RippleTarget,
 ): Made | null {
-    const picked = [...hits.keys()];
     const first = picked[0];
     if (first === undefined || picked.length < 2) return null;
     const { ids, ripple } = threadAbout(target, first);
@@ -321,20 +318,7 @@ export function threadedRipple(
         ...countsKept(ripple),
         drawn: true,
     };
-    if (!hand) return { plan, windows: windowsOf(plan, start) };
-    const leaves = drawnCounts(order, hits, countMs);
-    return {
-        plan: { ...plan, together: null, gap: null },
-        windows: new Map(
-            [...leaves].map(([id, leave]) => [
-                id,
-                {
-                    start: start + leave,
-                    end: start + leave + plan.counts!,
-                },
-            ]),
-        ),
-    };
+    return { plan, windows: windowsOf(plan, start) };
 }
 
 /** What `pull` makes of the ripple `target` is about, or of a new one: who leaves when */
@@ -353,27 +337,7 @@ export function pulledRipple(
         gap,
         counts,
     };
-    if (!pull.hand) return { plan, windows: windowsOf(plan, start) };
-    const leaves = handCounts(
-        pull.sweep,
-        at,
-        {
-            hits: pull.hits,
-            at: pull.across,
-            began: pull.began,
-            ended: pull.moved,
-        },
-        pull.countMs,
-    );
-    return {
-        plan: { ...plan, gap: null },
-        windows: new Map(
-            [...leaves].map(([id, leave]) => [
-                id,
-                { start: start + leave, end: start + leave + counts },
-            ]),
-        ),
-    };
+    return { plan, windows: windowsOf(plan, start) };
 }
 
 /**
@@ -392,46 +356,36 @@ async function rippleByPull(
     // One of a ripple alone has nobody to follow, and would only be split off it
     if (pull.shape.at.size === 1 && (target.ripple?.windows.size ?? 0) > 1)
         return;
-    const { shape, side, hand } = pull;
+    const { shape, side } = pull;
     showRipple({ swept: { shape, side, on: editWindow() } });
-    await rippleAsMade(target, pulledRipple(pull, target, step), hand, select);
+    await rippleAsMade(target, pulledRipple(pull, target, step), select);
 }
 
 /** Ripples performers in the order drawn through them */
 export async function rippleByThread(
-    thread: RippleThread,
+    picked: readonly number[],
     select: Select,
 ): Promise<void> {
-    if (thread.hits.size < 2) return;
+    if (picked.length < 2) return;
     const target = await targetNow();
-    const made = target && threadedRipple(thread, target);
+    const made = target && threadedRipple(picked, target);
     if (!made) return;
     showRipple({ swept: null });
-    await rippleAsMade(target, made, thread.hand, select);
+    await rippleAsMade(target, made, select);
 }
 
 /** Writes what a drag made, and makes the tool about everyone in it */
 async function rippleAsMade(
     target: RippleTarget,
-    { plan, windows }: Made,
-    hand: boolean,
+    { plan }: Made,
     select: Select,
 ): Promise<void> {
-    const result = await ripplePerformers(
-        hand
-            ? { box: target.box, windows }
-            : {
-                  box: target.box,
-                  order: groupsOf(plan.steps, plan.together),
-              },
-    );
+    const result = await ripplePerformers({
+        box: target.box,
+        order: groupsOf(plan.steps, plan.together),
+    });
     if (!result) return;
-    // By hand they may come out even all the same
-    const { order, gap } = result.ripple;
-    setRipplePlan(
-        hand && order.length > 1 ? { ...plan, together: null, gap } : plan,
-    );
-    showRipple({ timed: hand ? editWindow() : null });
+    setRipplePlan(plan);
     setRipplePicked(null);
     if (keyOf(result.marcherIds) !== keyOf(target.ids))
         select(result.marcherIds);
@@ -470,32 +424,8 @@ export async function rippleInOrder(select: Select): Promise<void> {
     const plan = suggestedPlan(steps);
     const windows = windowsOf(plan, firstCount(target.box));
     showRipple({ swept: null });
-    await rippleAsMade(target, { plan, windows }, false, select);
+    await rippleAsMade(target, { plan, windows }, select);
 }
-
-/** The next side pulled, or order drawn, is timed by the hand */
-export const pullByHand = (): void => showRipple({ hand: true });
-
-/**
- * They leave evenly, now and however the next drag goes: a ripple timed by hand is dealt out again
- * in the order it was made.
- */
-export const pullSteady = (): void =>
-    whenRead(() => {
-        const { hand, timed, plan: made } = useRippleStore.getState();
-        showRipple({ hand: false });
-        const plan = shownPlan();
-        if (!plan) return;
-        // It may have come out even: so many together, so far apart
-        const byHand = hand && timed === editWindow();
-        if (plan.gap === null || byHand)
-            draftPlan({
-                steps: byHand && made ? made.steps : plan.steps,
-                together: null,
-                gap: DEFAULT_RIPPLE.gap,
-                counts: plan.counts ?? DEFAULT_RIPPLE.counts,
-            });
-    });
 
 /** Makes the bar about `ids`' own counts */
 const pick = (ids: readonly number[], select: Select): void => {
@@ -655,7 +585,7 @@ function planOf(ripple: ShownRipple): RipplePlan {
     for (const { steps, drawn } of orders) {
         const together = groupedBy(steps, order);
         if (together !== false) return { steps, together, gap, counts, drawn };
-        // Timed by hand, they still leave in that order
+        // With some given counts of their own, they may still leave in that order
         if (gap === null && inOrder(steps, ripple.windows))
             return { steps, together: null, gap, counts, drawn };
     }
@@ -813,7 +743,6 @@ export const stepRipple = (which: RippleCount, by: 1 | -1): void =>
         const plan = shownPlan()!;
         const next = steppedPlan(plan, which, by);
         if (which !== "counts" || plan.gap !== null) {
-            showRipple({ hand: false });
             draftPlan(next);
             return;
         }
@@ -880,7 +809,6 @@ export const shuffleRipple = (random: () => number = Math.random): void =>
                 steps: shuffleSteps(plan.steps, random),
                 drawn: false,
             };
-        showRipple({ hand: false });
         draftPlan(evened(next));
     });
 

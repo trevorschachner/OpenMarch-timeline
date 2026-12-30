@@ -59,7 +59,6 @@ import {
     type RippleDraft,
     type RippleDrag,
     type RippleTarget,
-    type RippleThread,
     type ShownBox,
 } from "./rippleStore";
 import { KNOB_PX } from "./rippleMode";
@@ -81,10 +80,7 @@ import {
     threadedRipple,
 } from "./rippleCommands";
 import { selectById } from "./rippleSelect";
-import { threadOf } from "./rippleSweep";
-import { rippleCountMs } from "./useRipple";
 import { idsToSweep } from "@/pathways/marcherOrderStore";
-import { useTimingObjects } from "@/hooks/useTimingObjects";
 import {
     BOX_SIDES,
     fromBox,
@@ -110,20 +106,21 @@ const COUNT_HEIGHT = 16;
 function leavingBeats(
     target: RippleTarget | null,
     drag: RippleDrag | null,
-    thread: RippleThread | null,
+    /** Who an order being drawn has gone through; `null` with none begun */
+    thread: readonly number[] | null,
     draft: RippleDraft | null,
     step: number,
 ): ReadonlyMap<number, number> {
     if (!target) return new Map();
-    const drawing = drag?.kind === "pull" ? drag : thread;
-    if (drawing) {
-        const made =
-            drag?.kind === "pull"
-                ? pulledRipple(drag, target, step)
-                : threadedRipple(drawing, target);
+    const pull = drag?.kind === "pull" ? drag : null;
+    if (pull || thread) {
+        const made = pull
+            ? pulledRipple(pull, target, step)
+            : threadedRipple(thread!, target);
+        const gone = new Set(pull ? pull.hits.keys() : thread);
         return new Map(
             [...(made?.windows ?? [])]
-                .filter(([id]) => drawing.hits.has(id))
+                .filter(([id]) => gone.has(id))
                 .map(([id, w]) => [id, w.start]),
         );
     }
@@ -146,21 +143,10 @@ export function RippleOverlay({
     stepPx: number;
     isPlaying: boolean;
 }) {
-    const {
-        on,
-        way,
-        target,
-        drag,
-        sweep,
-        hand,
-        draft: stepped,
-    } = useRippleStore();
-    const grid = useTimingObjects()?.countGrid;
+    const { on, way, target, drag, sweep, draft: stepped } = useRippleStore();
     // The order drawn so far: Set order's line shows it (`MarcherOrderOverlay`)
-    const thread = useMemo(
-        () => threadOf(sweep, { hand, countMs: rippleCountMs(grid) }),
-        [sweep, hand, grid],
-    );
+    const picked = sweep?.picked;
+    const thread = picked && picked.length > 0 ? picked : null;
     const draft = draftOf(stepped, target);
     const version = useSyncExternalStore(
         marchers.subscribe,
@@ -600,9 +586,7 @@ function RippleBar({
     const ref = useRef<HTMLDivElement>(null);
     const { t } = useTranslate();
     // Read again as a count is stepped, or others are picked
-    useRippleStore(
-        useShallow((s) => [s.draft, s.picked, s.plan, s.hand, s.sweep]),
-    );
+    useRippleStore(useShallow((s) => [s.draft, s.picked, s.plan, s.sweep]));
     const place = useBesideThem(ref, target, marchers, stepPx, isPlaying);
     const counts = shownCounts();
     const picked = shownPicked();
@@ -822,8 +806,6 @@ function WholeCounts({
                 />
             </Stepper>
             <Divider />
-            <Timing />
-            <Divider />
             <span className="flex items-center gap-2">
                 <IconButton
                     label={t("actions.ripple.reverse")}
@@ -867,34 +849,6 @@ function Suggested() {
                 {t("ripple.inOrder")}
             </EditorButton>
         </>
-    );
-}
-
-/** Whether a side pulled or an order drawn sends them off evenly, or by the pace of the hand */
-function Timing() {
-    const { t } = useTranslate();
-    const hand = useRippleStore((s) => s.hand);
-    return (
-        <span className="flex items-center gap-2">
-            <IconButton
-                label={t("ripple.steadyTip")}
-                pressed={!hand}
-                onClick={() => runAction("rippleSteady")}
-                className={`${TOUCH} px-6`}
-                testId="ripple-steady"
-            >
-                {t("ripple.steady")}
-            </IconButton>
-            <IconButton
-                label={t("ripple.myHandTip")}
-                pressed={hand}
-                onClick={() => runAction("rippleMyHand")}
-                className={`${TOUCH} px-6`}
-                testId="ripple-my-hand"
-            >
-                {t("ripple.myHand")}
-            </IconButton>
-        </span>
     );
 }
 

@@ -57,8 +57,6 @@ export interface OrderSweep {
      * been out of its reach, so the pointer still resting on them doesn't pick them straight back
      */
     readonly unpicked: number | null;
-    /** When each was picked, in ms: a ripple may go at that pace */
-    readonly when?: ReadonlyMap<number, number>;
     /** Who it may go through once it began at `first` (a ripple's); absent: all of `ids` */
     readonly among?: (first: number) => readonly number[];
 }
@@ -290,7 +288,7 @@ export function openOrderSweep(
 
 /** What a sweep changes as it goes */
 export type SweepChange = Partial<
-    Pick<OrderSweep, "picked" | "when" | "pointer" | "following" | "unpicked">
+    Pick<OrderSweep, "picked" | "pointer" | "following" | "unpicked">
 >;
 
 /** Picks, the pointer and whether it follows the pointer, as the sweep goes */

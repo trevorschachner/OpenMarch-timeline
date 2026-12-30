@@ -262,14 +262,12 @@ function useRippleMode(): RippleMode | OrderSweepMode | null {
     const inOrder = useRippleStore((s) => s.way === "order");
     const mode = useMemo(() => {
         const select = (ids: readonly number[]) => selectById(queryClient, ids);
-        const countMs = () => rippleCountMs(clock.current);
-        if (inOrder)
-            return new OrderSweepMode(rippleSweepPorts({ countMs, select }));
+        if (inOrder) return new OrderSweepMode(rippleSweepPorts(select));
         return new RippleMode({
             field: () => ({
                 step: rippleReach().step,
                 zoom: useFieldViewStore.getState().zoom,
-                countMs: countMs(),
+                countMs: rippleCountMs(clock.current),
             }),
             finish: (drag) =>
                 void finishRippleDrag(drag, rippleReach().step, select),

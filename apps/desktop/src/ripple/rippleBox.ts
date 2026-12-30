@@ -369,46 +369,6 @@ export function sweepSteps(
     return steps.map((step) => step.map((one) => one.id));
 }
 
-/** When a side pulled by hand hit each performer, for My speed */
-export interface HandHits {
-    /** When it hit them, in ms */
-    readonly hits: ReadonlyMap<number, number>;
-    /** How far across it was let go, and when */
-    readonly at: number;
-    readonly ended: number;
-    readonly began: number;
-}
-
-/** Let go early, the marker is over the rest of the box within this many counts */
-const REST_COUNTS = 16;
-
-/**
- * The count each performer leaves on by the pace of the hand, from 0 for the first hit: the time
- * since then in whole counts of `count` ms. Let go before the far side, the marker goes on at the
- * pace it had.
- */
-export function handCounts(
-    sweep: BoxSweep,
-    at: ReadonlyMap<number, XY>,
-    { hits, at: letGo, began, ended }: HandHits,
-    count: number,
-): Map<number, number> {
-    const first = Math.min(...hits.values(), ended);
-    const rest = Math.max(0, sweep.length - letGo);
-    const pace = Math.max(
-        letGo / Math.max(1, ended - began),
-        rest / (REST_COUNTS * count),
-    );
-    const out = new Map<number, number>();
-    for (const [id, p] of at) {
-        const when =
-            hits.get(id) ??
-            ended + (pace > 0 ? (reachedAt(sweep, p) - letGo) / pace : 0);
-        out.set(id, Math.max(0, Math.round((when - first) / count)));
-    }
-    return out;
-}
-
 /** A ripple's groups as the marker passes them again: the beat each leaves, and how far across */
 export interface MarkerStop {
     readonly beat: number;

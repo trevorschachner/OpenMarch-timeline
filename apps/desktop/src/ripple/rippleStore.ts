@@ -95,20 +95,7 @@ export interface RipplePull {
     readonly across: number;
     /** Who it has hit, and when, in ms */
     readonly hits: ReadonlyMap<number, number>;
-    /** When it was taken hold of, and last moved, in ms */
-    readonly began: number;
-    readonly moved: number;
-    /** They leave by the pace of the hand (My speed) */
-    readonly hand: boolean;
     /** How long a count lasts here, in ms */
-    readonly countMs: number;
-}
-
-/** The order drawn through performers (`rippleSweep`) */
-export interface RippleThread {
-    /** Who it has gone through, in order, and when, in ms */
-    readonly hits: ReadonlyMap<number, number>;
-    readonly hand: boolean;
     readonly countMs: number;
 }
 
@@ -149,10 +136,6 @@ interface RippleState {
     readonly swept: Swept | null;
     /** The side of the box the pointer is on, or its knob */
     readonly hover: BoxSide | "knob" | null;
-    /** The next side pulled or order drawn sends them off by the pace of the hand, not evenly */
-    readonly hand: boolean;
-    /** The counts edited when a ripple was last timed by the hand (`editWindow`) */
-    readonly timed: string | null;
     readonly draft: RippleDraft | null;
     /** The draft being written: too late to drop, so undo waits for it and undoes it */
     readonly writing: RippleDraft | null;
@@ -172,8 +155,6 @@ const OFF: Omit<RippleState, "way"> = {
     drawn: null,
     swept: null,
     hover: null,
-    hand: false,
-    timed: null,
     draft: null,
     writing: null,
     plan: null,
@@ -243,7 +224,7 @@ export const rippleTargetRead = (): Promise<RippleTarget | null> =>
         });
     });
 
-type Shown = "drag" | "sweep" | "drawn" | "swept" | "hover" | "hand" | "timed";
+type Shown = "drag" | "sweep" | "drawn" | "swept" | "hover";
 
 /** What the tool shows on the field, which the show knows nothing of */
 export const showRipple = (now: Partial<Pick<RippleState, Shown>>): void =>

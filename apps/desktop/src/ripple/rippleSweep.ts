@@ -23,10 +23,7 @@ import {
     showRipple,
     threadAbout,
     useRippleStore,
-    type RippleThread,
 } from "./rippleStore";
-
-const NOBODY: ReadonlyMap<number, number> = new Map();
 
 /** Opens the sweep while orders are drawn, keeps it to the show as it is read, or puts it away */
 export function syncRippleSweep(): void {
@@ -49,7 +46,6 @@ export function syncRippleSweep(): void {
     showRipple({
         sweep: {
             picked: [],
-            when: NOBODY,
             pointer: null,
             following: false,
             unpicked: null,
@@ -86,38 +82,19 @@ export function unpickLastInRippleSweep(): boolean {
     return true;
 }
 
-/** The order drawn so far, and the pace it was drawn at; `null` with nobody picked */
-export function threadOf(
-    sweep: OrderSweep | null,
-    { hand, countMs }: { readonly hand: boolean; readonly countMs: number },
-): RippleThread | null {
-    if (!sweep || sweep.picked.length === 0) return null;
-    return {
-        hits: new Map(sweep.picked.map((id) => [id, sweep.when?.get(id) ?? 0])),
-        hand,
-        countMs,
-    };
-}
-
 /** Ends the sweep: they ripple in the order picked. One alone is no order, and nothing happens */
 export async function keepRippleSweep(
-    countMs: number,
     select: (ids: readonly number[]) => void,
 ): Promise<void> {
-    const { sweep, hand } = useRippleStore.getState();
-    const thread = threadOf(sweep, { hand, countMs });
+    const picked = useRippleStore.getState().sweep?.picked ?? [];
     dropRippleSweep();
-    if (thread) await rippleByThread(thread, select);
+    await rippleByThread(picked, select);
 }
 
 /** Set order's gesture on Ripple's sweep */
-export function rippleSweepPorts({
-    countMs,
-    select,
-}: {
-    readonly countMs: () => number;
-    readonly select: (ids: readonly number[]) => void;
-}): SweepPorts {
+export function rippleSweepPorts(
+    select: (ids: readonly number[]) => void,
+): SweepPorts {
     const moment = () => `${editWindow()} ${dropped}`;
     let begun = moment();
     return {
@@ -126,7 +103,7 @@ export function rippleSweepPorts({
         sweep: () =>
             begun === moment() ? useRippleStore.getState().sweep : null,
         update: updateRippleSweep,
-        finish: () => void keepRippleSweep(countMs(), select),
+        finish: () => void keepRippleSweep(select),
         claims: () => useRippleStore.getState().on,
         began: () => {
             begun = moment();

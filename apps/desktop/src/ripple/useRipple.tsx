@@ -1,6 +1,6 @@
 /**
  * The Ripple tool's actions (docs/timeline/ui.md UI-29), and what keeps it reading the show while
- * it's on. Ripple (I) turns it on and off; its counts, how it's timed, Shuffle and Remove ripple are
+ * it's on. Ripple (I) turns it on and off; its counts, Shuffle and Remove ripple are
  * actions too, so the bar on the field, the palette and the keys run the same thing.
  */
 import { useEffect, useRef } from "react";
@@ -57,8 +57,6 @@ import {
     canStepRipple,
     canStepPicked,
     dropRippleDraft,
-    pullByHand,
-    pullSteady,
     removeShownRipple,
     reverseRipple,
     rippleInOrder,
@@ -82,7 +80,6 @@ import {
     unpickLastInRippleSweep,
 } from "./rippleSweep";
 import { useIsPlayingStore } from "@/stores/IsPlayingStore";
-import { useTimingObjects } from "@/hooks/useTimingObjects";
 import { useShallow } from "zustand/react/shallow";
 
 /** The page the edit window ends in: the one its performers ripple on; `null` at home */
@@ -103,7 +100,7 @@ export function rippleHold(): number | null {
     return page && playheadBeat === page.end ? firstCount(page) : null;
 }
 
-/** How long the page's first count lasts, in ms: what My speed is timed by */
+/** How long the page's first count lasts, in ms: what performers set off at as a side is pulled */
 export function rippleCountMs(
     grid: Pick<CountGrid, "timeAtBeat"> | undefined,
 ): number {
@@ -388,7 +385,6 @@ export function RippleKeys() {
     );
     const done = { label: tolgee.t("ripple.done", "Finish rippling") };
     const queryClient = useQueryClient();
-    const grid = useTimingObjects()?.countGrid;
     const drawing = useRippleStore(() => rippleSweepBegun());
     useActionHandler(
         "cancelAlignmentUpdates",
@@ -399,9 +395,7 @@ export function RippleKeys() {
         "applyShape",
         () =>
             rippleSweepBegun()
-                ? void keepRippleSweep(rippleCountMs(grid), (ids) =>
-                      selectById(queryClient, ids),
-                  )
+                ? void keepRippleSweep((ids) => selectById(queryClient, ids))
                 : finishRipple(),
         done,
     );
@@ -439,9 +433,6 @@ export function RippleKeys() {
         () => void rippleInOrder((ids) => selectById(queryClient, ids)),
         { enabled: () => shownSuggestion() !== null },
     );
-    const byHand = useRippleStore((s) => s.hand);
-    useActionHandler("rippleSteady", pullSteady, { checked: !byHand });
-    useActionHandler("rippleMyHand", pullByHand, { checked: byHand });
     return stepping ? <RippleDraftKeys /> : null;
 }
 

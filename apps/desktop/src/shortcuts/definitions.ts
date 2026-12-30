@@ -2113,20 +2113,6 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         hiddenFromPalette: true,
     },
-    rippleSteady: {
-        labelKey: "actions.ripple.steady",
-        category: "path",
-        scope: "canvas",
-        defaultBindings: [],
-        hiddenFromPalette: true,
-    },
-    rippleMyHand: {
-        labelKey: "actions.ripple.myHand",
-        category: "path",
-        scope: "canvas",
-        defaultBindings: [],
-        hiddenFromPalette: true,
-    },
     rippleInOrder: {
         labelKey: "actions.ripple.inOrder",
         category: "path",

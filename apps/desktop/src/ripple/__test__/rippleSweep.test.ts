@@ -10,14 +10,12 @@ import {
     setRippleWay,
     useRippleStore,
     type RippleTarget,
-    type RippleThread,
 } from "../rippleStore";
 import {
     dropRippleSweep,
     keepRippleSweep,
     rippleSweepPorts,
     syncRippleSweep,
-    threadOf,
     unpickLastInRippleSweep,
 } from "../rippleSweep";
 
@@ -57,7 +55,6 @@ const sweep = () => useRippleStore.getState().sweep;
 
 describe("the order drawn for a ripple, with Set order's gesture", () => {
     const select = vi.fn();
-    let now = 0;
     let mode: OrderSweepMode;
 
     const read = (over: Partial<RippleTarget> = {}) => {
@@ -67,19 +64,15 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
 
     beforeEach(() => {
         vi.stubGlobal("requestAnimationFrame", undefined);
-        vi.spyOn(performance, "now").mockImplementation(() => now);
         rippleByThread.mockReset();
         pickNobody.mockReset();
-        now = 0;
         useTimelineSelectionStore.setState({
             selection: { kind: "range", start: 9, end: 17 },
         });
         openRipple();
         setRippleWay("order");
         read();
-        mode = new OrderSweepMode(
-            rippleSweepPorts({ countMs: () => 500, select }),
-        );
+        mode = new OrderSweepMode(rippleSweepPorts(select));
     });
     afterEach(() => {
         closeRipple();
@@ -87,40 +80,34 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
         vi.unstubAllGlobals();
     });
 
-    const drawn = () => rippleByThread.mock.lastCall![0] as RippleThread;
+    const drawn = () => rippleByThread.mock.lastCall![0] as number[];
     const through = (...points: (readonly [number, number])[]) => {
         mode.press(at(...points[0]!));
         for (const p of points.slice(1)) {
-            now += 250;
             mode.move(at(...p));
         }
         mode.release(at(...points.at(-1)!), null);
-        return [...drawn().hits];
+        return drawn();
     };
 
-    it("sends them off in the order it goes through them, and tells when each was passed", () => {
+    it("sends them off in the order it goes through them", () => {
         expect(through([121, 3], [100, 30], [80, 2], [40, 4], [80, 0])).toEqual(
-            [
-                [3, 0],
-                [2, 500],
-                [1, 750],
-            ],
+            [3, 2, 1],
         );
-        expect(drawn()).toMatchObject({ hand: false, countMs: 500 });
         // Ready for the next one
         expect(sweep()).toMatchObject({ picked: [], pointer: null });
     });
 
     it("goes only through those selected, or from anyone else, those who don't ripple", () => {
         read({ ids: [1, 3, 4] });
-        expect(through([40, 0], [160, 0]).map(([id]) => id)).toEqual([1, 3, 4]);
+        expect(through([40, 0], [160, 0])).toEqual([1, 3, 4]);
         read({
             ids: [1],
             windows: new Map([[3, { start: 9, end: 13, rippled: true }]]),
         });
-        expect(through([80, 0], [160, 0]).map(([id]) => id)).toEqual([2, 4]);
+        expect(through([80, 0], [160, 0])).toEqual([2, 4]);
         // The first may be one of several passed in a single move
-        expect(through([60, 0], [160, 0]).map(([id]) => id)).toEqual([2, 4]);
+        expect(through([60, 0], [160, 0])).toEqual([2, 4]);
     });
 
     it("draws the order though who stands there is only read during the drag", () => {
@@ -130,7 +117,7 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
         read();
         mode.move(at(120));
         mode.release(at(122), null);
-        expect([...drawn().hits.keys()]).toEqual([1, 2, 3]);
+        expect(drawn()).toEqual([1, 2, 3]);
     });
 
     it("takes a click or a drag that was over before who stands there was read", async () => {
@@ -154,7 +141,7 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
         mode.release(at(120), null);
         setRippleTarget(target());
         await vi.waitFor(() => expect(rippleByThread).toHaveBeenCalled());
-        expect([...drawn().hits.keys()]).toEqual([1, 2, 3]);
+        expect(drawn()).toEqual([1, 2, 3]);
     });
 
     it("keeps what is picked when the same page is read again", () => {
@@ -177,7 +164,7 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
         expect(rippleByThread).not.toHaveBeenCalled();
         expect(sweep()!.picked).toEqual([]);
         // The next one is that page's
-        expect(through([40, 0], [80, 0]).map(([id]) => id)).toEqual([1, 2]);
+        expect(through([40, 0], [80, 0])).toEqual([1, 2]);
     });
 
     it("follows the mouse from a click on a performer to the next click", () => {
@@ -187,7 +174,7 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
         mode.cursorAt(at(80));
         mode.press(at(80, 60));
         mode.release(at(80, 60), CLICK);
-        expect([...drawn().hits.keys()]).toEqual([4, 3, 2]);
+        expect(drawn()).toEqual([4, 3, 2]);
         expect(pickNobody).not.toHaveBeenCalled();
     });
 
@@ -198,8 +185,8 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
         }
         expect(sweep()).toMatchObject({ picked: [3, 1], following: false });
         expect(rippleByThread).not.toHaveBeenCalled();
-        await keepRippleSweep(500, select);
-        expect([...drawn().hits.keys()]).toEqual([3, 1]);
+        await keepRippleSweep(select);
+        expect(drawn()).toEqual([3, 1]);
     });
 
     it("goes back to everyone on a click on empty field", () => {
@@ -235,7 +222,7 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
         dropRippleSweep();
         mode.cursorAt(at(80));
         expect(sweep()!.picked).toEqual([]);
-        expect(through([40, 0], [80, 0]).map(([id]) => id)).toEqual([1, 2]);
+        expect(through([40, 0], [80, 0])).toEqual([1, 2]);
     });
 
     it("starts from the order suggested, and is only there while orders are drawn", () => {
@@ -247,9 +234,5 @@ describe("the order drawn for a ripple, with Set order's gesture", () => {
         setRippleWay("box");
         syncRippleSweep();
         expect(sweep()).toBeNull();
-    });
-
-    it("tells no order with nobody picked", () => {
-        expect(threadOf(sweep(), { hand: true, countMs: 500 })).toBeNull();
     });
 });

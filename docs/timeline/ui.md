@@ -1454,12 +1454,11 @@ from it. The spec still wins on the model; this file decides presentation.
     it, each with the count it leaves on. Let go early and the rest follow; put the side back and
     nothing changes. With reduced motion only the counts appear. The playhead, and what is edited,
     stay at the flag.
-  - **Steady or My speed** _(default)_. Steady: they leave evenly, however it is drawn. My speed: they
-    leave when the side or the line reached them, in whole counts at the page's own tempo; let go early and it
-    goes on at the pace it had. Steady again evens it out.
+  - **They always leave evenly**, however fast it is drawn (project owner, 2026-12-30). Timing them by
+    the pace of the drag was built and taken out: it wasn't clear what it was for.
   - **Three numbers.** After the pull the bar has **at a time**, **counts apart** (1) and **counts
-    each** (4) _(defaults)_, Steady and My speed, **Turn the ripple around**, **Shuffle**, **Remove
-    ripple** and **Done**. Each performer's dot shows the count of the page it leaves on. Presses
+    each** (4) _(defaults)_, **Turn the ripple around**, **Shuffle**, **Remove ripple** and
+    **Done**. Each performer's dot shows the count of the page it leaves on. Presses
     show at once and are written together shortly after the last one, as one undo step.
   - **The bar is beside the marchers (project owner, 2026-12-28),** as a shape's is beside the shape:
     clear of the box, its knob, everyone on the field and the spots these ones go to, where there is

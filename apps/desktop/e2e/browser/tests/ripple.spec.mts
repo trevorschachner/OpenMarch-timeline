@@ -14,8 +14,7 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 // The Ripple tool (docs/timeline/ui.md UI-29): Ripple (I) on, the field shows where the page's
 // performers leave from. A box drawn over them, and a side of it pulled across, sends each off as it
 // hits them, a count apart and four counts each, and plays it. The bar on the field changes those two
-// counts and how many leave at a time, Shuffle deals them out again, My speed takes the pace of the
-// pull, pulling the other side turns it round, Remove ripple puts everyone back with the page, and
+// counts and how many leave at a time, Shuffle deals them out again, pulling the other side turns it round, Remove ripple puts everyone back with the page, and
 // each is one undo step. Circling some, or a click on one, is about their counts alone. The box turns
 // by its knob, a shape drawn by hand sends them off along its own edge, and a drag from performer to
 // performer draws the order itself. A finger does the same.
@@ -505,43 +504,6 @@ test("change: they stand where they leave from, go as the side hits them, and ar
     await expect.poll(down).toEqual(start);
     await page.getByTestId("ripple-done").click();
     await expectCanvasMatchesShow(show);
-});
-
-test("change: My speed takes the pace of the pull, and Steady evens it out", async ({
-    show,
-}) => {
-    const { page } = show;
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expectCanvasMatchesShow(show);
-    await selectPage(show, "Page 2");
-    await waitForIdle(page);
-    await page.keyboard.press("i");
-    await rippleRight(page);
-    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
-    await played(page);
-    await page.getByTestId("ripple-my-hand").click();
-
-    // The first four at once, a wait, and the rest
-    const [left, right] = [await grip(page, "left"), await grip(page, "right")];
-    await page.mouse.move(left.x, left.y);
-    await page.mouse.down();
-    await page.mouse.move((left.x + right.x) / 2, left.y, { steps: 2 });
-    await page.waitForTimeout(2_000);
-    await page.mouse.move(right.x, right.y, { steps: 2 });
-    await page.mouse.up();
-    await expect
-        .poll(async () => {
-            const now = await counts(show);
-            return now[4]![0]! - now[3]![0]!;
-        })
-        .toBeGreaterThanOrEqual(2);
-    const leaves = (await counts(show)).map(([leave]) => leave!);
-    expect(leaves[0]).toBe(0);
-    expect(leaves[3]).toBeLessThanOrEqual(1);
-    expect([...leaves].sort((a, b) => a - b)).toEqual(leaves);
-
-    await page.getByTestId("ripple-steady").click();
-    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 });
 
 /** Where performers `ids` are drawn now, in that order */

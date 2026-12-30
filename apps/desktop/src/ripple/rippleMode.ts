@@ -67,17 +67,15 @@ const NOTHING_HIT: ReadonlyMap<number, number> = new Map();
 
 /** `pull` with its side at `p`, having hit whoever is that far across */
 function pulledTo(pull: RipplePull, p: XY, now: number): RipplePull {
-    const at = Math.min(
+    const across = Math.min(
         pull.sweep.length,
         Math.max(0, acrossAt(pull.sweep, p)),
     );
-    // By hand it only goes on: who has left has left
-    const across = pull.hand ? Math.max(pull.across, at) : at;
     const hits = new Map<number, number>();
     for (const [id, stands] of pull.shape.at)
         if (across > 0 && reachedAt(pull.sweep, stands) <= across)
             hits.set(id, pull.hits.get(id) ?? now);
-    return { ...pull, across, hits, moved: now };
+    return { ...pull, across, hits };
 }
 
 /** What a press took hold of, and does as it moves */
@@ -206,7 +204,6 @@ export class RippleMode implements FieldMode {
     private startPull(shape: ShownBox, side: BoxSide, at: XY): Held {
         const sweep = sweepFrom(shape.box, side, shape.outline);
         const past = acrossAt(sweep, at);
-        const began = this.now();
         return {
             kind: "pull",
             pulls: false,
@@ -218,9 +215,6 @@ export class RippleMode implements FieldMode {
                 sweep,
                 across: 0,
                 hits: NOTHING_HIT,
-                began,
-                moved: began,
-                hand: useRippleStore.getState().hand,
                 countMs: this.ports.field().countMs,
             },
         };

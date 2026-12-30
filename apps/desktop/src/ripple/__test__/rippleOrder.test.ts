@@ -1,23 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drawnCounts, reversedWindows } from "../rippleOrder";
-
-describe("the counts of an order drawn by hand", () => {
-    const hits = new Map([
-        [3, 1000],
-        [1, 1600],
-        [2, 3000],
-    ]);
-
-    it("are the time since the first, and one apart for those not passed", () => {
-        expect([...drawnCounts([3, 1, 2, 4, 5], hits, 500)]).toEqual([
-            [3, 0],
-            [1, 1],
-            [2, 4],
-            [4, 5],
-            [5, 6],
-        ]);
-    });
-});
+import { reversedWindows } from "../rippleOrder";
 
 describe("a ripple turned round", () => {
     it("starts on the same count, uneven the other way, each as long as before", () => {

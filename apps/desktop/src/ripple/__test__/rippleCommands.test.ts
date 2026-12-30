@@ -8,7 +8,6 @@ import {
     useRippleStore,
     type RipplePull,
     type RippleTarget,
-    type RippleThread,
 } from "../rippleStore";
 import { boxRound, sweepFrom } from "../rippleBox";
 import {
@@ -19,8 +18,6 @@ import {
     finishRippleDrag,
     pickByTap,
     pickEveryone,
-    pullByHand,
-    pullSteady,
     reverseRipple,
     RIPPLE_DRAFT_MS,
     rippleByThread,
@@ -139,9 +136,6 @@ const pull = (
         sweep,
         across: sweep.length,
         hits: new Map(ids.map((id) => [id, id * 1000])),
-        began: 0,
-        moved: 9000,
-        hand: false,
         countMs: 500,
         ...over,
     };
@@ -356,35 +350,25 @@ describe("pulling the box", () => {
         expect(useRippleStore.getState().swept?.side).toBe("left");
     });
 
-    /** A line drawn through `ids`, half a second (a count) between them */
-    const thread = (
-        ids: readonly number[],
-        over: Partial<RippleThread> = {},
-    ): RippleThread => ({
-        hits: new Map(ids.map((id, i) => [id, i * 500])),
-        hand: false,
-        countMs: 500,
-        ...over,
-    });
     const order = () => rippleMoves.mock.lastCall![0].order;
 
     it("goes in the order drawn through some, and only them when nobody was selected", async () => {
         setRippleWay("order");
-        await rippleByThread(thread([5, 2, 7]), select);
+        await rippleByThread([5, 2, 7], select);
         expect(order()).toEqual([[5], [2], [7]]);
         expect(select).toHaveBeenLastCalledWith([5, 2, 7]);
         await asWritten([5, 2, 7]);
         expect(shownThread()).toEqual({ order: [5, 2, 7], suggested: false });
         expect(shownCounts()).toEqual({ together: 1, gap: 1, counts: 4 });
         rippleMoves.mockClear();
-        await rippleByThread(thread([3]), select);
+        await rippleByThread([3], select);
         expect(rippleMoves).not.toHaveBeenCalled();
     });
 
     it("sends those selected it wasn't drawn through after them, in the order suggested", async () => {
         const target = onWindows(1, 9, new Map(), [1, 2, 3, 4, 5]);
         setRippleTarget({ ...target, suggested: [[5], [4], [3], [2], [1]] });
-        await rippleByThread(thread([2, 3]), select);
+        await rippleByThread([2, 3], select);
         expect(order()).toEqual([[2], [3], [5], [4], [1]]);
     });
 
@@ -395,7 +379,7 @@ describe("pulling the box", () => {
         stepRipple("together", 1);
         await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
         await asWritten(ids);
-        await rippleByThread(thread([3, 6, 5]), select);
+        await rippleByThread([3, 6, 5], select);
         expect(order()).toEqual([
             [3, 6],
             [5, 1],
@@ -403,23 +387,6 @@ describe("pulling the box", () => {
         ]);
         await asWritten(ids);
         expect(shownCounts()).toMatchObject({ together: 2 });
-    });
-
-    it("takes the pace of the hand, and Steady evens it out in the same order", async () => {
-        setRippleWay("order");
-        pullByHand();
-        const hits = new Map([
-            [4, 0],
-            [1, 1000],
-            [3, 1500],
-        ]);
-        await rippleByThread(thread([], { hits, hand: true }), select);
-        expect(written()).toEqual({ 4: [1, 5], 1: [3, 7], 3: [4, 8] });
-        await asWritten([1, 3, 4]);
-        expect(shownThread()?.order).toEqual([4, 1, 3]);
-        pullSteady();
-        await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
-        expect(written()).toEqual({ 4: [1, 5], 1: [2, 6], 3: [3, 7] });
     });
 
     it("takes the order suggested, which is only there while orders are drawn", async () => {
@@ -441,7 +408,7 @@ describe("pulling the box", () => {
 
     it("turns round, and back again, by twos of an odd number too", async () => {
         const ids = [1, 2, 3, 4, 5];
-        await rippleByThread(thread(ids), select);
+        await rippleByThread(ids, select);
         await asWritten(ids);
         stepRipple("together", 1);
         await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
@@ -521,28 +488,15 @@ describe("pulling the box", () => {
         ]);
     });
 
-    it("goes by the pace of the hand with My speed, and Steady evens it out", async () => {
-        const hits = new Map([
-            [1, 1000],
-            [2, 1100],
-            [3, 3000],
-            [4, 3500],
-        ]);
-        pullByHand();
-        await finishRippleDrag(
-            pull([1, 2, 3, 4], { hand: true, hits }),
-            10,
-            select,
+    it("keeps counts that differ as counts each change, and evens them out as counts apart do", async () => {
+        const uneven = new Map(
+            [9, 9, 13, 14].map((start, i) => [
+                i + 1,
+                { start, end: start + 4 },
+            ]),
         );
-        expect(written()).toEqual({
-            1: [1, 5],
-            2: [1, 5],
-            3: [5, 9],
-            4: [6, 10],
-        });
-        await asWritten();
+        setRippleTarget(onWindows(1, 9, uneven));
         expect(shownCounts()).toEqual({ together: null, gap: null, counts: 4 });
-        // More counts each keeps the pace
         stepRipple("counts", 1);
         expect(shownCounts()).toMatchObject({ gap: null, counts: 5 });
         await settle();
@@ -553,55 +507,8 @@ describe("pulling the box", () => {
             4: [6, 11],
         });
         await asWritten();
-        pullSteady();
-        await settle();
-        expect(useRippleStore.getState().hand).toBe(false);
-        expect(written()).toEqual({
-            1: [1, 6],
-            2: [2, 7],
-            3: [3, 8],
-            4: [4, 9],
-        });
-    });
-});
-
-describe("Steady, after a pull by hand that came out even", () => {
-    it("deals them out one by one in the order they were pulled", async () => {
-        vi.useFakeTimers();
-        const byTwos = rippleWindows(
-            [
-                [1, 2],
-                [3, 4],
-            ],
-            { start: 9, gap: 4, counts: 4 },
-        );
-        rippleMoves.mockReset().mockResolvedValue({
-            timelineId: 1,
-            marcherIds: [1, 2, 3, 4],
-            ripple: readRipple(
-                [...byTwos].map(([marcherId, w]) => ({ marcherId, ...w })),
-            ),
-        });
-        openRipple();
-        setRippleTarget(onWindows(1, 9, new Map()));
-        pullByHand();
-        const hits = new Map([1, 1, 5, 5].map((c, i) => [i + 1, c * 500]));
-        await finishRippleDrag(
-            pull([1, 2, 3, 4], { hand: true, hits }),
-            10,
-            vi.fn(),
-        );
-        setRippleTarget(onWindows(1, 9, byTwos));
-        expect(shownCounts()).toEqual({ together: 2, gap: 4, counts: 4 });
-        pullSteady();
-        expect(shownCounts()).toEqual({ together: 1, gap: 1, counts: 4 });
-        // Steady already, it leaves what is set since alone
         stepRipple("gap", 1);
-        pullSteady();
-        expect(shownCounts()).toMatchObject({ gap: 2 });
-        dropRippleDraft();
-        closeRipple();
-        vi.useRealTimers();
+        expect(shownCounts()).toMatchObject({ gap: 2, counts: 5 });
     });
 });
 

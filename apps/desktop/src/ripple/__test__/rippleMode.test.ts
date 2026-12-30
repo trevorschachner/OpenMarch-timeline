@@ -92,8 +92,7 @@ describe("the Ripple tool's presses", () => {
         expect(pulled().hits.size).toBe(0);
     });
 
-    it("keeps when each was hit, by hand, and never goes back", () => {
-        showRipple({ hand: true });
+    it("keeps when each was hit, whom it lets go of as it goes back", () => {
         mode.press(at(14, 0));
         now = 300;
         mode.move(at(41, 0));
@@ -105,10 +104,10 @@ describe("the Ripple tool's presses", () => {
         mode.release(at(121, 0), null);
         expect([...pulled().hits]).toEqual([
             [1, 300],
-            [2, 900],
+            [2, 1200],
             [3, 1200],
         ]);
-        expect(pulled()).toMatchObject({ hand: true, countMs: 500, began: 0 });
+        expect(pulled().countMs).toBe(500);
     });
 
     it("draws a box wherever the drag starts, on a performer too", () => {

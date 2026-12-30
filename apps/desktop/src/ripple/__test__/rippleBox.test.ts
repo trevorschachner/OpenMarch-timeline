@@ -6,7 +6,6 @@ import {
     boxBetween,
     boxRound,
     groupLines,
-    handCounts,
     inBox,
     knobOf,
     markerAt,
@@ -232,49 +231,6 @@ describe("whether a line can be followed through an order", () => {
         expect(runsThrough(steps.flat(), BLOCK)).toBe(true);
         expect(runsThrough([1, 24, 3, 20, 6, 13, 2, 23], BLOCK)).toBe(false);
         expect(runsThrough([1], BLOCK)).toBe(false);
-    });
-});
-
-describe("My speed", () => {
-    const LINE = new Map(
-        [0, 20, 40, 60].map((x, i): [number, XY] => [i + 1, { x, y: 0 }]),
-    );
-    const sweep = sweepFrom(boxRound([...LINE.values()], 20)!, "left");
-
-    it("counts from the first hit, in whole counts", () => {
-        const hits = new Map([
-            [1, 1000],
-            [2, 1600],
-            [3, 1700],
-            [4, 3510],
-        ]);
-        const counts = handCounts(
-            sweep,
-            LINE,
-            { hits, at: 90, began: 600, ended: 3600 },
-            500,
-        );
-        expect([...counts]).toEqual([
-            [1, 0],
-            [2, 1],
-            [3, 1],
-            [4, 5],
-        ]);
-    });
-
-    it("goes on at the pace it had when let go early, over in 16 counts", () => {
-        const drag = (ended: number) => ({
-            hits: new Map([[1, 500]]),
-            at: 30,
-            began: 0,
-            ended,
-        });
-        // 30 in 1500 ms: 20 in 1000 ms, so two counts apart
-        expect([...handCounts(sweep, LINE, drag(1500), 500).values()]).toEqual([
-            0, 3, 5, 7,
-        ]);
-        const slow = [...handCounts(sweep, LINE, drag(60_000), 500).values()];
-        expect(slow[3]! - slow[1]!).toBeLessThanOrEqual(16);
     });
 });
 
