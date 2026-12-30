@@ -7509,6 +7509,7 @@
         "myHand": "My hand",
         "myHandTip": "The next time you pull a side or draw the order, they leave at your pace",
         "noneCan": "Nobody selected is moving on this page",
+        "nobodyMoves": "Nobody can ripple yet. Move marchers on this page first",
         "atATime": "at a time",
         "leaveOn": "leave on",
         "arriveOn": "arrive on",

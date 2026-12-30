@@ -1522,7 +1522,7 @@ from it. The spec still wins on the model; this file decides presentation.
     that has already left for the next page the spot it left. Drill charts show the field at the flag. The `.om`
     file's exact paths already carry everyone's real leave and arrive counts.
   - **Who can't.** Performers who stand still on the page, follow a leader or are locked: the box
-    leaves them out.
+    leaves them out. On a page with nobody else the bar says so in place of how to draw.
   - **Open:** two ripples through each other as one gesture (now: ripple one group, then the other);
     a "leave on, arrive on" line in the sheets and in On the Move. The `.om` file already has both
     counts for each performer's every move (`exactPaths`' `startTick` and `endTick`), so that is a

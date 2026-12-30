@@ -154,6 +154,19 @@ test("change: a box pulled across a line sends it off one count after another; t
     expect(await selectedDrillNumbers(page)).toHaveLength(LINE.length);
 });
 
+test("on a page where nobody moves the bar says so, rather than how to draw a ripple", async ({
+    show,
+}) => {
+    const { page } = show;
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 1");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-hint")).toContainText(
+        "Move marchers on this page first",
+    );
+});
+
 test("change: a count stepped just before going to another page is still this page's, and a box there is over nobody who stands still", async ({
     show,
 }) => {

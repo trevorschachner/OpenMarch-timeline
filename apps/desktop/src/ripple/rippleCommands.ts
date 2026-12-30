@@ -91,16 +91,57 @@ const playbackEnded = (): Promise<void> =>
 export const stopRipplePlayback = (): void =>
     stopTimelinePlayback(useIsPlayingStore.getState().setIsPlaying);
 
+/** How long a ripple waits for the tool to read it before it plays all the same, in ms */
+const READ_FIRST_MS = 1_000;
+
+/**
+ * Settles once the tool shows the ripple just written. Playing slows that read down, and on a slow
+ * machine the bar and the box would tell of the one before until it's over.
+ */
+const rippleShown = ({ windows }: RippleMoveResult["ripple"]): Promise<void> =>
+    new Promise((resolve) => {
+        const over = () => {
+            const { on, target } = useRippleStore.getState();
+            const shown = target?.ripple?.windows;
+            return (
+                !on ||
+                (shown?.size === windows.size &&
+                    [...windows].every(([id, w]) => {
+                        const now = shown.get(id);
+                        return now?.start === w.start && now.end === w.end;
+                    }))
+            );
+        };
+        if (over()) return resolve();
+        const stop = useRippleStore.subscribe(() => {
+            if (over()) done();
+        });
+        const late = setTimeout(() => done(), READ_FIRST_MS);
+        const done = () => {
+            clearTimeout(late);
+            stop();
+            resolve();
+        };
+    });
+
+/** The last ripple asked to play: one asked for while another waits takes its place */
+let playing: RippleMoveResult["ripple"] | null = null;
+
 /** Plays the counts of a ripple once, from the count before it, then goes back to the page */
-async function playRipple(range: {
-    readonly start: number;
-    readonly end: number;
-}): Promise<void> {
+async function playRipple(range: RippleMoveResult["ripple"]): Promise<void> {
     if (prefersReducedMotion()) return;
+    playing = range;
+    const madeOn = editWindow();
+    const before = useTimelineSelectionStore.getState().playback;
     stopRipplePlayback();
     await playbackEnded();
+    await rippleShown(range);
     const state = useTimelineSelectionStore.getState();
-    if (!useRippleStore.getState().on || state.isolation) return;
+    const { on, drag } = useRippleStore.getState();
+    // Not over what is being drawn or played next, nor on another page
+    if (!on || drag || state.isolation) return;
+    if (state.playback && state.playback !== before) return;
+    if (playing !== range || editWindow() !== madeOn) return;
     const from = Math.max(range.start - 1, SHOW_START_BEAT - 1);
     state.cue(from);
     state.setPlayback({

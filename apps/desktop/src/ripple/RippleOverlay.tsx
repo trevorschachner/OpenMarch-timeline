@@ -674,7 +674,7 @@ function RippleBar({
                 ) : picked ? (
                     <PickedCounts picked={picked} hint={!target?.ripple} />
                 ) : (
-                    <Hint noneCan={!!target?.noneCan} />
+                    <Hint target={target} />
                 )}
             </div>
             <EditorButton
@@ -756,12 +756,14 @@ function useBesideThem(
     return { left, top };
 }
 
-/** What the next drag does, with nobody to ripple yet */
-function Hint({ noneCan }: { noneCan: boolean }) {
+/** What the next drag does, with nobody to ripple yet, or why it would do nothing */
+function Hint({ target }: { target: RippleTarget | null }) {
     const way = useRippleStore((s) => s.way);
     return (
         <span className="px-4" data-testid="ripple-hint">
-            {noneCan ? (
+            {target?.at.size === 0 ? (
+                <T keyName="ripple.nobodyMoves" />
+            ) : target?.noneCan ? (
                 <T keyName="ripple.noneCan" />
             ) : way === "box" ? (
                 <T keyName="ripple.hintBox" />
