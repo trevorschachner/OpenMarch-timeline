@@ -261,14 +261,14 @@ function PlanProblems({ plan }: { plan: PagesCsvPlan }) {
 function PagesPreview({ plan }: { plan: PagesCsvPlan }) {
     const { t } = useTranslate();
     const { pages: existing } = useTimingObjects();
-    const offset =
-        useQuery(workspaceSettingsQueryOptions()).data?.pageNumberOffset ?? 0;
+    const settings = useQuery(workspaceSettingsQueryOptions()).data;
     const names = generatePageNames(
         [
             ...existing.map((p) => p.isSubset),
             ...plan.rows.map((r) => r.page?.subset ?? false),
         ],
-        offset,
+        settings?.pageNumberOffset ?? 0,
+        settings?.firstPageLetter,
     ).slice(existing.length);
     return (
         <div className="border-stroke rounded-6 max-h-[16rem] overflow-y-auto border">
