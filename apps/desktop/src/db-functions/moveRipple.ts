@@ -225,7 +225,8 @@ const timingOf = (rows: readonly MemberRow[], box: BeatRange): RippleTiming => {
               start: now.start,
               // One step tells no gap
               gap: now.order.length > 1 ? (now.gap ?? fresh.gap) : fresh.gap,
-              counts: now.counts ?? fresh.counts,
+              counts: Math.round(now.counts ?? fresh.counts),
+              ...(now.atOnce ? { atOnce: now.atOnce } : {}),
           }
         : fresh;
 };

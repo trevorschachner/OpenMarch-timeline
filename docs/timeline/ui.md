@@ -1461,6 +1461,15 @@ from it. The spec still wins on the model; this file decides presentation.
     as it plays both sides of the box come in. It needs three groups or more.
     Nothing more is stored: opened again, it's known by the line they stand in or the order they
     have. One from both ends of an order drawn another way reads as ranks that leave together.
+  - **How it starts and ends (project owner, 2026-12-31).** Performers leave and arrive one after
+    another, or do either one together: **Everyone arrives together** has them leave in turn and all
+    reach their spots with the last, **Everyone leaves together** has them arrive in turn _(two
+    buttons on the bar, one on at a time: default)_. The counts in all stay as they were, and so do
+    the counts apart, which are then between arrivals where they leave together. Counts each become
+    those of whoever moves the fewest, the last to leave or the first to arrive, and the bar says so:
+    "4 counts for the last" _(default)_. Where they leave together each dot shows the count its
+    performer arrives on instead. It's read back from the counts, so a ripple given the same arrival
+    by hand is one of these too.
   - **It is seen while it is pulled.** With Ripple on at a page's flag the field shows the
     performers where they leave from, with hollow circles where they arrive _(default)_: the box is
     over the form that is about to go. Those the side has reached set off on their real paths under

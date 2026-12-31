@@ -11,6 +11,7 @@ import {
 } from "../rippleStore";
 import { boxRound, sweepFrom } from "../rippleBox";
 import {
+    canGoAtOnce,
     canGoFromBothEnds,
     canReverseRipple,
     canStepPicked,
@@ -26,6 +27,7 @@ import {
     RIPPLE_DRAFT_MS,
     rippleByThread,
     rippleInOrder,
+    shownAtOnce,
     shownCounts,
     shownMeeting,
     shownPicked,
@@ -35,6 +37,7 @@ import {
     staysWholeRipple,
     stepPicked,
     stepRipple,
+    toggleAtOnce,
     toggleBothEnds,
     typeRipple,
     writeRippleDraft,
@@ -784,6 +787,114 @@ describe("pulling the box", () => {
         await asWritten();
         stepRipple("gap", 1);
         expect(shownCounts()).toMatchObject({ gap: 2, counts: 5 });
+    });
+});
+
+describe("leaving or arriving together", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        rippleMoves.mockReset().mockResolvedValue({
+            timelineId: 1,
+            marcherIds: [1],
+            ripple: { start: 9, end: 17, windows: new Map() },
+        });
+        openRipple();
+        setRippleTarget(onRipple(1, 9, [1, 2, 3, 4]));
+    });
+    afterEach(() => {
+        dropRippleDraft();
+        closeRipple();
+        vi.useRealTimers();
+    });
+
+    /** Written, and the show read again by a tool just opened */
+    const reopened = async () => {
+        await settle();
+        const { windows } = rippleMoves.mock.lastCall![0];
+        closeRipple();
+        openRipple();
+        setRippleTarget(onWindows(1, 9, windows));
+    };
+
+    it("has them leave in turn and all arrive with the last, in as many counts in all", async () => {
+        toggleAtOnce("arrive");
+        expect(shownAtOnce()).toBe("arrive");
+        expect(shownCounts()).toMatchObject({ gap: 1, counts: 4, inAll: 7 });
+        await reopened();
+        expect(written()).toEqual({
+            1: [1, 8],
+            2: [2, 8],
+            3: [3, 8],
+            4: [4, 8],
+        });
+        expect(shownAtOnce()).toBe("arrive");
+        expect(shownCounts()).toMatchObject({ gap: 1, counts: 4, inAll: 7 });
+    });
+
+    it("has them leave together and arrive in turn, then both in turn again", async () => {
+        toggleAtOnce("arrive");
+        toggleAtOnce("leave");
+        await reopened();
+        expect(written()).toEqual({
+            1: [1, 5],
+            2: [1, 6],
+            3: [1, 7],
+            4: [1, 8],
+        });
+        toggleAtOnce("leave");
+        expect(shownAtOnce()).toBeNull();
+        await reopened();
+        expect(written()).toEqual({
+            1: [1, 5],
+            2: [2, 6],
+            3: [3, 7],
+            4: [4, 8],
+        });
+    });
+
+    it.each(["leave", "arrive"] as const)(
+        "keeps all to %s together as its numbers change and it's turned around",
+        async (which) => {
+            toggleAtOnce(which);
+            await reopened();
+            stepRipple("counts", 1);
+            await reopened();
+            stepRipple("together", 1);
+            await reopened();
+            typeRipple("inAll", 9);
+            await reopened();
+            reverseRipple();
+            await reopened();
+            expect(shownAtOnce()).toBe(which);
+            expect(shownCounts()).toMatchObject({
+                together: 2,
+                counts: 5,
+                inAll: 9,
+            });
+            const at = written();
+            expect(at).toEqual(
+                which === "leave"
+                    ? { 1: [1, 10], 2: [1, 10], 3: [1, 6], 4: [1, 6] }
+                    : { 1: [5, 10], 2: [5, 10], 3: [1, 10], 4: [1, 10] },
+            );
+        },
+    );
+
+    it("goes on when they're drawn in another order", async () => {
+        toggleAtOnce("arrive");
+        await reopened();
+        await rippleByThread([4, 3, 2, 1], vi.fn());
+        expect(rippleMoves.mock.lastCall![0]).toMatchObject({
+            order: [[4], [3], [2], [1]],
+            timing: { start: 9, gap: 1, counts: 4, atOnce: "arrive" },
+        });
+    });
+
+    it("isn't there for a ripple that goes all at once", () => {
+        stepRipple("gap", -1);
+        stepRipple("gap", -1);
+        expect(shownCounts()!.gap).toBe(0);
+        expect(canGoAtOnce()).toBe(false);
     });
 });
 

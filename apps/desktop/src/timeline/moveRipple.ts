@@ -22,14 +22,28 @@ export const wholeCounts = ({ start, end }: RippleWindow): RippleWindow => ({
     end: Math.ceil(end),
 });
 
+/** What everyone in a ripple does at the same moment, while the other they do one after another */
+export type AtOnce = "leave" | "arrive";
+
+/** The moment of a performer's counts that tells the order they go in: the one that isn't `atOnce` */
+export const turnOf = (
+    { start, end }: RippleWindow,
+    atOnce: AtOnce | undefined,
+): number => (atOnce === "leave" ? end : start);
+
 /** How a ripple's performers follow each other */
 export interface RippleTiming {
     /** The beat the first one leaves on */
     readonly start: number;
     /** Counts between one leaving and the next, partway through one too; 0 sends everyone together */
     readonly gap: number;
-    /** Counts each one moves */
+    /** Counts each one moves; with `atOnce`, the one who moves the fewest */
     readonly counts: number;
+    /**
+     * Everyone leaves together and they arrive one after another, or the other way round. Left out,
+     * they do both one after another
+     */
+    readonly atOnce?: AtOnce;
 }
 
 /** What a new ripple starts with: one count apart, four counts each */
@@ -110,12 +124,17 @@ export const countOn = (
 /** Each performer's counts; those in one step of `order` go together. */
 export function rippleWindows(
     order: readonly (readonly number[])[],
-    { start, gap, counts }: RippleTiming,
+    { start, gap, counts, atOnce }: RippleTiming,
 ): Map<number, RippleWindow> {
     const out = new Map<number, RippleWindow>();
+    const last = order.length - 1;
     order.forEach((step, i) => {
-        const leave = onTick(start + i * gap);
-        const arrive = onTick(leave + counts);
+        const leave = onTick(start + (atOnce === "leave" ? 0 : i * gap));
+        const arrive = onTick(
+            atOnce === undefined
+                ? leave + counts
+                : start + (atOnce === "arrive" ? last : i) * gap + counts,
+        );
         for (const id of step) out.set(id, { start: leave, end: arrive });
     });
     return out;
@@ -176,8 +195,10 @@ export interface ReadRipple {
     readonly end: number;
     /** Counts apart, or `null` where they differ */
     readonly gap: number | null;
-    /** Counts each one moves, or `null` where they differ */
+    /** Counts each one moves, or `null` where they differ; with `atOnce`, the fewest anyone does */
     readonly counts: number | null;
+    /** What they all do together, when the other goes one after another (`RippleTiming`) */
+    readonly atOnce?: AtOnce;
 }
 
 /**
@@ -199,21 +220,29 @@ export function readRipple(
     rows: readonly (RippleWindow & { readonly marcherId: number })[],
 ): ReadRipple | null {
     if (rows.length === 0) return null;
+    const leave = sameOf(rows.map((r) => r.start)) !== null;
+    const arrive = sameOf(rows.map((r) => r.end)) !== null;
+    const atOnce = leave === arrive ? undefined : leave ? "leave" : "arrive";
     const steps = new Map<number, number[]>();
     for (const row of [...rows].sort(
-        (a, b) => a.start - b.start || a.marcherId - b.marcherId,
-    ))
-        steps.set(row.start, [...(steps.get(row.start) ?? []), row.marcherId]);
-    const starts = [...steps.keys()];
+        (a, b) =>
+            turnOf(a, atOnce) - turnOf(b, atOnce) || a.marcherId - b.marcherId,
+    )) {
+        const turn = turnOf(row, atOnce);
+        steps.set(turn, [...(steps.get(turn) ?? []), row.marcherId]);
+    }
+    const turns = [...steps.keys()];
+    const lengths = rows.map((r) => onTick(r.end - r.start));
     return {
         order: [...steps.values()],
         windows: new Map(
             rows.map((r) => [r.marcherId, { start: r.start, end: r.end }]),
         ),
-        start: starts[0]!,
+        start: Math.min(...rows.map((r) => r.start)),
         end: Math.max(...rows.map((r) => r.end)),
-        gap: evenGap(starts),
-        counts: sameOf(rows.map((r) => onTick(r.end - r.start))),
+        gap: evenGap(turns),
+        counts: atOnce ? Math.min(...lengths) : sameOf(lengths),
+        ...(atOnce ? { atOnce } : {}),
     };
 }
 

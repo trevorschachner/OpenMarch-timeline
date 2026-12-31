@@ -852,6 +852,46 @@ test("change: it goes from both ends to meet in the middle, or where the handle 
     await expect(page.getByTestId("ripple-meeting")).toHaveCount(0);
 });
 
+test("change: they leave in turn and arrive together, or leave together and arrive in turn, and it's still so when opened again", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await rippleRight(page);
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+
+    const arriving = page.getByTestId("ripple-arrive-together");
+    const leaving = page.getByTestId("ripple-leave-together");
+    await arriving.click();
+    await expect
+        .poll(() => counts(show))
+        .toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((leave) => [leave, 11]));
+    await expect(page.getByTestId("ripple-counts")).toContainText(
+        "counts for the last",
+    );
+    await expect(page.getByTestId("ripple-in-all")).toContainText("11");
+    await played(page);
+    await page.getByTestId("ripple-done").click();
+    await page.keyboard.press("i");
+    await expect(arriving).toHaveAttribute("aria-pressed", "true");
+
+    await leaving.click();
+    await expect
+        .poll(() => counts(show))
+        .toEqual([4, 5, 6, 7, 8, 9, 10, 11].map((arrive) => [0, arrive]));
+    await expect(arriving).toHaveAttribute("aria-pressed", "false");
+    await played(page);
+
+    await leaving.click();
+    await expect
+        .poll(() => counts(show))
+        .toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((leave) => [leave, leave + 4]));
+});
+
 test("change: with nobody selected, a drag from performer to performer ripples those it goes through", async ({
     show,
 }) => {

@@ -24,6 +24,8 @@ covers:
   - action:rippleArriveSooner
   - action:rippleInOrder
   - action:reverseRipple
+  - action:rippleLeaveTogether
+  - action:rippleArriveTogether
   - action:rippleBothEnds
   - action:shuffleRipple
   - action:removeRipple
@@ -121,6 +123,17 @@ A dashed line with a round handle shows where the two ends meet. Drag the handle
 - To ripple from one end again, select <Ui k="actions.ripple.bothEnds" /> again.
 - A ripple needs at least three groups for this.
 
+## Leave together, or arrive together
+
+At first the marchers leave one after another and arrive one after another. Two buttons on the bar change that:
+
+- <Ui k="actions.ripple.arriveTogether" />: they still leave one after another, but all reach their spots on the same count. The first to leave takes the smallest steps.
+- <Ui k="actions.ripple.leaveTogether" />: they all leave on the same count, and reach their spots one after another. The numbers on the dots then show the count each marcher arrives on.
+
+Select the button again to have them do both one after another. The ripple takes as many counts in all either way.
+
+With one of these on, "counts each" becomes "counts for the last" or "counts for the first": the counts the marcher with the shortest move gets.
+
 ## Change the counts
 
 The bar beside the marchers reads "1 at a time", "1 count apart" and "4 counts each" to begin with, and how many counts the ripple takes in all. Change a number with the buttons beside it, or select the number and type another:
@@ -158,7 +171,6 @@ The bar then shows the count they leave on and the count they arrive on. If thei
   alt="Flags F1 to F8 ripple on counts 1 to 8. A box is drawn over F3 to F6, and the bar beside them reads 4 marchers, with dashes for the counts they leave and arrive on. A press beside leave on brings all four to count 3, another moves them to 4, and a press beside arrive on makes them arrive on 9."
 />
 
-- To send a line off one by one but have everyone arrive together, select <Ui k="ripple.ways.shape" plain />, draw around the whole line and change the count they arrive on.
 - This works for marchers who aren't in a ripple yet too. They join the page's ripple when you change a count.
 
 Select <Ui k="ripple.everyone" />, or an empty spot on the field, to go back to the whole ripple. Changing the whole ripple's numbers makes everyone's counts even again.

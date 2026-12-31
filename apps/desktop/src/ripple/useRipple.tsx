@@ -52,6 +52,7 @@ import {
 } from "./rippleStore";
 import {
     canRemoveRipple,
+    canGoAtOnce,
     canGoFromBothEnds,
     canReverseRipple,
     canShuffleRipple,
@@ -64,10 +65,12 @@ import {
     rippleInOrder,
     rippleReach,
     LEVEL_STEPS,
+    shownAtOnce,
     shownSuggestion,
     shuffleRipple,
     stepPicked,
     stepRipple,
+    toggleAtOnce,
     toggleBothEnds,
     writeRippleDraft,
     type PickedCount,
@@ -448,6 +451,15 @@ export function RippleKeys() {
     useActionHandler("rippleBothEnds", toggleBothEnds, {
         enabled: () => canGoFromBothEnds(),
         checked: both,
+    });
+    const atOnce = useRippleStore(() => shownAtOnce());
+    useActionHandler("rippleLeaveTogether", () => toggleAtOnce("leave"), {
+        enabled: () => canGoAtOnce(),
+        checked: atOnce === "leave",
+    });
+    useActionHandler("rippleArriveTogether", () => toggleAtOnce("arrive"), {
+        enabled: () => canGoAtOnce(),
+        checked: atOnce === "arrive",
     });
     useActionHandler(
         "rippleInOrder",

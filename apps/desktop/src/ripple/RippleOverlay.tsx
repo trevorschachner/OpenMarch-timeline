@@ -16,6 +16,8 @@ import { useShallow } from "zustand/react/shallow";
 import { T, useTranslate } from "@tolgee/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+    AlignLeftIcon,
+    AlignRightIcon,
     ArrowsInLineHorizontalIcon,
     ArrowsLeftRightIcon,
     BackspaceIcon,
@@ -52,7 +54,7 @@ import type { FieldMarchers } from "@/field/three/fieldMarchers";
 import { runAction } from "@/shortcuts/registry";
 import type { ActionId } from "@/shortcuts/definitions";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
-import { countOn, countSaid, countsSaid } from "@/timeline/moveRipple";
+import { countOn, countSaid, countsSaid, turnOf } from "@/timeline/moveRipple";
 import {
     aboutAt,
     editWindow,
@@ -73,11 +75,13 @@ import {
     canShuffleRipple,
     canStepPicked,
     canStepRipple,
+    canGoAtOnce,
     draftOf,
     goesFromBothEnds,
     LEVEL_STEPS,
     pickEveryone,
     pulledRipple,
+    shownAtOnce,
     shownCounts,
     shownGroups,
     shownParts,
@@ -110,8 +114,8 @@ const COUNT_FONT = 11;
 const COUNT_HEIGHT = 16;
 
 /**
- * The counts to show, by performer: the beat each leaves on. During a drag, of those it hit or went
- * through
+ * The counts to show, by performer: the beat each leaves on, or arrives on when they all leave
+ * together. During a drag, of those it hit or went through
  */
 function leavingBeats(
     target: RippleTarget | null,
@@ -131,16 +135,17 @@ function leavingBeats(
         return new Map(
             [...(made?.windows ?? [])]
                 .filter(([id]) => gone.has(id))
-                .map(([id, w]) => [id, w.start]),
+                .map(([id, w]) => [id, turnOf(w, made!.plan.atOnce)]),
         );
     }
+    const atOnce = (draft ? draft.plan : target.ripple)?.atOnce;
     const now = new Map(
         [...target.windows]
             .filter(([, w]) => w.rippled)
             .map(([id, w]) => [id, w.start]),
     );
-    for (const [id, w] of target.ripple?.windows ?? []) now.set(id, w.start);
-    for (const [id, w] of draft?.windows ?? []) now.set(id, w.start);
+    for (const { windows } of [target.ripple, draft].filter((w) => !!w))
+        for (const [id, w] of windows) now.set(id, turnOf(w, atOnce));
     return now;
 }
 
@@ -443,7 +448,7 @@ function PlayingBox({
         const leaves = new Map(
             [...target.ripple.windows]
                 .filter(([id]) => target.at.has(id))
-                .map(([id, w]) => [id, w.start]),
+                .map(([id, w]) => [id, turnOf(w, target.ripple!.atOnce)]),
         );
         const { shape, side } = swept;
         const across = (
@@ -813,6 +818,7 @@ function WholeCounts({
     counts: NonNullable<ReturnType<typeof shownCounts>>;
 }) {
     const { t } = useTranslate();
+    const atOnce = shownAtOnce();
     const said = (which: RippleCount) => {
         const n = counts[which];
         return {
@@ -859,7 +865,13 @@ function WholeCounts({
                 testId="ripple-counts"
             >
                 <T
-                    keyName="ripple.countsEach"
+                    keyName={
+                        atOnce === "arrive"
+                            ? "ripple.countsLast"
+                            : atOnce === "leave"
+                              ? "ripple.countsFirst"
+                              : "ripple.countsEach"
+                    }
                     params={{ count: counts.counts ?? 2 }}
                 />
             </Stepper>
@@ -879,6 +891,28 @@ function WholeCounts({
             </Stepper>
             <Divider />
             <span className="flex items-center gap-2">
+                <IconButton
+                    label={t("actions.ripple.leaveTogether")}
+                    action="rippleLeaveTogether"
+                    disabled={!canGoAtOnce()}
+                    pressed={atOnce === "leave"}
+                    onClick={() => runAction("rippleLeaveTogether")}
+                    className={TOUCH}
+                    testId="ripple-leave-together"
+                >
+                    <AlignLeftIcon size={14} />
+                </IconButton>
+                <IconButton
+                    label={t("actions.ripple.arriveTogether")}
+                    action="rippleArriveTogether"
+                    disabled={!canGoAtOnce()}
+                    pressed={atOnce === "arrive"}
+                    onClick={() => runAction("rippleArriveTogether")}
+                    className={TOUCH}
+                    testId="ripple-arrive-together"
+                >
+                    <AlignRightIcon size={14} />
+                </IconButton>
                 <IconButton
                     label={t("actions.ripple.bothEnds")}
                     action="rippleBothEnds"

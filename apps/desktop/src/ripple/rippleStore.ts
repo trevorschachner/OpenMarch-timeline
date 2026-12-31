@@ -9,7 +9,7 @@
  * alone can't tell, so by twos can go back to one by one while the tool is on.
  */
 import { create } from "zustand";
-import type { ReadRipple, RippleWindow } from "@/timeline/moveRipple";
+import type { AtOnce, ReadRipple, RippleWindow } from "@/timeline/moveRipple";
 import {
     useTimelineSelectionStore,
     type PageBox,
@@ -75,6 +75,8 @@ export interface RipplePlan {
     readonly inAll?: number;
     /** `steps` are the line from one end to the other, and it goes from both */
     readonly ends?: BothEnds;
+    /** What everyone does together, the other one after another: `counts` are then the fewest anyone moves */
+    readonly atOnce?: AtOnce;
     /** The order was drawn through them, or taken as suggested */
     readonly drawn?: boolean;
 }

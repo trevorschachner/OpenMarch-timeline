@@ -31,6 +31,8 @@ import {
     shuffleSteps,
     steppedGap,
     taughtCount,
+    turnOf,
+    type AtOnce,
     type RippleWindow,
 } from "@/timeline/moveRipple";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
@@ -284,12 +286,13 @@ export const LEVEL_STEPS = 0.5;
 
 /** What a ripple given a new order keeps. Everyone in one group tells no gap, and it starts even */
 const countsKept = (ripple: ShownRipple | null) => {
-    const { inAll, ends } = (ripple && planOf(ripple)) ?? {};
+    const { inAll, ends, atOnce } = (ripple && planOf(ripple)) ?? {};
     return {
         gap:
             (ripple && ripple.order.length > 1 ? ripple.gap : null) ??
             DEFAULT_RIPPLE.gap,
-        counts: ripple?.counts ?? DEFAULT_RIPPLE.counts,
+        counts: Math.round(ripple?.counts ?? DEFAULT_RIPPLE.counts),
+        ...(atOnce === undefined ? {} : { atOnce }),
         ...(inAll === undefined ? {} : { inAll }),
         ...(ends === undefined ? {} : { ends: { meet: ends.meet } }),
     };
@@ -419,6 +422,7 @@ async function rippleAsMade(
             start: Math.min(...[...windows.values()].map((w) => w.start)),
             gap: plan.gap ?? DEFAULT_RIPPLE.gap,
             counts: plan.counts ?? DEFAULT_RIPPLE.counts,
+            ...(plan.atOnce ? { atOnce: plan.atOnce } : {}),
         },
     });
     if (!result) return;
@@ -583,6 +587,7 @@ const windowsOf = (
         start,
         gap: plan.gap ?? DEFAULT_RIPPLE.gap,
         counts: plan.counts ?? DEFAULT_RIPPLE.counts,
+        atOnce: plan.atOnce,
     });
 
 const sameWindows = (
@@ -629,16 +634,19 @@ function fromEndsOf(
     return null;
 }
 
-/** Whether those of `windows` are the ones in `steps`, and none leaves before one ahead of them */
+/** Whether those of `ripple` are the ones in `steps`, and none goes before one ahead of them */
 function inOrder(
     steps: RipplePlan["steps"],
-    windows: ReadonlyMap<number, RippleWindow>,
+    { windows, atOnce }: ShownRipple,
 ): boolean {
     const ids = steps.flat();
-    const starts = ids.map((id) => windows.get(id)?.start ?? NaN);
+    const turns = ids.map((id) => {
+        const w = windows.get(id);
+        return w ? turnOf(w, atOnce) : NaN;
+    });
     return (
         ids.length === windows.size &&
-        starts.every((start, i) => i === 0 || start >= starts[i - 1]!)
+        turns.every((turn, i) => i === 0 || turn >= turns[i - 1]!)
     );
 }
 
@@ -647,19 +655,21 @@ function planOf(ripple: ShownRipple): RipplePlan {
     const { plan, orders, target } = useRippleStore.getState();
     if (plan && sameWindows(windowsOf(plan, ripple.start), ripple.windows))
         return plan;
-    const { gap, counts, order } = ripple;
+    const { gap, counts, order, atOnce } = ripple;
     // Counts apart nobody would step to were worked out from the counts in all
-    const held =
-        gap !== null && !steppedGap(gap)
+    const held = {
+        ...(gap !== null && !steppedGap(gap)
             ? { inAll: onTick(ripple.end - ripple.start) }
-            : {};
+            : {}),
+        ...(atOnce ? { atOnce } : {}),
+    };
     for (const { steps, drawn } of orders) {
         const together = groupedBy(steps, order);
         if (together !== false)
             return { steps, together, gap, counts, drawn, ...held };
         // With some given counts of their own, they may still leave in that order
-        if (gap === null && inOrder(steps, ripple.windows))
-            return { steps, together: null, gap, counts, drawn };
+        if (gap === null && inOrder(steps, ripple))
+            return { steps, together: null, gap, counts, drawn, ...held };
     }
     // One from both ends is told by the line they stand in, or an order it was made in
     if (gap !== null)
@@ -797,7 +807,10 @@ const evened = (plan: RipplePlan): RipplePlan => ({
 /** The next `which` one more or fewer, which the ripple may not go to (`rangeOf`) */
 function nextCount(plan: RipplePlan, which: RippleCount, by: 1 | -1): number {
     if (which === "gap") return nextGap(plan.gap ?? DEFAULT_RIPPLE.gap, by);
-    if (which === "counts") return (plan.counts ?? DEFAULT_RIPPLE.counts) + by;
+    if (which === "counts") {
+        const now = plan.counts ?? DEFAULT_RIPPLE.counts;
+        return by === 1 ? Math.floor(now) + 1 : Math.ceil(now) - 1;
+    }
     if (which === "inAll") {
         const now = countsInAll();
         return by === 1 ? Math.floor(now) + 1 : Math.ceil(now) - 1;
@@ -897,7 +910,7 @@ const draftPlan = (plan: RipplePlan): void => {
 /** Shows and writes the ripple with `which` at `value` */
 function setCount(plan: RipplePlan, which: RippleCount, value: number): void {
     const next = withCount(plan, which, value);
-    if (which !== "counts" || plan.gap !== null) {
+    if (which !== "counts" || plan.gap !== null || plan.atOnce) {
         draftPlan(next);
         return;
     }
@@ -967,7 +980,10 @@ export const reverseRipple = (): void =>
         if (plan.gap !== null && plan.counts !== null) draftPlan(next);
         else
             draftWindows(
-                reversedWindows(ownDraft()?.windows ?? target!.ripple!.windows),
+                reversedWindows(
+                    ownDraft()?.windows ?? target!.ripple!.windows,
+                    plan.atOnce,
+                ),
                 next,
             );
     });
@@ -1017,6 +1033,23 @@ export const toggleBothEnds = (): void =>
                     : { ...withEnds(plan, target!), ends: { meet: 0.5 } },
             ),
         );
+    });
+
+/** What everyone in the ripple shown does together; `null` when they leave and arrive in turn */
+export const shownAtOnce = (): AtOnce | null => shownPlan()?.atOnce ?? null;
+
+/** Whether the ripple shown can have everyone leave, or arrive, together: they go one after another */
+export const canGoAtOnce = (): boolean => {
+    const plan = shownPlan();
+    return !!plan && plan.gap !== 0 && groupsIn(plan).length > 1;
+};
+
+/** Everyone leaves, or arrives, together, in as many counts in all as now; or in turn again */
+export const toggleAtOnce = (which: AtOnce): void =>
+    whenRead(() => {
+        if (!canGoAtOnce()) return;
+        const { atOnce, ...plan } = evened(shownPlan()!);
+        draftPlan(atOnce === which ? plan : { ...plan, atOnce: which });
     });
 
 /** Where both ends of the ripple shown meet, among everywhere they can; `null` from one end */

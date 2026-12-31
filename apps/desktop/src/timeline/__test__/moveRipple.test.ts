@@ -147,6 +147,38 @@ describe("readRipple", () => {
         });
     });
 
+    it.each([
+        ["arrive", { 1: [9, 15], 2: [10, 15], 3: [11, 15] }],
+        ["leave", { 1: [9, 13], 2: [9, 14], 3: [9, 15] }],
+    ] as const)(
+        "has them all %s together, the fewest counts moved as asked, and reads it back",
+        (atOnce, counts) => {
+            const timing = { start: 9, gap: 1, counts: 4, atOnce };
+            const windows = rippleWindows([[1], [2], [3]], timing);
+            expect(
+                Object.fromEntries(
+                    [...windows].map(([id, w]) => [id, [w.start, w.end]]),
+                ),
+            ).toEqual(counts);
+            const rows = [...windows].map(([marcherId, w]) => ({
+                marcherId,
+                ...w,
+            }));
+            expect(readRipple(rows)).toMatchObject({
+                ...timing,
+                order: [[1], [2], [3]],
+                end: 15,
+            });
+        },
+    );
+
+    it("reads nothing they do together where they do both, or neither", () => {
+        const rows = (...ends: [number, number][]) =>
+            ends.map(([start, end], marcherId) => ({ marcherId, start, end }));
+        expect(readRipple(rows([9, 13], [9, 13]))!.atOnce).toBeUndefined();
+        expect(readRipple(rows([9, 13], [10, 14]))!.atOnce).toBeUndefined();
+    });
+
     it("has no one gap or length where they differ", () => {
         expect(
             readRipple([

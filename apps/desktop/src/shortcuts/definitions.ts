@@ -2142,6 +2142,20 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    rippleLeaveTogether: {
+        labelKey: "actions.ripple.leaveTogether",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    rippleArriveTogether: {
+        labelKey: "actions.ripple.arriveTogether",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     rippleBothEnds: {
         labelKey: "actions.ripple.bothEnds",
         keywordsKey: "actions.ripple.keywords",
