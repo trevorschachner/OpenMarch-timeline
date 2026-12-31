@@ -18,7 +18,7 @@ import { seedShowSql, type SeedPosition } from "../seed.mjs";
 // counts and how many leave at a time, Shuffle deals them out again, pulling the other side turns it round, Remove ripple puts everyone back with the page, and
 // each is one undo step. Circling some, or a click on one, is about their counts alone. The box turns
 // by its knob, a shape drawn by hand sends them off along its own edge, and a drag from performer to
-// performer draws the order itself. A finger does the same.
+// performer draws the order itself. From a point it goes out in rings. A finger does the same.
 
 const PAGE_2_START = 32;
 const LINE = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -1127,6 +1127,55 @@ test.describe("a block", () => {
             .toEqual([0, 0, 0, 1, 1, 1]);
     });
 
+    test("change: a drag out from a point sends them off ring by ring, and turned around it closes in", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.getByTestId("toolbar-paths-tab").click();
+        await page.getByTestId("toolbar-ripple-point").click();
+        await expect(page.getByTestId("ripple-hint")).toContainText("drag out");
+        await waitForIdle(page);
+
+        // From the third of the second rank, a little way out: the ring goes on by itself
+        const ranks = async () => {
+            const now = (await counts(show)).map(([leave]) => leave!);
+            return [0, 6, 12, 18].map((i) => now.slice(i, i + 6).join(""));
+        };
+        const [from, beside] = await dotsOf(page, [9, 10]);
+        const reach = beside!.x - from!.x;
+        await page.mouse.move(from!.x, from!.y);
+        await page.mouse.down();
+        await page.mouse.move(from!.x, from!.y + reach * 1.6, { steps: 8 });
+        await expect(page.getByTestId("ripple-marker")).toBeVisible();
+        await expect(page.getByTestId("ripple-box")).toHaveCount(0);
+        await page.mouse.up();
+        await expect
+            .poll(ranks)
+            .toEqual(["211123", "210123", "211123", "322234"]);
+        await played(page);
+
+        await expect(page.getByTestId("ripple-both-ends")).toBeDisabled();
+        await page.getByTestId("ripple-reverse").click();
+        await expect
+            .poll(ranks)
+            .toEqual(["233321", "234321", "233321", "122210"]);
+
+        // Dropped again somewhere else, and one undo step
+        await waitForIdle(page);
+        const [corner, far] = await dotsOf(page, [1, 24]);
+        await drag(page, corner!, far!);
+        await expect.poll(async () => (await ranks())[0]).toBe("012345");
+        await waitForIdle(page);
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect
+            .poll(ranks)
+            .toEqual(["233321", "234321", "233321", "122210"]);
+    });
+
     test("change: a box turned by its knob sends them off on that slant", async ({
         show,
     }) => {
@@ -1266,6 +1315,22 @@ test.describe("by finger", () => {
             ]);
         await expect(page.getByTestId("ripple-bar")).toBeVisible();
     });
+    test("change: a finger drags a ring out from a point", async ({ show }) => {
+        const { page } = show;
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.getByTestId("toolbar-paths-tab").tap();
+        await page.getByTestId("toolbar-ripple-point").tap();
+        await expect(page.getByTestId("ripple-hint")).toBeVisible();
+        await waitForIdle(page);
+        const [from, to] = await dotsOf(page, [3, 5]);
+        await touchDrag(page, from!, to!);
+        await expect
+            .poll(async () => (await counts(show)).map(([leave]) => leave))
+            .toEqual([2, 1, 0, 1, 2, 3, 4, 5]);
+    });
+
     test("change: a finger draws the box and pulls it", async ({ show }) => {
         const { page } = show;
         await expectCanvasMatchesShow(show);

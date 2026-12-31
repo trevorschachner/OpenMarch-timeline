@@ -124,6 +124,75 @@ describe("the Ripple tool's presses", () => {
         }
     });
 
+    describe("from a point", () => {
+        beforeEach(() => setRippleWay("point"));
+        const drop = (from: number, to: number) => {
+            mode.press(at(from, 0));
+            mode.move(at(to, 0));
+        };
+
+        it("grows a ring out from the performer pressed on, whichever way it's dragged", () => {
+            expect(shownBox(useRippleStore.getState(), STEP, 1)).toBeNull();
+            drop(82, 80 - 45);
+            expect(shown().shape.center).toEqual({ x: 80, y: 0 });
+            expect([...shown().hits.keys()]).toEqual([1, 2, 3]);
+            mode.release(at(80, 90), null);
+            expect(pulled().across).toBe(86);
+            expect([...pulled().hits.keys()]).toEqual([1, 2, 3, 4]);
+        });
+
+        it("starts between them where nobody is near, and puts it back at the start", () => {
+            drop(100, 130);
+            expect(shown().shape.center).toEqual({ x: 100, y: 0 });
+            expect([...shown().hits.keys()]).toEqual([2, 3]);
+            mode.release(at(100, 2), null);
+            expect(pulled().hits.size).toBe(0);
+            // On someone too
+            drop(80, 130);
+            mode.release(at(83, 0), null);
+            expect(pulled().hits.size).toBe(0);
+        });
+
+        it("is about those selected; else everyone in no ripple yet, or the whole ripple of one picked", () => {
+            const about = (over: Partial<RippleTarget>) => {
+                setRippleTarget(target(over));
+                drop(80, 130);
+                const ids = shown() && [...shown().shape.at.keys()];
+                mode.cancel();
+                return ids;
+            };
+            expect(about({ ids: [2, 3] })).toEqual([2, 3]);
+            const moves = (ids: number[]) =>
+                new Map(
+                    [1, 2, 3, 4].map((id) => [
+                        id,
+                        { start: 9, end: 17, rippled: ids.includes(id) },
+                    ]),
+                );
+            expect(about({ ids: [], windows: moves([4]) })).toEqual([1, 2, 3]);
+            const ripple = {
+                timelineId: 1,
+                windows: new Map(
+                    [1, 2, 3].map((id) => [id, { start: 9, end: 13 }]),
+                ),
+            } as RippleTarget["ripple"];
+            expect(about({ ids: [2], ripple })).toEqual([1, 2, 3]);
+            // Nobody to follow anybody: nothing is drawn, and nothing is done
+            expect(about({ ids: [], windows: moves([1, 2, 3]) })).toBeNull();
+            finish.mockReset();
+            drop(80, 130);
+            mode.release(at(130, 0), null);
+            expect(finish).not.toHaveBeenCalled();
+        });
+
+        it("picks whoever is clicked still", () => {
+            mode.press(at(80, 0));
+            mode.release(at(80, 0), { double: false, ownFirst: false });
+            expect(tap).toHaveBeenCalledWith({ x: 80, y: 0 });
+            expect(finish).not.toHaveBeenCalled();
+        });
+    });
+
     it("draws a shape wherever the drag starts, once that way is picked", () => {
         setRippleWay("shape");
         // The box is Box's: nothing to pull until a shape is drawn

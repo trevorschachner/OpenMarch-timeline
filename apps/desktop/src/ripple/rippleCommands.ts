@@ -45,6 +45,7 @@ import {
     boxRound,
     boxTaking,
     inBox,
+    levelOf,
     padded,
     runsThrough,
     sweepSteps,
@@ -367,11 +368,18 @@ export function pulledRipple(
     const { ripple, box } = target;
     const { at } = pull.shape;
     const start = ripple?.start ?? firstCount(box);
-    const plan = fitted({
-        steps: sweepSteps(pull.sweep, at, step * LEVEL_STEPS),
-        together: togetherNow(target),
-        ...countsKept(ripple),
-    });
+    const steps = sweepSteps(
+        pull.sweep,
+        at,
+        levelOf(pull.shape, step * LEVEL_STEPS),
+    );
+    const kept = countsKept(ripple);
+    // Rings go as whole rings, from one point
+    const plan = fitted(
+        pull.shape.center
+            ? { ...kept, steps, together: null, ends: undefined, rings: true }
+            : { ...kept, steps, together: togetherNow(target) },
+    );
     return { plan, windows: windowsOf(plan, start) };
 }
 
@@ -663,13 +671,14 @@ function planOf(ripple: ShownRipple): RipplePlan {
             : {}),
         ...(atOnce ? { atOnce } : {}),
     };
-    for (const { steps, drawn } of orders) {
+    for (const { steps, drawn, rings } of orders) {
+        const made = { steps, drawn, ...(rings ? { rings } : {}) };
         const together = groupedBy(steps, order);
         if (together !== false)
-            return { steps, together, gap, counts, drawn, ...held };
+            return { ...made, together, gap, counts, ...held };
         // With some given counts of their own, they may still leave in that order
         if (gap === null && inOrder(steps, ripple))
-            return { steps, together: null, gap, counts, drawn, ...held };
+            return { ...made, together: null, gap, counts, ...held };
     }
     // One from both ends is told by the line they stand in, or an order it was made in
     if (gap !== null)
@@ -1015,7 +1024,7 @@ export const goesFromBothEnds = (): boolean => shownParts() !== null;
 /** Whether the ripple shown is of enough groups to go from both ends, with some time between them */
 export function canGoFromBothEnds(): boolean {
     const plan = shownPlan();
-    if (!plan || plan.gap === 0) return false;
+    if (!plan || plan.gap === 0 || plan.rings) return false;
     const { target } = useRippleStore.getState();
     return alongLine(withEnds(plan, target!)).length >= LEAST_GROUPS;
 }
@@ -1127,6 +1136,7 @@ export const shuffleRipple = (random: () => number = Math.random): void =>
                 ...plan,
                 steps: shuffleSteps(plan.steps, random),
                 drawn: false,
+                rings: undefined,
             };
         draftPlan(evened(next));
     });

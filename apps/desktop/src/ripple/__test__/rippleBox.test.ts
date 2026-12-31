@@ -8,11 +8,14 @@ import {
     groupLines,
     inBox,
     knobOf,
+    levelOf,
     markerAt,
     markerIn,
     markerStops,
     middleOf,
+    pulledAt,
     reachedAt,
+    ringFrom,
     runsThrough,
     sideAt,
     sweepFrom,
@@ -270,5 +273,73 @@ describe("the lines that join a group", () => {
         expect(groupLines([[1, 24]], BLOCK)).toEqual([]);
         expect(groupLines([[1], [2]], BLOCK)).toEqual([]);
         expect(groupLines([], BLOCK)).toEqual([]);
+    });
+});
+
+describe("a ring out from a point", () => {
+    /** Who leaves with which ring, rank by rank */
+    const rings = (center: XY, round: "out" | "in" = "out") => {
+        const shape = { box: BOX, at: BLOCK, center };
+        const steps = sweepSteps(
+            ringFrom(center, BLOCK, round),
+            BLOCK,
+            levelOf(shape, 5),
+        );
+        return Array.from({ length: 4 }, (_, rank) =>
+            Array.from({ length: 6 }, (_, file) =>
+                steps.findIndex((ids) => ids.includes(rank * 6 + file + 1)),
+            ).join(""),
+        );
+    };
+
+    it("goes through a block ring by ring, from one of them or from between them", () => {
+        expect(rings({ x: 40, y: 20 })).toEqual([
+            "211123",
+            "210123",
+            "211123",
+            "322234",
+        ]);
+        expect(rings({ x: 50, y: 30 })).toEqual([
+            "211112",
+            "210012",
+            "210012",
+            "211112",
+        ]);
+    });
+
+    it("closes in from the outside the other way", () => {
+        const sweep = ringFrom({ x: 50, y: 30 }, BLOCK, "in");
+        expect(rings({ x: 50, y: 30 }, "in")[1]).toMatch(/^(\d)\d(\d)\2\d\1$/);
+        expect(reachedAt(sweep, { x: 50, y: 30 })).toBe(sweep.length);
+        // Past everyone at first, and gone at the middle
+        const [ring] = markerIn(BOX, sweep, 0);
+        for (const p of ring!)
+            expect(Math.hypot(p.x - 50, p.y - 30)).toBeCloseTo(sweep.length);
+        expect(markerIn(BOX, sweep, sweep.length)).toEqual([]);
+    });
+
+    it("grows with the pointer whichever way it goes, and passes everyone", () => {
+        const sweep = ringFrom({ x: 40, y: 20 }, BLOCK);
+        expect(pulledAt(sweep, { x: 40, y: 50 })).toBe(30);
+        expect(pulledAt(sweep, { x: 10, y: 20 })).toBe(30);
+        for (const p of BLOCK.values())
+            expect(reachedAt(sweep, p)).toBeLessThan(sweep.length);
+    });
+
+    it("sends those in a line off both ways from where it starts", () => {
+        const line = new Map(
+            [0, 1, 2, 3, 4].map((i): [number, XY] => [
+                i + 1,
+                { x: i * 20, y: 0 },
+            ]),
+        );
+        const center = { x: 40, y: 0 };
+        expect(
+            sweepSteps(
+                ringFrom(center, line),
+                line,
+                levelOf({ box: BOX, at: line, center }, 5),
+            ).map((ids) => [...ids].sort()),
+        ).toEqual([[3], [2, 4], [1, 5]]);
     });
 });

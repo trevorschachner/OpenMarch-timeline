@@ -1413,8 +1413,8 @@ from it. The spec still wins on the model; this file decides presentation.
     Paths tab, beside Path and Follow. Not on the field, whose own buttons are for selecting and
     display. Like Set order, which is also a drag through performers, it is in the field's
     right-click menu too with two or more selected _(default)_.
-  - **Three ways to draw one, as pictures (project owner, 2026-12-28).** **Box**, **Shape** and **Order**
-    stand beside Ripple in the Paths tab, as the shapes do in theirs, and again at the start of the
+  - **Four ways to draw one, as pictures (project owner, 2026-12-28; Point 2026-12-31).** **Box**,
+    **Shape**, **Point** and **Order** stand beside Ripple in the Paths tab, as the shapes do in theirs, and again at the start of the
     bar beside the marchers. The one picked says what a drag does, wherever it starts, and the field
     shows only what that one uses _(default)_. Ripple (**I** _(default)_) turns on with the one used
     last; picking the lit one in the tab puts the tool away. Ways change nothing by themselves: a
@@ -1431,6 +1431,15 @@ from it. The spec still wins on the model; this file decides presentation.
     field with grips round it, and what goes across is the shape's own edge on the side that is
     pulled _(default)_: a V sends the outer ranks off before the middle, a curve goes as a curve. A
     side pulled off along its own length draws a new box or shape instead.
+  - **Point: out from a point, like a drop in water (project owner, 2026-12-31).** A press is where it
+    starts and a drag outward grows a ring that sends each one off as it reaches them; let go early
+    and the rest follow, drag back and nothing changes _(default)_. Pressed on a performer it starts
+    from them, anywhere else from that spot, outside the form too _(default)_. It is about those
+    selected or in the ripple, else everyone who moves on the page and is in no ripple yet
+    _(default)_; one performer picked alone has nobody to follow, so it's then their whole ripple.
+    Those within three quarters of the usual way to a neighbor of each other, measured from the
+    point, go together, so a block goes ring by ring _(default)_. **Turn the ripple around** closes in
+    from the outside. It has no two ends, so it can't go from both.
   - **Order: drawn (project owner, 2026-12-28), and it is Set order (project owner, 2026-12-30):** one
     gesture, one line on the field and one rule for those skipped, not a second set of its own. A
     drag from performer to performer, starting at the first it reaches, sends them off in the order
@@ -1451,7 +1460,7 @@ from it. The spec still wins on the model; this file decides presentation.
     leave the first.
   - **From both ends (project owner, 2026-12-31).** A ripple can leave from both sides, at the same time
     or at different times, and meet in the middle or anywhere along the line or shape. **Ripple from
-    both ends** on the bar turns it on for a ripple made any of the three ways, and off again. Both
+    both ends** on the bar turns it on for a ripple made with a box, a shape or an order, and off again. Both
     ends set off together and meet in the middle at first _(default)_. A dashed line across the form
     shows where they meet, and its handle is dragged along the line, or moved with the arrow keys.
     Off the middle, the nearer end waits: both ends leave as far apart as each other, rather than one

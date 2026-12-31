@@ -199,6 +199,68 @@ export interface BoxSweep {
     readonly length: number;
     /** The shape drawn by hand whose near edge goes across; without one the side does, straight */
     readonly outline?: readonly XY[];
+    /** A ring round `from` goes instead, out from it, or in to it from `length` away */
+    readonly round?: "out" | "in";
+}
+
+const apart = (a: XY, b: XY): number => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** How far past the last performer a ring goes, in field units: clear of their dot */
+const RING_PAST = 6;
+
+/** A ring that goes out from `center` past everyone in `at`, or in from there */
+export const ringFrom = (
+    center: XY,
+    at: ReadonlyMap<number, XY>,
+    round: "out" | "in" = "out",
+): BoxSweep => ({
+    from: center,
+    along: { x: 1, y: 0 },
+    length:
+        Math.max(0, ...[...at.values()].map((p) => apart(p, center))) +
+        RING_PAST,
+    round,
+});
+
+/** What is pulled across: a box, a shape drawn by hand, or a ring out from `center` */
+interface Pulled {
+    readonly box: Box;
+    readonly at: ReadonlyMap<number, XY>;
+    readonly outline?: readonly XY[];
+    readonly center?: XY;
+}
+
+/** The side of a ring that is pulled: out from its middle. The one facing it comes in */
+export const RING_SIDE: BoxSide = "left";
+
+/** How `side` of what is pulled goes across it */
+export const sweepOf = (
+    { box, at, outline, center }: Pulled,
+    side: BoxSide,
+): BoxSweep =>
+    center
+        ? ringFrom(center, at, side === RING_SIDE ? "out" : "in")
+        : sweepFrom(box, side, outline);
+
+/** Of the usual way to a neighbor, how far apart performers may be and still go with one ring */
+const RING_DEEP = 0.75;
+
+/**
+ * How far apart along the way it goes performers still are level with each other: `level`, and for a
+ * ring most of the way from one to the next, so a block goes ring by ring as a drop in water does
+ */
+export function levelOf({ at, center }: Pulled, level: number): number {
+    const stand = [...at.values()];
+    if (!center || stand.length < 2) return level;
+    const nearest = stand
+        .map((p) =>
+            Math.min(...stand.map((q) => (q === p ? Infinity : apart(p, q)))),
+        )
+        .sort((a, b) => a - b);
+    return Math.max(
+        level,
+        nearest[Math.floor(nearest.length / 2)]! * RING_DEEP,
+    );
 }
 
 /**
@@ -286,6 +348,10 @@ function edgeOf(
 
 /** How far across the marker is when it hits `p` */
 export function reachedAt(sweep: BoxSweep, p: XY): number {
+    if (sweep.round) {
+        const out = apart(p, sweep.from);
+        return sweep.round === "out" ? out : sweep.length - out;
+    }
     const across = acrossAt(sweep, p);
     if (!sweep.outline) return across;
     // Beyond the ends of the shape its edge goes on straight
@@ -294,11 +360,16 @@ export function reachedAt(sweep: BoxSweep, p: XY): number {
     );
 }
 
+/** How far across the marker is with the pointer that pulls it at `p` */
+export const pulledAt = (sweep: BoxSweep, p: XY): number =>
+    sweep.round ? reachedAt(sweep, p) : acrossAt(sweep, p);
+
 /** Where `p` is along the marker */
 function besideAt(
-    { from, along }: Pick<BoxSweep, "from" | "along">,
+    { from, along, round }: Pick<BoxSweep, "from" | "along" | "round">,
     p: XY,
 ): number {
+    if (round) return Math.atan2(p.y - from.y, p.x - from.x);
     return (p.y - from.y) * along.x - (p.x - from.x) * along.y;
 }
 
@@ -311,7 +382,20 @@ export function markerIn(
     sweep: BoxSweep,
     at: number,
 ): (readonly XY[])[] {
-    const { from, along, outline } = sweep;
+    const { from, along, outline, round } = sweep;
+    if (round) {
+        const radius = round === "out" ? at : sweep.length - at;
+        if (radius <= 0) return [];
+        return [
+            Array.from({ length: EDGE_STOPS + 1 }, (_, i) => {
+                const angle = (2 * Math.PI * i) / EDGE_STOPS;
+                return {
+                    x: from.x + radius * Math.cos(angle),
+                    y: from.y + radius * Math.sin(angle),
+                };
+            }),
+        ];
+    }
     const on = (across: number, beside: number): XY => ({
         x: from.x + along.x * across - along.y * beside,
         y: from.y + along.y * across + along.x * beside,
@@ -343,8 +427,6 @@ export function markerIn(
     }
     return first > last + 1e-6 ? [] : [[on(at, first), on(at, last)]];
 }
-
-const apart = (a: XY, b: XY): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /**
  * Who the marker hits together, in the order it does: performers within `level` of the first of a

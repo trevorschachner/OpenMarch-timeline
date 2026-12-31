@@ -103,7 +103,8 @@ import {
     markerIn,
     markerStops,
     oppositeTo,
-    sweepFrom,
+    levelOf,
+    sweepOf,
     type Box,
     type BoxSide,
 } from "./rippleBox";
@@ -364,17 +365,17 @@ function BoxFrame({
 /** The side sweeping across the box, or the edge of the shape drawn */
 function Marker({
     view,
-    shape: { box, outline },
+    shape,
     side,
     at,
 }: {
     view: MaybeTurnedView;
-    shape: Pick<ShownBox, "box" | "outline">;
+    shape: ShownBox;
     side: BoxSide;
     /** How far across it is, in field units */
     at: number;
 }) {
-    const lines = markerIn(box, sweepFrom(box, side, outline), at);
+    const lines = markerIn(shape.box, sweepOf(shape, side), at);
     if (lines.length === 0) return null;
     return (
         <g data-testid="ripple-marker">
@@ -456,15 +457,19 @@ function PlayingBox({
             sent: ReadonlyMap<number, number>,
             meets?: "first" | "last",
         ) => {
-            const sweep = sweepFrom(shape.box, from, shape.outline);
-            const level = stepPx * LEVEL_STEPS;
+            const sweep = sweepOf(shape, from);
+            const level = levelOf(shape, stepPx * LEVEL_STEPS);
             const stops = markerStops(sweep, target.at, sent, level);
             return stops
                 ? [{ side: from, stops, length: sweep.length, meets }]
                 : [];
         };
         const parts = shownParts();
-        if (!parts) return across(side, leaves);
+        if (!parts) {
+            const again = across(side, leaves);
+            // Turned around, it comes back the other way
+            return again.length > 0 ? again : across(oppositeTo(side), leaves);
+        }
         const of = (ids: readonly number[]) =>
             new Map(ids.map((id) => [id, leaves.get(id) ?? NaN]));
         // Two sides, in to where they meet, or out from there
@@ -482,7 +487,7 @@ function PlayingBox({
     const { shape } = swept;
     return (
         <>
-            <BoxFrame view={view} shape={shape} />
+            {!shape.center && <BoxFrame view={view} shape={shape} />}
             {markers.map(({ side, stops, length, meets }) => (
                 <Marker
                     key={side}
@@ -530,7 +535,7 @@ function RestingBox({
     const about = shape?.at ?? (target ? aboutAt(target) : null);
     return (
         <>
-            {shape && <BoxFrame view={view} shape={shape} />}
+            {shape && !shape.center && <BoxFrame view={view} shape={shape} />}
             {/* Where they are going, from where they stand */}
             {held &&
                 target &&
@@ -618,7 +623,7 @@ function Grips({
 }
 
 /**
- * The bar: how to draw the ripple (box, shape or order), what to do next, and once they ripple, how
+ * The bar: how to draw the ripple (box, shape, point or order), what to do next, and once they ripple, how
  * many leave at a time, how far apart, and for how long; for those picked, the counts they leave and
  * arrive on. Done for touch, which has no Escape. As the shape's editor does, it sits beside what it's
  * about; with nobody yet, at the top of the field.
@@ -768,6 +773,8 @@ function Hint({ target }: { target: RippleTarget | null }) {
                 <T keyName="ripple.hintBox" />
             ) : way === "shape" ? (
                 <T keyName="ripple.hintShape" />
+            ) : way === "point" ? (
+                <T keyName="ripple.hintPoint" />
             ) : (
                 <T keyName="ripple.hintOrder" />
             )}
@@ -993,6 +1000,8 @@ function PickedCounts({
                         <T keyName="ripple.hintShapeSelected" />
                     ) : way === "order" || picked.count < 2 ? (
                         <T keyName="ripple.hintOne" />
+                    ) : way === "point" ? (
+                        <T keyName="ripple.hintPointSelected" />
                     ) : (
                         <T keyName="ripple.hintSelected" />
                     )}

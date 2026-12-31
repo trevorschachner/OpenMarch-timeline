@@ -2143,6 +2143,11 @@
         "category": "path",
         "bindings": []
     },
+    "ripplePoint": {
+        "label": "Ripple out from a point",
+        "category": "path",
+        "bindings": []
+    },
     "rippleOrder": {
         "label": "Ripple in an order you draw",
         "category": "path",

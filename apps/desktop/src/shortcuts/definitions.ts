@@ -2035,6 +2035,14 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         ignoreRepeat: true,
     },
+    ripplePoint: {
+        labelKey: "actions.ripple.point",
+        keywordsKey: "actions.ripple.pointKeywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        ignoreRepeat: true,
+    },
     rippleOrder: {
         labelKey: "actions.ripple.order",
         keywordsKey: "actions.ripple.keywords",

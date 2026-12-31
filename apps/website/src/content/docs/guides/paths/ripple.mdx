@@ -9,6 +9,7 @@ covers:
   - action:ripple
   - action:rippleBox
   - action:rippleShape
+  - action:ripplePoint
   - action:rippleOrder
   - action:rippleMoreTogether
   - action:rippleFewerTogether
@@ -45,9 +46,10 @@ import { Steps } from "@astrojs/starlight/components";
 <InShort>
   Place the marchers at their next set, select **Ripple** in the toolbar's Paths
   tab, or press I. Draw a box around them on the field, then pull one side of
-  the box across. Each marcher leaves as the side reaches it. Select **Shape**
-  or **Order** beside it to draw any shape, or to drag from marcher to marcher
-  in the order they should leave.
+  the box across. Each marcher leaves as the side reaches it. Select **Shape**,
+  **Point** or **Order** beside it to draw any shape, to spread out from a
+  point like a drop in water, or to drag from marcher to marcher in the order
+  they should leave.
 </InShort>
 
 In a ripple, the marchers of a line don't all step off with the page. The first leaves on count 1, the next on count 2, and so on down the line, and each one takes the same number of counts to reach its spot.
@@ -81,12 +83,14 @@ Marchers who stand still on the page, follow a leader, or are locked aren't part
 
 ## Choose how to draw it
 
-There are three ways to draw a ripple. Their pictures are beside <Ui k="actions.ripple.ripple" plain /> in the toolbar's <Ui k="toolbar.pathsTab" plain /> tab, and again at the start of the bar beside the marchers, so you can change from one to another at any time:
+There are four ways to draw a ripple. Their pictures are beside <Ui k="actions.ripple.ripple" plain /> in the toolbar's <Ui k="toolbar.pathsTab" plain /> tab, and again at the start of the bar beside the marchers, so you can change from one to another at any time:
 
 - <Ui k="ripple.ways.box" />: draw a box around the marchers, then pull a side
   across.
 - <Ui k="ripple.ways.shape" />: draw any shape around them, then pull a side
   across.
+- <Ui k="ripple.ways.point" />: press where it starts and drag out, and it spreads
+  in rings.
 - <Ui k="ripple.ways.order" />: drag through the marchers in the order they
   leave.
 
@@ -97,6 +101,15 @@ The one that's lit decides what a drag on the field does. <Ui k="actions.ripple.
 Drag the round knob above the box to turn it, then pull a side across at that angle. It turns 15 degrees at a time. Hold <kbd>Shift</kbd> to turn it one degree at a time.
 
 For any other shape, select <Ui k="ripple.ways.shape" /> and drag around the marchers. The shape closes when you let go and stays on the field with handles around it, and its own edge is what goes across. If you draw an arrow and pull it from its point, the outer ranks leave before the middle ones.
+
+## Ripple out from a point
+
+To spread a ripple like a drop in water, select <Ui k="ripple.ways.point" />. Press where it should start and drag out. A ring grows from there, and each marcher leaves as the ring reaches it. Let go early and the rest follow. Drag back to where you started to change your mind.
+
+- Press on a marcher to start with that marcher, or on an empty spot to start between them. The spot can be outside the form too.
+- It sends off the marchers you selected, or the ripple you're changing. With neither, it sends everyone who moves on the page and isn't in a ripple yet.
+- Marchers about as far from the point as each other leave together.
+- To close in from the outside instead, select <Ui k="actions.ripple.reverse" /> on the bar.
 
 ## Draw the order
 
@@ -115,7 +128,7 @@ To make the last marcher the first, select <Ui k="actions.ripple.reverse" /> on 
 
 ## Ripple from both ends
 
-Select <Ui k="actions.ripple.bothEnds" /> on the bar to have both ends of the line leave at the same time and meet in the middle. It works for a ripple made with a box, a shape or an order. For a spiral or any other curve, use <Ui k="ripple.ways.order" plain />, so the ends are the ends of the curve.
+Select <Ui k="actions.ripple.bothEnds" /> on the bar to have both ends of the line leave at the same time and meet in the middle. It works for a ripple made with a box, a shape or an order, but not for one that goes out from a point. For a spiral or any other curve, use <Ui k="ripple.ways.order" plain />, so the ends are the ends of the curve.
 
 A dashed line with a round handle shows where the two ends meet. Drag the handle along the line to have them meet somewhere else. The end it's nearer to waits, and leaves later. The numbers on the dots show the count each marcher leaves on.
 
@@ -208,7 +221,7 @@ Select <Ui k="actions.ripple.remove" /> on the bar. The marchers go to the same 
 
 ## On a tablet
 
-<Ui k="actions.ripple.ripple" plain /> and its three ways to draw are buttons in the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box or shape, turn it, pull its sides and draw the order with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts. You can also tap the marchers one at a time in the order they leave, then tap <Ui k="ripple.doneButton" plain />.
+<Ui k="actions.ripple.ripple" plain /> and its four ways to draw are buttons in the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box or shape, turn it, pull its sides, drag out from a point and draw the order with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts. You can also tap the marchers one at a time in the order they leave, then tap <Ui k="ripple.doneButton" plain />.
 
 ## Related
 

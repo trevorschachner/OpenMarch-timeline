@@ -297,6 +297,7 @@ export function useRippleActions(): void {
     );
     useWay("rippleBox", "box", refusal);
     useWay("rippleShape", "shape", refusal);
+    useWay("ripplePoint", "point", refusal);
     useWay("rippleOrder", "order", refusal);
     useFollowShow(on);
     useOrderDrawn();

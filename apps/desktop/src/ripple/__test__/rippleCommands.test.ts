@@ -9,7 +9,7 @@ import {
     type RipplePull,
     type RippleTarget,
 } from "../rippleStore";
-import { boxRound, sweepFrom } from "../rippleBox";
+import { boxRound, RING_SIDE, sweepFrom, sweepOf } from "../rippleBox";
 import {
     canGoAtOnce,
     canGoFromBothEnds,
@@ -760,6 +760,64 @@ describe("pulling the box", () => {
             [2, 4],
             [3],
         ]);
+    });
+
+    describe("out from a point", () => {
+        /** A ring dropped on performer `on` of the line, over all eight */
+        const ring = (on: number): RipplePull => {
+            const { at } = onWindows(1, 9, new Map());
+            const shape = {
+                box: boxRound([...at.values()], 0)!,
+                at,
+                center: at.get(on)!,
+            };
+            return {
+                kind: "pull",
+                shape,
+                side: RING_SIDE,
+                sweep: sweepOf(shape, RING_SIDE),
+                across: 50,
+                hits: new Map([[on, 0]]),
+                countMs: 500,
+            };
+        };
+        const OUT = [[3], [2, 4], [1, 5], [6], [7], [8]];
+        const order = () =>
+            rippleMoves.mock.lastCall![0].order.map((ids: number[]) =>
+                [...ids].sort((a, b) => a - b),
+            );
+
+        it("sends them off as far as they are from it, and has no ends to go from", async () => {
+            await finishRippleDrag(ring(3), 10, select);
+            expect(order()).toEqual(OUT);
+            await asWritten();
+            expect(canGoFromBothEnds()).toBe(false);
+            expect(canReverseRipple()).toBe(true);
+            reverseRipple();
+            await settle();
+            expect(written()).toMatchObject({ 8: [1, 5], 3: [6, 10] });
+        });
+
+        it("goes as whole rings though it went by threes or from both ends before", async () => {
+            const all = [1, 2, 3, 4, 5, 6, 7, 8];
+            await finishRippleDrag(pull(all), 10, select);
+            await asWritten();
+            stepRipple("together", 1);
+            toggleBothEnds();
+            await settle();
+            await asWritten();
+            await finishRippleDrag(ring(3), 10, select);
+            expect(order()).toEqual(OUT);
+        });
+
+        it("shuffled is an order like any other, which can go from both ends", async () => {
+            await finishRippleDrag(ring(3), 10, select);
+            await asWritten();
+            shuffleRipple();
+            await settle();
+            await asWritten();
+            expect(canGoFromBothEnds()).toBe(true);
+        });
     });
 
     it("keeps counts that differ as counts each change, and evens them out as counts apart do", async () => {

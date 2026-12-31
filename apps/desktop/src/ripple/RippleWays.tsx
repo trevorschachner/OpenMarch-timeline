@@ -15,6 +15,7 @@ import { RIPPLE_WAYS, useRippleStore, type RippleWay } from "./rippleStore";
 const ACTION: Record<RippleWay, ActionId> = {
     box: "rippleBox",
     shape: "rippleShape",
+    point: "ripplePoint",
     order: "rippleOrder",
 };
 
@@ -35,6 +36,14 @@ function wayText(way: RippleWay): { label: string; tip: string } {
                 tip: tolgee.t(
                     "ripple.ways.shapeTip",
                     "Shape: draw any shape around the marchers, and pull its edge across them",
+                ),
+            };
+        case "point":
+            return {
+                label: tolgee.t("ripple.ways.point", "Point"),
+                tip: tolgee.t(
+                    "ripple.ways.pointTip",
+                    "Point: press where the ripple starts and drag out, and it spreads in rings like a drop in water",
                 ),
             };
         case "order":
@@ -83,7 +92,20 @@ export function RippleWayIcon({ way, size }: { way: RippleWay; size: number }) {
                     <path d="M6 4.5L2 12L6 19.5" strokeWidth={3} />
                 </>
             )}
-            {way === "order" ? (
+            {way === "point" && (
+                <>
+                    <circle
+                        cx={12}
+                        cy={12}
+                        r={2.5}
+                        fill="currentColor"
+                        stroke="none"
+                    />
+                    <circle cx={12} cy={12} r={6} strokeWidth={1.5} />
+                    <circle cx={12} cy={12} r={10} strokeWidth={2.5} />
+                </>
+            )}
+            {way === "point" ? null : way === "order" ? (
                 <>
                     <path d="M4 18L9 7L15 16L20 6" />
                     {[

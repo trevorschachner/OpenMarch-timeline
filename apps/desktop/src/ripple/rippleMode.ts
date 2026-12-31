@@ -1,9 +1,10 @@
 /**
  * The Ripple tool on the field (docs/timeline/ui.md UI-29): while it's on it takes every edit press.
- * What a drag draws is the way picked (`RippleWay`), wherever it starts: a box over performers or a
- * shape round them. The order through them is Set order's gesture instead (`rippleSweep`). Pulling a side or corner of the box or
- * shape across them sends each one off as it hits them, and its knob turns it. A click picks one, or
- * on empty field everyone again. Mouse, finger and pen alike.
+ * What a drag draws is the way picked (`RippleWay`), wherever it starts: a box over performers, a
+ * shape round them, or a ring that grows from where it was pressed and sends off whoever it reaches.
+ * The order through them is Set order's gesture instead (`rippleSweep`). Pulling a side or corner of
+ * the box or shape across them sends each one off as it hits them, and its knob turns it. A click
+ * picks one, or on empty field everyone again. Mouse, finger and pen alike.
  */
 import type {
     FieldCursor,
@@ -14,6 +15,7 @@ import { thresholdsFor } from "@/field/editor/pointerThresholds";
 import { RotationDrag } from "@/field/editor/transformGestures";
 import { rolesOf } from "@/input/modifierRoles";
 import {
+    dropAt,
     editWindow,
     shownBox,
     showRipple,
@@ -26,11 +28,13 @@ import {
 import {
     acrossAt,
     boxBetween,
+    pulledAt,
+    RING_SIDE,
+    sweepOf,
     knobOf,
     middleOf,
     reachedAt,
     sideAt,
-    sweepFrom,
     type BoxSide,
 } from "./rippleBox";
 import type { XY } from "./rippleLoop";
@@ -69,7 +73,7 @@ const NOTHING_HIT: ReadonlyMap<number, number> = new Map();
 function pulledTo(pull: RipplePull, p: XY, now: number): RipplePull {
     const across = Math.min(
         pull.sweep.length,
-        Math.max(0, acrossAt(pull.sweep, p)),
+        Math.max(0, pulledAt(pull.sweep, p)),
     );
     const hits = new Map<number, number>();
     for (const [id, stands] of pull.shape.at)
@@ -118,6 +122,10 @@ export class RippleMode implements FieldMode {
         this.ports.began();
         this.points = [pointer.field];
         this.drawnOn = editWindow();
+        if (useRippleStore.getState().way === "point") {
+            this.held = this.dropped(pointer);
+            return;
+        }
         const under = this.under(pointer);
         if (!under) return;
         if (under.on === "knob")
@@ -157,7 +165,7 @@ export class RippleMode implements FieldMode {
         // Gone to another page meanwhile: it was drawn over where they stood on this one
         if (this.drawnOn !== editWindow()) return;
         if (click !== null) this.ports.tap(pointer.field);
-        else this.ports.finish(drag);
+        else if (drag) this.ports.finish(drag);
     }
 
     cancel(): void {
@@ -201,8 +209,31 @@ export class RippleMode implements FieldMode {
         return this.ports.now?.() ?? performance.now();
     }
 
+    /** A ring from where the press is; `null` with nobody for it to send off */
+    private dropped({ field: at, kind }: FieldPointer): Held | null {
+        const { target } = useRippleStore.getState();
+        const { zoom, countMs } = this.ports.field();
+        const reach = thresholdsFor(kind).shapeHandleReach / zoom;
+        const shape = target && dropAt(target, at, reach);
+        if (!shape) return null;
+        return {
+            kind: "pull",
+            pulls: true,
+            hold: { x: 0, y: 0 },
+            pull: {
+                kind: "pull",
+                shape,
+                side: RING_SIDE,
+                sweep: sweepOf(shape, RING_SIDE),
+                across: 0,
+                hits: NOTHING_HIT,
+                countMs,
+            },
+        };
+    }
+
     private startPull(shape: ShownBox, side: BoxSide, at: XY): Held {
-        const sweep = sweepFrom(shape.box, side, shape.outline);
+        const sweep = sweepOf(shape, side);
         const past = acrossAt(sweep, at);
         return {
             kind: "pull",
@@ -255,7 +286,14 @@ export class RippleMode implements FieldMode {
             }
             held.pulls = true;
         }
-        held.pull = pulledTo(held.pull, to, this.now());
+        const { center } = held.pull.shape;
+        // Back where it was dropped it's put back, on top of someone too
+        const back =
+            center &&
+            Math.hypot(to.x - center.x, to.y - center.y) *
+                this.ports.field().zoom <
+                TOLD_PX;
+        held.pull = pulledTo(held.pull, back ? center : to, this.now());
     }
 
     /** The knob or side a press at `pointer` takes hold of */
@@ -278,12 +316,15 @@ export class RippleMode implements FieldMode {
         return side && { on: "side", shape, side };
     }
 
-    private drawn(): RippleDrag {
+    /** What the press draws; `null` for a point with nobody to go from it */
+    private drawn(): RippleDrag | null {
         const { held } = this;
         if (held?.kind === "turn") return { kind: "turn", shape: held.shape };
         const points = [...this.points];
         if (held) return held.pull;
-        return useRippleStore.getState().way === "shape"
+        const { way } = useRippleStore.getState();
+        if (way === "point") return null;
+        return way === "shape"
             ? { kind: "loop", points }
             : {
                   kind: "box",

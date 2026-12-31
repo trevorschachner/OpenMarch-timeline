@@ -22,7 +22,7 @@ import {
     type BoxSweep,
 } from "./rippleBox";
 import type { OrderSweep } from "@/pathways/marcherOrderStore";
-import type { XY } from "./rippleLoop";
+import { nearestTo, type XY } from "./rippleLoop";
 import type { BothEnds } from "./bothEnds";
 
 /** A stored ripple, as the tool shows it */
@@ -77,6 +77,8 @@ export interface RipplePlan {
     readonly ends?: BothEnds;
     /** What everyone does together, the other one after another: `counts` are then the fewest anyone moves */
     readonly atOnce?: AtOnce;
+    /** It goes in rings out from a point, so there's no line with two ends */
+    readonly rings?: boolean;
     /** The order was drawn through them, or taken as suggested */
     readonly drawn?: boolean;
 }
@@ -127,9 +129,10 @@ export interface Swept {
 
 /**
  * How a ripple is drawn, picked like a kind of shape: a box a side of which is pulled across, a shape
- * drawn by hand pulled across the same way, or the order, from performer to performer
+ * drawn by hand pulled across the same way, a point it goes out from in rings, or the order, from
+ * performer to performer
  */
-export const RIPPLE_WAYS = ["box", "shape", "order"] as const;
+export const RIPPLE_WAYS = ["box", "shape", "point", "order"] as const;
 export type RippleWay = (typeof RIPPLE_WAYS)[number];
 
 interface RippleState {
@@ -153,7 +156,7 @@ interface RippleState {
     readonly writing: RippleDraft | null;
     readonly plan: RipplePlan | null;
     /** The last few orders ripples were made in, the latest first, to find again after an undo */
-    readonly orders: readonly Pick<RipplePlan, "steps" | "drawn">[];
+    readonly orders: readonly Pick<RipplePlan, "steps" | "drawn" | "rings">[];
     /** The place both ends meet is being dragged */
     readonly meeting: boolean;
     /** Who was last circled or tapped, by `keyOf`: their own counts are what the bar changes */
@@ -256,7 +259,11 @@ export const setRipplePlan = (plan: RipplePlan): void =>
             ? {
                   plan,
                   orders: [
-                      { steps: plan.steps, drawn: plan.drawn },
+                      {
+                          steps: plan.steps,
+                          drawn: plan.drawn,
+                          rings: plan.rings,
+                      },
                       ...s.orders.filter((o) => o.steps !== plan.steps),
                   ].slice(0, KEPT_ORDERS),
               }
@@ -309,6 +316,37 @@ export interface ShownBox {
     readonly at: ReadonlyMap<number, XY>;
     /** The shape drawn by hand the box goes round; its own edge is what is pulled across */
     readonly outline?: readonly XY[];
+    /** The point a ring goes out from across them: then nothing of the box is shown */
+    readonly center?: XY;
+}
+
+/**
+ * What a ring dropped at `point` goes out across: the performers the tool is about, else everyone on
+ * the page in no ripple yet. One picked alone has nobody to follow, so it's then their whole ripple.
+ * Within `reach` of a performer it starts from where they stand. `null` with fewer than two to go.
+ */
+export function dropAt(
+    target: RippleTarget,
+    point: XY,
+    reach: number,
+): ShownBox | null {
+    const some = aboutAt(target);
+    const about = some.size > 1 ? some : aboutAt({ ...target, ids: [] });
+    const at =
+        about.size > 0
+            ? about
+            : new Map(
+                  [...target.at].filter(
+                      ([id]) => !target.windows.get(id)?.rippled,
+                  ),
+              );
+    if (at.size < 2) return null;
+    const on = nearestTo(point, at, reach);
+    return {
+        box: boxRound([...at.values()], 0)!,
+        at,
+        center: on === null ? point : at.get(on)!,
+    };
 }
 
 /** `shape` with its box turned to `turn`: round the same performers, or the shape drawn */
@@ -327,15 +365,15 @@ export const turnedTo = (
 /**
  * What to pull a side of, for the way it's drawn: the box as it was drawn or turned while it still
  * holds just the performers the tool is about, else one round them; or the shape drawn round them.
- * None round one alone, and none for an order. `step` is a step in field units, and `zoom` screen
- * pixels to one.
+ * None round one alone, and none for an order or a point. `step` is a step in field units, and `zoom`
+ * screen pixels to one.
  */
 export function shownBox(
     { target, drawn, way }: Pick<RippleState, "target" | "drawn" | "way">,
     step: number,
     zoom: number,
 ): ShownBox | null {
-    if (way === "order") return null;
+    if (way === "order" || way === "point") return null;
     const own =
         drawn &&
         drawn.on === editWindow() &&
