@@ -3,7 +3,7 @@
  * that a ripple is less often changed by, each with its name. Only what the ripple shown can do is
  * there, and a way's own number only while it's on.
  */
-import { useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import * as Popover from "@radix-ui/react-popover";
 import clsx from "clsx";
 import {
@@ -44,23 +44,28 @@ import {
     wavesInGroups,
 } from "./rippleCommands";
 import { PickedStepper, RippleStepper, TOUCH } from "./RippleStepper";
+import { usePanelPlace } from "./usePanelPlace";
 
-/** A way the ripple can go, on or off */
-interface Way {
+/** Something the ripple can do, by its name and picture */
+interface Act {
     readonly action: ActionId;
     readonly name: string;
     readonly tip: string;
     readonly icon: Icon;
-    readonly on: boolean;
     readonly can: boolean;
     readonly testId: string;
+}
+
+/** A way it can go, on or off */
+interface Way extends Act {
+    readonly on: boolean;
 }
 
 /** The options of a whole ripple; its button shows the pictures of those that are on */
 export function RippleOptions() {
     const { t } = useTranslate();
     const atOnce = shownAtOnce();
-    const ways: Way[] = [
+    const every: Way[] = [
         {
             action: "rippleBothEnds",
             name: t("ripple.options.bothEnds"),
@@ -107,32 +112,36 @@ export function RippleOptions() {
             testId: "ripple-arrive-together",
         },
     ];
-    // One that's on stays, to be turned off
-    const shown = ways.filter((way) => way.can || way.on);
-    const acts = [
-        {
-            action: "reverseRipple",
-            name: t("ripple.options.reverse"),
-            icon: ArrowsLeftRightIcon,
-            can: canReverseRipple(),
-            testId: "ripple-reverse",
-        },
-        {
-            action: "shuffleRipple",
-            name: t("ripple.options.shuffle"),
-            icon: ShuffleIcon,
-            can: canShuffleRipple(),
-            testId: "ripple-shuffle",
-        },
-        {
-            action: "rippleNextPage",
-            name: t("ripple.options.nextPage"),
-            icon: RepeatIcon,
-            can: canRepeatRipple(),
-            testId: "ripple-next-page",
-        },
-    ] as const;
-    const can = acts.filter((act) => act.can);
+    // One that's on while it can't apply, as with no counts apart, changes nothing till it can again
+    const ways = every.filter((way) => way.can);
+    const acts = (
+        [
+            {
+                action: "reverseRipple",
+                name: t("ripple.options.reverse"),
+                tip: t("actions.ripple.reverse"),
+                icon: ArrowsLeftRightIcon,
+                can: canReverseRipple(),
+                testId: "ripple-reverse",
+            },
+            {
+                action: "shuffleRipple",
+                name: t("ripple.options.shuffle"),
+                tip: t("actions.ripple.shuffle"),
+                icon: ShuffleIcon,
+                can: canShuffleRipple(),
+                testId: "ripple-shuffle",
+            },
+            {
+                action: "rippleNextPage",
+                name: t("ripple.options.nextPage"),
+                tip: t("actions.ripple.nextPage"),
+                icon: RepeatIcon,
+                can: canRepeatRipple(),
+                testId: "ripple-next-page",
+            },
+        ] satisfies Act[]
+    ).filter((act) => act.can);
     return (
         <OptionsMenu on={ways.filter((way) => way.on)}>
             <Row
@@ -155,24 +164,10 @@ export function RippleOptions() {
             >
                 <RippleStepper which="counts" />
             </Row>
-            {shown.length > 0 && <Line />}
-            {shown.map((way) => (
+            {ways.length > 0 && <Line />}
+            {ways.map((way) => (
                 <div key={way.action} className="flex flex-col">
-                    <Tip label={way.tip} action={way.action} side="right">
-                        <button
-                            type="button"
-                            aria-pressed={way.on}
-                            aria-disabled={!way.can || undefined}
-                            className={clsx(ENTRY, way.on && "text-accent")}
-                            onPointerDown={keepFocus}
-                            onClick={() => way.can && runAction(way.action)}
-                            data-testid={way.testId}
-                        >
-                            <way.icon size={16} />
-                            <span className="grow">{way.name}</span>
-                            {way.on && <CheckIcon size={14} />}
-                        </button>
-                    </Tip>
+                    <Entry act={way} on={way.on} />
                     {way.on && way.action === "rippleWaves" && (
                         <Row
                             name={
@@ -187,29 +182,19 @@ export function RippleOptions() {
                     )}
                 </div>
             ))}
-            {can.length > 0 && <Line />}
-            {can.map((act) => (
-                <button
-                    key={act.action}
-                    type="button"
-                    className={ENTRY}
-                    onPointerDown={keepFocus}
-                    onClick={() => runAction(act.action)}
-                    data-testid={act.testId}
-                >
-                    <act.icon size={16} />
-                    {act.name}
-                </button>
+            {acts.length > 0 && <Line />}
+            {acts.map((act) => (
+                <Entry key={act.action} act={act} />
             ))}
         </OptionsMenu>
     );
 }
 
-/** The counts those selected leave and arrive on, before they ripple */
-export function CountsOptions() {
+/** The counts those selected leave and arrive on, before they ripple; `onOpen` as it opens and closes */
+export function CountsOptions({ onOpen }: { onOpen: (open: boolean) => void }) {
     const { t } = useTranslate();
     return (
-        <OptionsMenu on={[]}>
+        <OptionsMenu on={[]} onOpen={onOpen}>
             <Row name={t("ripple.leaveOn")}>
                 <PickedStepper which="leave" />
             </Row>
@@ -220,8 +205,28 @@ export function CountsOptions() {
     );
 }
 
-const ENTRY =
-    "rounded-4 hover:bg-text/10 focus-visible:bg-text/10 aria-disabled:opacity-50 touch:min-h-44 flex min-h-28 w-full items-center gap-8 px-8 text-left outline-hidden";
+/** One row to press; `on` for a way that is on or off */
+function Entry({ act, on }: { act: Act; on?: boolean }) {
+    return (
+        <Tip label={act.tip} action={act.action} side="right">
+            <button
+                type="button"
+                aria-pressed={on}
+                className={clsx(
+                    "rounded-4 hover:bg-text/10 focus-visible:bg-text/10 touch:min-h-44 flex min-h-28 w-full items-center gap-8 px-8 text-left outline-hidden",
+                    on && "text-accent",
+                )}
+                onPointerDown={keepFocus}
+                onClick={() => runAction(act.action)}
+                data-testid={act.testId}
+            >
+                <act.icon size={16} />
+                <span className="grow">{act.name}</span>
+                {on && <CheckIcon size={14} />}
+            </button>
+        </Tip>
+    );
+}
 
 const Line = () => <span className={MENU_SEPARATOR_CLASS} aria-hidden />;
 
@@ -250,65 +255,28 @@ function Row({
     );
 }
 
-/** The tallest the options get, with every row there: at the pointer's size, and at a finger's */
-const FULL_HEIGHT = 370;
-const FULL_HEIGHT_TOUCH = 520;
-
-/** Room for their width beside the bar */
-const FULL_WIDTH = 300;
-const GAP = 8;
-
-interface OptionsPlace {
-    readonly side: "bottom" | "left" | "right";
-    readonly sideOffset: number;
-    readonly alignOffset?: number;
-}
-
-/**
- * Where the options open from their `button`: under the bar, or beside it where there's no room under
- * it. Over it they'd cover the performers they are about.
- */
-function optionsPlace(button: HTMLElement): OptionsPlace {
-    const at = button.getBoundingClientRect();
-    const bar = (
-        button.closest("[data-field-layer]") ?? button
-    ).getBoundingClientRect();
-    const full = at.height >= 44 ? FULL_HEIGHT_TOUCH : FULL_HEIGHT;
-    if (window.innerHeight - bar.bottom >= full)
-        return { side: "bottom", sideOffset: bar.bottom - at.bottom + GAP };
-    const right = window.innerWidth - bar.right >= FULL_WIDTH;
-    return {
-        side: right ? "right" : "left",
-        sideOffset: (right ? bar.right - at.right : at.left - bar.left) + GAP,
-        // Its foot level with the bar's
-        alignOffset: at.bottom - bar.bottom,
-    };
-}
+const inNumber = () => document.activeElement instanceof HTMLInputElement;
 
 function OptionsMenu({
     on,
+    onOpen,
     children,
 }: {
     on: readonly Pick<Way, "action" | "icon">[];
+    onOpen?: (open: boolean) => void;
     children: ReactNode;
 }) {
     const { t } = useTranslate();
     const [open, setOpen] = useEditorMenu();
     const focus = useMenuFocus(() => null);
-    const [place, setPlace] = useState<OptionsPlace>({
-        side: "bottom",
-        sideOffset: GAP,
-    });
+    const place = usePanelPlace(focus.trigger.ref);
+    useEffect(() => {
+        onOpen?.(open);
+        return () => onOpen?.(false);
+    }, [open, onOpen]);
     const label = t("ripple.options.label");
     return (
-        <Popover.Root
-            open={open}
-            onOpenChange={(next) => {
-                const button = focus.trigger.ref.current;
-                if (next && button) setPlace(optionsPlace(button));
-                setOpen(next);
-            }}
-        >
+        <Popover.Root open={open} onOpenChange={setOpen}>
             <Tip label={label}>
                 <Popover.Trigger asChild>
                     <button
@@ -335,18 +303,19 @@ function OptionsMenu({
             </Tip>
             <Popover.Portal>
                 <Popover.Content
-                    {...place}
-                    align={place.side === "bottom" ? "center" : "end"}
-                    collisionPadding={8}
+                    {...place.content}
                     {...focus.content}
+                    // In a number, Escape is that number's
+                    onEscapeKeyDown={(e) => inNumber() && e.preventDefault()}
                     aria-label={label}
                     onPointerDown={(e) => e.stopPropagation()}
                     className={clsx(
                         POPOVER_CLASS,
-                        "text-body z-50 flex max-h-[var(--radix-popover-content-available-height)] min-w-[220px] flex-col gap-2 overflow-y-auto !p-6 [&>*]:shrink-0",
+                        "text-body z-50 flex min-w-[220px] flex-col gap-2 overflow-y-auto !p-6 [&>*]:shrink-0",
                     )}
                     data-testid="ripple-options-content"
                 >
+                    {place.measure}
                     {children}
                 </Popover.Content>
             </Popover.Portal>

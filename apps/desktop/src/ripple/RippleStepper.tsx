@@ -2,11 +2,12 @@
  * A ripple's numbers, each with − and + round it and typed over with a click: on the bar beside the
  * marchers (`RippleBar`), and in its options (`RippleOptions`).
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
 import { IconButton } from "@/shapes/editor/EditorBarParts";
 import { Tip } from "@/components/ui/Tip";
+import { useBlurOnPressOutside } from "@/hooks/useBlurOnPressOutside";
 import { runAction } from "@/shortcuts/registry";
 import type { ActionId } from "@/shortcuts/definitions";
 import { countSaid, countsSaid } from "@/timeline/moveRipple";
@@ -217,9 +218,14 @@ function Count({
     testId: string;
 }) {
     const { t } = useTranslate();
-    const [draft, setDraft] = useState<string | null>(null);
-    /** Kept or dropped: its box going away blurs it too */
-    const over = useRef(false);
+    const [typing, setTyping] = useState(false);
+    const button = useRef<HTMLButtonElement>(null);
+    /** Opened from the keyboard, which then goes on from the number */
+    const byKey = useRef(false);
+    useEffect(() => {
+        if (!typing && byKey.current) button.current?.focus();
+        if (!typing) byKey.current = false;
+    }, [typing]);
     const size = "min-w-16 text-center tabular-nums";
     if (!onType)
         return (
@@ -227,46 +233,81 @@ function Count({
                 {value}
             </output>
         );
-    if (draft === null)
+    if (typing)
         return (
-            <Tip label={t("ripple.typeCount")}>
-                <button
-                    type="button"
-                    className={`${size} ${className} ${TOUCH} rounded-4 hover:text-accent min-h-24 cursor-text`}
-                    onClick={() => {
-                        over.current = false;
-                        setDraft(value === "–" ? "" : value);
-                    }}
-                    data-testid={testId}
-                >
-                    {value}
-                </button>
-            </Tip>
+            <TypedCount
+                from={value === "–" ? "" : value}
+                onDone={(typed, how) => {
+                    if (how === "left") byKey.current = false;
+                    setTyping(false);
+                    if (typed !== null) onType(typed);
+                }}
+                testId={`${testId}-input`}
+            />
         );
-    const leave = (keep: boolean) => {
+    return (
+        <Tip label={t("ripple.typeCount")}>
+            <button
+                ref={button}
+                type="button"
+                className={`${size} ${className} ${TOUCH} rounded-4 hover:text-accent min-h-24 cursor-text`}
+                onClick={(e) => {
+                    byKey.current = e.detail === 0;
+                    setTyping(true);
+                }}
+                data-testid={testId}
+            >
+                {value}
+            </button>
+        </Tip>
+    );
+}
+
+/** A button keeps the focus where it is, and may take the box away: the number is kept first */
+const isButton = (pressed: Element) => pressed.closest("button") !== null;
+
+/** The box, starting at `from`. `onDone` has the number to take, if any, and what ended it */
+function TypedCount({
+    from,
+    onDone,
+    testId,
+}: {
+    from: string;
+    onDone: (typed: number | null, how: "key" | "left") => void;
+    testId: string;
+}) {
+    const { t } = useTranslate();
+    const [text, setText] = useState(from);
+    const box = useRef<HTMLInputElement>(null);
+    /** Kept or dropped: the box going away blurs it too */
+    const over = useRef(false);
+    useBlurOnPressOutside(box, isButton);
+    const done = (how: "key" | "left", keep = true) => {
         if (over.current) return;
         over.current = true;
-        const typed = keep && draft !== value ? typedCount(draft) : null;
-        setDraft(null);
-        if (typed !== null) onType(typed);
+        onDone(keep && text !== from ? typedCount(text) : null, how);
     };
     return (
         <input
+            ref={box}
             autoFocus
             onFocus={(e) => e.currentTarget.select()}
-            value={draft}
-            onChange={(e) => setDraft(e.currentTarget.value)}
-            onBlur={() => leave(true)}
+            value={text}
+            onChange={(e) => setText(e.currentTarget.value)}
+            onBlur={() => done("left")}
             onKeyDown={(e) => {
                 // Its keys are its own: Enter keeps the number and doesn't also put the tool away
                 e.stopPropagation();
-                if (e.key === "Enter") leave(true);
-                else if (e.key === "Escape") leave(false);
+                if (e.key === "Enter") {
+                    // Or the same press opens it again, once its button has the focus
+                    e.preventDefault();
+                    done("key");
+                } else if (e.key === "Escape") done("key", false);
             }}
             inputMode="decimal"
             aria-label={t("ripple.typeCount")}
             className="rounded-4 border-stroke bg-fg-1 touch:min-h-44 w-40 border px-4 py-2 text-center tabular-nums"
-            data-testid={`${testId}-input`}
+            data-testid={testId}
         />
     );
 }

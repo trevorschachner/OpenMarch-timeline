@@ -7521,6 +7521,7 @@
         "hintShape": "Draw around the marchers",
         "hintPoint": "Press and drag out",
         "hintOrder": "Drag from marcher to marcher",
+        "hintOne": "Set the counts",
         "hintSelected": "Pull a side across them",
         "hintShapeSelected": "Draw around them",
         "hintOrderSelected": "Drag through them, or",

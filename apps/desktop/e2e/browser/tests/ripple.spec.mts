@@ -1105,6 +1105,114 @@ test("change: they leave in turn and arrive together, or leave together and arri
         .toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((leave) => [leave, leave + 4]));
 });
 
+/** Turns Ripple on at Page 2, with nothing playing by itself */
+const startRipple = async (show: Show) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-hint")).toBeVisible();
+};
+
+for (const ids of [[1, 2, 3, 4], [3]])
+    test(`change: Leave is pressed again and again in the same spot for ${ids.length} in no ripple yet, though the first press makes one`, async ({
+        show,
+    }) => {
+        const { page } = show;
+        await startRipple(show);
+        await circle(page, ids);
+        const more = await (await option(page, "leave-more")).boundingBox();
+        const at = {
+            x: more!.x + more!.width / 2,
+            y: more!.y + more!.height / 2,
+        };
+        for (const leave of [1, 2, 3]) {
+            await page.mouse.click(at.x, at.y);
+            // Written, and read again, before the next press
+            await expect
+                .poll(async () => (await counts(show)).map(([l]) => l))
+                .toEqual(ids.map(() => leave));
+            await waitForIdle(page);
+        }
+        expect((await readField(page)).selection).toEqual(ids);
+        // Then they're some of a ripple, as any other
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("ripple-options-content")).toHaveCount(0);
+        await expect(page.getByTestId("ripple-picked")).toBeVisible();
+    });
+
+test("change: a number typed on the bar is kept by Done, and by − and + beside it", async ({
+    show,
+}) => {
+    const { page } = show;
+    await startRipple(show);
+    await rippleRight(page);
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    const type = async (text: string) => {
+        await page.getByTestId("ripple-gap-value").click();
+        await page.getByTestId("ripple-gap-value-input").fill(text);
+    };
+    await type("3");
+    await page.getByTestId("ripple-gap-less").click();
+    await expect.poll(() => counts(show)).toEqual(rippled(2, 4));
+    await type("1");
+    await page.getByTestId("ripple-done").click();
+    await expect(page.getByTestId("ripple-bar")).toHaveCount(0);
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+});
+
+test("change: an option that can't apply isn't there, and is on again once it can", async ({
+    show,
+}) => {
+    const { page } = show;
+    await startRipple(show);
+    await rippleRight(page);
+    await (await option(page, "both-ends")).click();
+    await expect(await option(page, "both-ends")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+    await page.getByTestId("ripple-gap-less").click();
+    await page.getByTestId("ripple-gap-less").click();
+    await expect(page.getByTestId("ripple-gap-value")).toHaveText("0");
+    await expect(await option(page, "both-ends")).toHaveCount(0);
+    await page.getByTestId("ripple-gap-more").click();
+    await expect(await option(page, "both-ends")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
+});
+
+test("change: from the keyboard, Escape in an option's number leaves only the number, and Enter goes back to it", async ({
+    show,
+}) => {
+    const { page } = show;
+    await startRipple(show);
+    await rippleRight(page);
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    await page.getByTestId("ripple-options").focus();
+    await page.keyboard.press("Enter");
+    const panel = page.getByTestId("ripple-options-content");
+    const number = panel.getByTestId("ripple-counts-value");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId("ripple-together-less")).toBeFocused();
+    await number.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("7");
+    await page.keyboard.press("Escape");
+    await expect(number).toHaveText("4");
+    await expect(number).toBeFocused();
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("5");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 5));
+    await expect(number).toBeFocused();
+    await expect(panel).toBeVisible();
+});
+
 test("change: with nobody selected, a drag from performer to performer ripples those it goes through", async ({
     show,
 }) => {
@@ -1488,6 +1596,67 @@ test.describe("a block", () => {
         expect(leave(1)).toBeLessThan(leave(2));
         await expect(page.getByTestId("ripple-shape")).toBeVisible();
     });
+});
+
+/** No room under the bar, so it goes over them */
+test.describe("a block low on the field", () => {
+    const BLOCK = Array.from({ length: 30 }, (_, i) => i + 1);
+    const blockAt = (y: number): SeedPosition[] =>
+        BLOCK.map((id) => [
+            id,
+            600 + ((id - 1) % 6) * 40,
+            y + Math.floor((id - 1) / 6) * 40,
+        ]);
+    test.use({
+        seedSql: seedShowSql({
+            beats: 48,
+            pageStarts: [16, 32],
+            measureStarts: Array.from({ length: 12 }, (_, i) => 1 + i * 4),
+            marchers: BLOCK.map((id) => ({
+                id,
+                section: "Trumpet",
+                prefix: "T",
+                order: id,
+            })),
+            positions: [blockAt(440), blockAt(440), blockAt(120)],
+        }),
+    });
+    for (const [width, height] of [
+        [1280, 800],
+        [1440, 900],
+        [1600, 1000],
+    ] as const)
+        test(`change: neither the options nor the ways open over them at ${width} × ${height}`, async ({
+            show,
+        }) => {
+            const { page } = show;
+            await page.setViewportSize({ width, height });
+            await startRipple(show);
+            await rippleRight(page, BLOCK);
+            const covered = async (id: string) => {
+                const panel = page.getByTestId(id);
+                await expect(panel).toBeVisible();
+                const box = (await panel.boundingBox())!;
+                expect(box.x).toBeGreaterThanOrEqual(0);
+                expect(box.y).toBeGreaterThanOrEqual(0);
+                expect(box.x + box.width).toBeLessThanOrEqual(width);
+                expect(box.y + box.height).toBeLessThanOrEqual(height);
+                return (await drawnMarchers(page))
+                    .filter(
+                        ({ screen: { x, y } }) =>
+                            x > box.x - 6 &&
+                            x < box.x + box.width + 6 &&
+                            y > box.y - 6 &&
+                            y < box.y + box.height + 6,
+                    )
+                    .map((m) => m.id);
+            };
+            await option(page, "together");
+            expect(await covered("ripple-options-content")).toEqual([]);
+            await page.keyboard.press("Escape");
+            await page.getByTestId("ripple-way-menu").click();
+            expect(await covered("ripple-ways-content")).toEqual([]);
+        });
 });
 
 test.describe("by finger", () => {

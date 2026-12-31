@@ -74,6 +74,7 @@ import {
 import { atOnceIn, eachIn, linesOf, linesRead } from "./eachLine";
 import { inWaves, LEAST_TURNS, wavesRead } from "./waves";
 import {
+    closeRipple,
     editWindow,
     keyOf,
     membersOf,
@@ -1047,9 +1048,33 @@ export function canShuffleRipple(): boolean {
 
 /** Runs `step` once the show is read again, so it starts from the counts just written */
 const whenRead = (step: () => void): void => {
-    if (ownDraft() || !useRippleStore.getState().reading) step();
-    else void rippleTargetRead().then((target) => target && step());
+    if (ownDraft() || !useRippleStore.getState().reading) {
+        step();
+        return;
+    }
+    const waits = rippleTargetRead().then((target) => {
+        if (target) step();
+        if (waiting === waits) waiting = null;
+    });
+    waiting = waits;
 };
+
+/** The last press waiting for the show to be read (`whenRead`) */
+let waiting: Promise<void> | null = null;
+
+/**
+ * Puts the tool away, keeping a count just stepped or typed. One still waiting for the show to be read
+ * is taken first; asked again meanwhile, it goes at once.
+ */
+export function finishRipple(): void {
+    if (waiting) {
+        void waiting.then(finishRipple);
+        waiting = null;
+        return;
+    }
+    void writeRippleDraft();
+    closeRipple();
+}
 
 /** Shows counts now, and writes them once the presses stop */
 function draftWindows(

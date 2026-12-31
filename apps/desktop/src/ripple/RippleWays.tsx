@@ -13,6 +13,7 @@ import {
     useMenuFocus,
 } from "@/shapes/editor/menuFocus";
 import { runAction } from "@/shortcuts/registry";
+import { usePanelPlace } from "./usePanelPlace";
 import { RIPPLE_WAYS, useRippleStore, type RippleWay } from "./rippleStore";
 
 /**
@@ -184,6 +185,7 @@ export function RippleWayMenu({ className }: { className?: string }) {
     const focus = useMenuFocus((el) =>
         el.querySelector<HTMLElement>('[aria-checked="true"]'),
     );
+    const place = usePanelPlace(focus.trigger.ref);
     const label = t("ripple.ways.group");
     return (
         <Popover.Root open={open} onOpenChange={setOpen}>
@@ -208,14 +210,16 @@ export function RippleWayMenu({ className }: { className?: string }) {
             </Tip>
             <Popover.Portal>
                 <Popover.Content
-                    side="bottom"
-                    align="start"
-                    sideOffset={8}
-                    collisionPadding={8}
+                    {...place.content}
                     {...focus.content}
                     onPointerDown={(e) => e.stopPropagation()}
-                    className={clsx(POPOVER_CLASS, "text-body z-50 !p-6")}
+                    className={clsx(
+                        POPOVER_CLASS,
+                        "text-body z-50 overflow-y-auto !p-6",
+                    )}
+                    data-testid="ripple-ways-content"
                 >
+                    {place.measure}
                     <div
                         className="flex flex-col gap-2"
                         role="menu"

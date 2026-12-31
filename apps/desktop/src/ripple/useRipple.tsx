@@ -80,7 +80,7 @@ import {
     shownLines,
     toggleBothEnds,
     toggleEachLine,
-    writeRippleDraft,
+    finishRipple,
     type PickedCount,
     type RippleCount,
 } from "./rippleCommands";
@@ -344,12 +344,6 @@ function useOrderDrawn(): void {
     useEffect(() => {
         if (isPlaying) dropRippleSweep();
     }, [isPlaying]);
-}
-
-/** Puts the tool away, keeping a count just stepped */
-export function finishRipple(): void {
-    void writeRippleDraft();
-    closeRipple();
 }
 
 /** Reads the tool's target again whenever the show, the page or the selection changes */

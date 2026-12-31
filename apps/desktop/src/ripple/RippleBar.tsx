@@ -3,7 +3,7 @@
  * ripple while there's none, then how far apart they leave and the counts in all, with the rest in its
  * options; and for those picked, the counts they leave and arrive on.
  */
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { T, useTranslate } from "@tolgee/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -103,6 +103,9 @@ export function RippleBar({
 
 /** What the bar has for what the tool is about now */
 function About({ target }: { target: RippleTarget | null }) {
+    // The first press makes those in no ripple one. The bar stays as it is till their counts are put
+    // away, so the button under the pointer does too
+    const [settingCounts, setSettingCounts] = useState(false);
     if (rippleSweepBegun())
         return (
             <>
@@ -113,20 +116,18 @@ function About({ target }: { target: RippleTarget | null }) {
         );
     if (shownCounts()) return <WholeRipple />;
     const picked = shownPicked();
-    if (picked && target?.ripple) return <Picked count={picked.count} />;
+    if (picked && target?.ripple && !settingCounts)
+        return <Picked count={picked.count} />;
     return (
         <>
             <RippleWaySwitch className={TOUCH} />
             <Divider />
             {shownSuggestion() ? (
                 <Suggested />
-            ) : picked?.count === 1 ? (
-                // Nobody to go after: only counts of their own
-                <PickedCounts />
             ) : picked ? (
                 <>
-                    <SelectedHint />
-                    <CountsOptions />
+                    <SelectedHint alone={picked.count === 1} />
+                    <CountsOptions onOpen={setSettingCounts} />
                 </>
             ) : (
                 <Hint target={target} />
@@ -238,8 +239,8 @@ function Hint({ target }: { target: RippleTarget | null }) {
     );
 }
 
-/** What the next drag does with those selected, in no ripple yet */
-function SelectedHint() {
+/** What the next drag does with those selected, in no ripple yet; one alone has only counts to set */
+function SelectedHint({ alone }: { alone: boolean }) {
     const { way, shape } = useRippleStore(
         useShallow((s) => ({
             way: s.way,
@@ -248,7 +249,9 @@ function SelectedHint() {
     );
     return (
         <span className="px-4" data-testid="ripple-hint">
-            {way === "shape" && !shape ? (
+            {alone ? (
+                <T keyName="ripple.hintOne" />
+            ) : way === "shape" && !shape ? (
                 <T keyName="ripple.hintShapeSelected" />
             ) : way === "point" ? (
                 <T keyName="ripple.hintPoint" />

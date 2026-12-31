@@ -1518,7 +1518,10 @@ from it. The spec still wins on the model; this file decides presentation.
     **Done** _(which ones: default)_. The options hold the rest, each with its name: **At a time**,
     **Counts each** (4), the ways a ripple can go, **Turn around**, **Shuffle** and **Same on next
     page**. What the ripple shown can't do isn't there, rather than grayed out, and a way's own number
-    is there while it's on. The options' button shows the pictures of the ways that are on.
+    is there while it's on. The options' button shows the pictures of the ways that are on. The
+    options open off the performers the bar is about, whichever side of them it is on, and cover as
+    few as they can where there's no room _(default)_. Those selected and in no ripple yet have
+    **Leave** and **Arrive** in the options, which stay open as the first press makes them one.
     Each performer's dot shows the count of the page it leaves on: "2&" halfway from 2 to
     3, and the count it is in the middle of anywhere else between them. Presses
     show at once and are written together shortly after the last one, as one undo step.

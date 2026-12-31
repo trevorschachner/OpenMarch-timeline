@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     closeRipple,
     openRipple,
+    readingRipple,
     setRipplePicked,
     setRippleTarget,
     setRippleWay,
@@ -22,6 +23,7 @@ import {
     canStepRipple,
     dropRippleDraft,
     dragMeeting,
+    finishRipple,
     finishRippleDrag,
     goesFromBothEnds,
     goesInWaves,
@@ -467,6 +469,28 @@ describe("from both ends", () => {
         await writeRippleDraft();
         expect(rippleMoves).toHaveBeenCalledTimes(1);
         expect(leaves()).toEqual([1, 2, 3, 4, 5, 5, 4]);
+    });
+
+    it("keeps a number typed while the show is read again, though the tool is put away first", async () => {
+        const target = useRippleStore.getState().target;
+        readingRipple(false);
+        typeRipple("gap", 3);
+        finishRipple();
+        expect(useRippleStore.getState().on).toBe(true);
+        setRippleTarget(target);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(useRippleStore.getState().on).toBe(false);
+        expect(leaves()).toEqual([1, 4, 7, 10, 13, 16, 19]);
+    });
+
+    it("goes at once when it's put away again while it waits", async () => {
+        readingRipple(false);
+        typeRipple("gap", 3);
+        finishRipple();
+        finishRipple();
+        expect(useRippleStore.getState().on).toBe(false);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(rippleMoves).not.toHaveBeenCalled();
     });
 
     it("keeps everyone there by the counts in all", async () => {
