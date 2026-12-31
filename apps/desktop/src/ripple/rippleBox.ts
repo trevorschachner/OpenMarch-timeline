@@ -591,3 +591,12 @@ export function runsThrough(
     );
     return points.length > 1 && jumps.length <= (points.length - 1) / 3;
 }
+
+/** The corners of `box` where it's drawn, turned, in field units */
+export const cornersOf = (box: Box): XY[] =>
+    [
+        { x: box.left, y: box.top },
+        { x: box.right, y: box.top },
+        { x: box.right, y: box.bottom },
+        { x: box.left, y: box.bottom },
+    ].map((p) => fromBox(box, p));

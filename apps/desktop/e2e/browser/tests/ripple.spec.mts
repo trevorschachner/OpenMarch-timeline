@@ -68,6 +68,15 @@ const drag = async (page: Page, from: Point, to: Point) => {
     await page.mouse.up();
 };
 
+/** One of a ripple's options (`ripple-…`), behind the bar's button */
+const option = async (page: Page, name: string) => {
+    const panel = page.getByTestId("ripple-options-content");
+    if (!(await panel.isVisible()))
+        await page.getByTestId("ripple-options").click();
+    await expect(panel).toBeVisible();
+    return panel.getByTestId(`ripple-${name}`);
+};
+
 /** Two corners of a box over performers `ids`, as drawn now */
 const cornersOver = async (page: Page, ids: readonly number[] = LINE) => {
     await expect(page.getByTestId("ripple-bar")).toBeVisible();
@@ -102,6 +111,8 @@ const rippleRight = async (page: Page, ids: readonly number[] = LINE) => {
         .poll(async () => (await readField(page)).selection)
         .toEqual(ids);
     await pull(page, "left", "right");
+    // Its numbers are on the bar once it's saved
+    await expect(page.getByTestId("ripple-gap")).toBeVisible();
 };
 
 /** The playback the pull starts has ended, back on the page */
@@ -135,7 +146,7 @@ test("change: a box pulled across a line sends it off one count after another; t
 
     // Two counts apart, five counts each: each press shows at once, and they are one undo step
     await page.getByTestId("ripple-gap-more").click();
-    await page.getByTestId("ripple-counts-more").click();
+    await (await option(page, "counts-more")).click();
     await expect.poll(() => counts(show)).toEqual(rippled(2, 5));
     await played(page);
     await page.keyboard.press("ControlOrMeta+z");
@@ -170,14 +181,12 @@ test("change: on the ands it takes the counts it needs, and with a number typed 
     await rippleRight(page);
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
     await expect(page.getByTestId("ripple-in-all")).toContainText(
-        /11\s*counts in all/,
+        /11\s*in all/,
     );
 
     // Half a count apart: 1 and 2 and
     await page.getByTestId("ripple-gap-less").click();
-    await expect(page.getByTestId("ripple-gap")).toContainText(
-        /½\s*count apart/,
-    );
+    await expect(page.getByTestId("ripple-gap")).toContainText(/½\s*apart/);
     await expect.poll(() => counts(show)).toEqual(rippled(0.5, 4));
     await played(page);
     await expect(page.getByTestId("ripple-in-all")).toContainText("7½");
@@ -211,7 +220,7 @@ test("change: on the ands it takes the counts it needs, and with a number typed 
     await expect(clip(page)).toContainText("Ripple, 6 counts");
 
     // It holds as they go by twos, till counts apart are set
-    await page.getByTestId("ripple-together-more").click();
+    await (await option(page, "together-more")).click();
     await expect(page.getByTestId("ripple-in-all")).toContainText("6");
     await expect(page.getByTestId("ripple-gap")).toContainText("0.7");
     await page.getByTestId("ripple-gap-more").click();
@@ -263,7 +272,7 @@ test("change: a count stepped just before going to another page is still this pa
             .getByRole("button", { name, exact: true })
             .and(page.locator("[data-timeline-range-page]"))
             .click();
-    await page.getByTestId("ripple-counts-more").click();
+    await (await option(page, "counts-more")).click();
     await goTo("Page 1");
     await expect.poll(() => counts(show)).toEqual(rippled(1, 5));
 
@@ -274,9 +283,7 @@ test("change: a count stepped just before going to another page is still this pa
     await drag(page, there.from, there.to);
     await expect(page.getByTestId("ripple-box")).toHaveCount(0);
     await goTo("Page 2");
-    await expect(page.getByTestId("ripple-bar")).toContainText(
-        /5\s*counts each/,
-    );
+    await expect(await option(page, "counts")).toContainText("5");
     expect(await counts(show)).toEqual(rippled(1, 5));
 
     // Nothing is left over to swallow the undo
@@ -354,7 +361,7 @@ test("change: the editor of a placed shape makes way for Ripple's bar, and is ba
     // Rippled, they are still the ones selected. Two at a time, all are in the shape by the flag
     await rippleRight(page);
     await played(page);
-    await page.getByTestId("ripple-together-more").click();
+    await (await option(page, "together-more")).click();
     await expect(clip(page)).toContainText("Ripple, 7 counts");
     await played(page);
     await expect(page.getByTestId("placed-box-readout")).toHaveCount(0);
@@ -449,46 +456,43 @@ test("change: performers in a ripple can be given a drawn path, alone or togethe
     await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 });
 
-/** Picks how the ripple is drawn, in the bar beside the marchers */
-const drawWith = async (page: Page, way: "box" | "shape" | "order") => {
+/** Picks how the ripple is drawn: beside the marchers, or from the bar's menu once they ripple */
+const drawWith = async (
+    page: Page,
+    way: "box" | "shape" | "point" | "order",
+) => {
     const button = page.getByTestId(`ripple-way-${way}`);
+    const menu = page.getByTestId("ripple-way-menu");
+    await expect(menu.or(button)).toBeVisible();
+    const rippled = await menu.isVisible();
+    if (rippled) await menu.click();
     await button.click();
-    await expect(button).toHaveAttribute("aria-pressed", "true");
+    if (rippled) await expect(button).toHaveCount(0);
+    else await expect(button).toHaveAttribute("aria-pressed", "true");
 };
 
-test("change: the ways to draw a ripple are pictures in the Paths tab, as shapes are in theirs, and in the bar beside the marchers", async ({
+test("change: the ways to draw a ripple come with the tool, in its bar on the field, and only Ripple is in the Paths tab", async ({
     show,
 }) => {
     const { page } = show;
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expectCanvasMatchesShow(show);
     await page.getByTestId("toolbar-paths-tab").click();
-    const order = page.getByTestId("toolbar-ripple-order");
-    await expect(order).toBeDisabled();
+    const ripple = page.getByTestId("toolbar-ripple");
     await selectPage(show, "Page 2");
     await waitForIdle(page);
+    await expect(page.getByTestId(/^toolbar-ripple-/)).toHaveCount(0);
+    await expect(page.getByTestId(/^ripple-way-/)).toHaveCount(0);
 
-    // Picking one opens the tool that way
-    await order.click();
-    await expect(order).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("toolbar-ripple")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-    );
-    await expect(page.getByTestId("ripple-way-order")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-    );
+    await ripple.click();
+    await drawWith(page, "order");
+    await expect(ripple).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("ripple-hint")).toContainText(
         "marcher to marcher",
     );
 
-    // Either place changes it, and a drag from a performer is then a box
-    await page.getByTestId("toolbar-ripple-box").click();
-    await expect(page.getByTestId("ripple-way-box")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-    );
+    // A drag from a performer is then a box
+    await drawWith(page, "box");
     await waitForIdle(page);
     const [t1, t4] = await dotsOf(page, [1, 4]);
     await drag(page, t1!, { x: t4!.x + 6, y: t4!.y + 30 });
@@ -518,11 +522,11 @@ test("change: the ways to draw a ripple are pictures in the Paths tab, as shapes
                 p.y < bar.y + bar.height,
         ).toBe(false);
 
-    // The one picked again puts the tool away, and it opens that way next time
-    await page.getByTestId("toolbar-ripple-shape").click();
-    await page.getByTestId("toolbar-ripple-shape").click();
+    // Put away, it opens the same way next time
+    await drawWith(page, "shape");
+    await ripple.click();
     await expect(page.getByTestId("ripple-bar")).toHaveCount(0);
-    await page.getByTestId("toolbar-ripple").click();
+    await ripple.click();
     await expect(page.getByTestId("ripple-way-shape")).toHaveAttribute(
         "aria-pressed",
         "true",
@@ -570,20 +574,20 @@ test("change: they leave by twos and shuffled, and a group circled leaves and ar
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 
     // By twos, and back: the order inside each two isn't lost
-    await page.getByTestId("ripple-together-more").click();
+    await (await option(page, "together-more")).click();
     const byTwos = LINE.map((id) => {
         const leave = Math.floor((id - 1) / 2);
         return [leave, leave + 4];
     });
     await expect.poll(() => counts(show)).toEqual(byTwos);
-    await expect(page.getByTestId("ripple-together")).toContainText("2");
-    await page.getByTestId("ripple-together-less").click();
+    await expect(await option(page, "together")).toContainText("2");
+    await (await option(page, "together-less")).click();
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 
     // Shuffled: the same counts, given to others
     const sorted = async () =>
         (await counts(show)).sort((a, b) => a[0]! - b[0]!);
-    await page.getByTestId("ripple-shuffle").click();
+    await (await option(page, "shuffle")).click();
     await expect.poll(() => counts(show)).not.toEqual(rippled(1, 4));
     expect(await sorted()).toEqual(rippled(1, 4));
     await expect(page.getByTestId("ripple-gap")).toContainText("1");
@@ -636,7 +640,7 @@ test("change: a group circled before anyone ripples gets counts of its own, and 
     await page.keyboard.press("i");
     await expect(page.getByTestId("ripple-hint")).toBeVisible();
     await circle(page, [1, 2, 3, 4]);
-    await expect(page.getByTestId("ripple-leave")).toContainText("1");
+    await expect(await option(page, "leave")).toContainText("1");
     await page.getByTestId("ripple-leave-more").click();
     await page.getByTestId("ripple-leave-more").click();
     await expect
@@ -647,7 +651,7 @@ test("change: a group circled before anyone ripples gets counts of its own, and 
 
     await waitForIdle(page);
     await circle(page, [5, 6, 7, 8]);
-    await page.getByTestId("ripple-leave-more").click();
+    await (await option(page, "leave-more")).click();
     await expect
         .poll(async () => (await counts(show)).map(([leave]) => leave))
         .toEqual([2, 2, 2, 2, 1, 1, 1, 1]);
@@ -766,11 +770,11 @@ test("change: the order suggested is taken with a button and turned around, and 
     await expect(orderLine(page)).toHaveAttribute("data-lines", "1");
     await expect(orderLine(page)).not.toHaveAttribute("data-guessed", "true");
 
-    await page.getByTestId("ripple-reverse").click();
+    await (await option(page, "reverse")).click();
     await expect
         .poll(() => counts(show))
         .toEqual(rippled(1, 4, [...LINE].reverse()));
-    await page.getByTestId("ripple-reverse").click();
+    await (await option(page, "reverse")).click();
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 
     // Up over the line and down onto T8, then T6: as in Set order they go first, and the rest
@@ -816,7 +820,7 @@ test("change: it goes from both ends to meet in the middle, or where the handle 
     await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     await expect(page.getByTestId("ripple-meeting")).toHaveCount(0);
 
-    await page.getByTestId("ripple-both-ends").click();
+    await (await option(page, "both-ends")).click();
     await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 3, 2, 1, 0]);
     await played(page);
     await expect(page.getByTestId("ripple-in-all")).toContainText("7");
@@ -840,14 +844,14 @@ test("change: it goes from both ends to meet in the middle, or where the handle 
     await page.getByTestId("ripple-done").click();
     await page.keyboard.press("i");
     await expect(page.getByTestId("ripple-meeting")).toBeVisible();
-    await expect(page.getByTestId("ripple-together")).toContainText("1");
+    await expect(await option(page, "together")).toContainText("1");
 
     // Turned around, out from where they'd meet
-    await page.getByTestId("ripple-reverse").click();
+    await (await option(page, "reverse")).click();
     await expect.poll(() => leavesOf(show)).toEqual([3, 2, 1, 0, 1, 2, 3, 4]);
 
     // And from one end again
-    await page.getByTestId("ripple-both-ends").click();
+    await (await option(page, "both-ends")).click();
     await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     await expect(page.getByTestId("ripple-meeting")).toHaveCount(0);
 });
@@ -887,13 +891,14 @@ test.describe("two lines", () => {
             .toEqual([0, 1, 2, 3, 4, 5, 5, 5]);
         await expect(page.getByTestId("ripple-line")).toHaveCount(0);
 
-        await page.getByTestId("ripple-each-line").click();
+        await (await option(page, "each-line")).click();
         await expect
             .poll(() => leavesOf(show))
             .toEqual([0, 1, 2, 3, 4, 0, 1, 2]);
         await expect(page.getByTestId("ripple-line")).toHaveCount(2);
-        await expect(page.getByTestId("ripple-together")).toContainText(
-            "per line",
+        await expect(await option(page, "together")).toContainText("1");
+        await expect(page.getByTestId("ripple-options-content")).toContainText(
+            "At a time per line",
         );
         await played(page);
 
@@ -912,7 +917,7 @@ test.describe("two lines", () => {
             .poll(() => leavesOf(show))
             .toEqual([0, 1, 2, 3, 4, 0, 1, 2]);
         await waitForIdle(page);
-        await page.getByTestId("ripple-each-line").click();
+        await (await option(page, "each-line")).click();
         await expect(page.getByTestId("ripple-line")).toHaveCount(0);
         await expect
             .poll(() => leavesOf(show))
@@ -930,20 +935,21 @@ test("change: a second wave sets off halfway down the line, and by as many as ea
     await waitForIdle(page);
     await page.keyboard.press("i");
     await rippleRight(page);
-    await expect(page.getByTestId("ripple-every")).toHaveCount(0);
-    await page.getByTestId("ripple-waves").click();
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    await expect(await option(page, "every")).toHaveCount(0);
+    await (await option(page, "waves")).click();
     await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 0, 1, 2, 3]);
-    await expect(page.getByTestId("ripple-every-value")).toHaveText("4");
-    await page.getByTestId("ripple-every-less").click();
+    await expect(await option(page, "every-value")).toHaveText("4");
+    await (await option(page, "every-less")).click();
     await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 0, 1, 2, 0, 1]);
     await waitForIdle(page);
 
     // Still so when opened again
     await page.getByTestId("ripple-done").click();
     await page.keyboard.press("i");
-    await expect(page.getByTestId("ripple-every-value")).toHaveText("3");
+    await expect(await option(page, "every-value")).toHaveText("3");
     await waitForIdle(page);
-    await page.getByTestId("ripple-waves").click();
+    await (await option(page, "waves")).click();
     await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
 
     await expect(page.getByTestId("ripple-sight")).toHaveCount(0);
@@ -1006,9 +1012,9 @@ test.describe("three pages", () => {
         await waitForIdle(page);
         await page.keyboard.press("i");
         await rippleRight(page);
-        await expect(page.getByTestId("ripple-next-page")).toBeEnabled();
+        await expect(await option(page, "next-page")).toBeVisible();
         await waitForIdle(page);
-        await page.getByTestId("ripple-next-page").click();
+        await (await option(page, "next-page")).click();
         const wave = LINE.map((_, i) => i);
         const start = PAGE_2_START - 8;
         await expect
@@ -1027,7 +1033,7 @@ test.describe("three pages", () => {
             ]);
         // The tool went along, to the last page: there's no other to repeat it on
         await expect(page.getByTestId("ripple-gap-value")).toHaveText("1");
-        await expect(page.getByTestId("ripple-next-page")).toBeDisabled();
+        await expect(await option(page, "next-page")).toHaveCount(0);
         await waitForIdle(page);
         await page.getByTestId("ripple-done").click();
         await expectCanvasMatchesShow(show);
@@ -1046,29 +1052,54 @@ test("change: they leave in turn and arrive together, or leave together and arri
     await rippleRight(page);
     await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
 
-    const arriving = page.getByTestId("ripple-arrive-together");
-    const leaving = page.getByTestId("ripple-leave-together");
-    await arriving.click();
+    await option(page, "arrive-together");
+    // Beside the bar or under it, and never over those it's about
+    const boxOf = async (id: string) =>
+        (await page.getByTestId(id).boundingBox())!;
+    const panel = await boxOf("ripple-options-content");
+    const bar = await boxOf("ripple-bar");
+    const off = Math.max(
+        panel.x - bar.x - bar.width,
+        bar.x - panel.x - panel.width,
+        panel.y - bar.y - bar.height,
+    );
+    expect(off).toBeGreaterThan(0);
+    expect(off).toBeLessThan(20);
+    const them = await boxOf("ripple-box");
+    expect(
+        panel.x >= them.x + them.width ||
+            panel.x + panel.width <= them.x ||
+            panel.y >= them.y + them.height ||
+            panel.y + panel.height <= them.y,
+    ).toBe(true);
+
+    await (await option(page, "arrive-together")).click();
     await expect
         .poll(() => counts(show))
         .toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((leave) => [leave, 11]));
-    await expect(page.getByTestId("ripple-counts")).toContainText(
-        "counts for the last",
+    await expect(page.getByTestId("ripple-options-content")).toContainText(
+        "Counts for the last",
     );
     await expect(page.getByTestId("ripple-in-all")).toContainText("11");
     await played(page);
     await page.getByTestId("ripple-done").click();
     await page.keyboard.press("i");
-    await expect(arriving).toHaveAttribute("aria-pressed", "true");
+    await expect(await option(page, "arrive-together")).toHaveAttribute(
+        "aria-pressed",
+        "true",
+    );
 
-    await leaving.click();
+    await (await option(page, "leave-together")).click();
     await expect
         .poll(() => counts(show))
         .toEqual([4, 5, 6, 7, 8, 9, 10, 11].map((arrive) => [0, arrive]));
-    await expect(arriving).toHaveAttribute("aria-pressed", "false");
+    await expect(await option(page, "arrive-together")).toHaveAttribute(
+        "aria-pressed",
+        "false",
+    );
     await played(page);
 
-    await leaving.click();
+    await (await option(page, "leave-together")).click();
     await expect
         .poll(() => counts(show))
         .toEqual([0, 1, 2, 3, 4, 5, 6, 7].map((leave) => [leave, leave + 4]));
@@ -1247,7 +1278,7 @@ test.describe("a spiral", () => {
             .toEqual(one);
         await played(page);
         await expect(orderLine(page)).toHaveAttribute("data-lines", "1");
-        await page.getByTestId("ripple-both-ends").click();
+        await (await option(page, "both-ends")).click();
         await expect
             .poll(along)
             .toEqual(one.map((i) => Math.min(i, SPIRAL.length - 1 - i)));
@@ -1292,10 +1323,10 @@ test.describe("a block", () => {
         const leaves = async () =>
             (await counts(show)).map(([leave]) => leave!);
         await expect.poll(leaves).toEqual(BLOCK.map((id) => (id - 1) % 6));
-        await expect(page.getByTestId("ripple-together")).toContainText("4");
+        await expect(await option(page, "together")).toContainText("4");
 
         // Eight threes, each three standing next to each other
-        await page.getByTestId("ripple-together-less").click();
+        await (await option(page, "together-less")).click();
         await expect.poll(async () => Math.max(...(await leaves()))).toBe(7);
         const now = await leaves();
         for (let step = 0; step < 8; step++)
@@ -1318,7 +1349,8 @@ test.describe("a block", () => {
         await selectPage(show, "Page 2");
         await waitForIdle(page);
         await page.getByTestId("toolbar-paths-tab").click();
-        await page.getByTestId("toolbar-ripple-point").click();
+        await page.getByTestId("toolbar-ripple").click();
+        await drawWith(page, "point");
         await expect(page.getByTestId("ripple-hint")).toContainText("drag out");
         await waitForIdle(page);
 
@@ -1340,8 +1372,9 @@ test.describe("a block", () => {
             .toEqual(["211123", "210123", "211123", "322234"]);
         await played(page);
 
-        await expect(page.getByTestId("ripple-both-ends")).toBeDisabled();
-        await page.getByTestId("ripple-reverse").click();
+        // It has no two ends, so that isn't offered
+        await expect(await option(page, "both-ends")).toHaveCount(0);
+        await (await option(page, "reverse")).click();
         await expect
             .poll(ranks)
             .toEqual(["233321", "234321", "233321", "122210"]);
@@ -1503,7 +1536,8 @@ test.describe("by finger", () => {
         await selectPage(show, "Page 2");
         await waitForIdle(page);
         await page.getByTestId("toolbar-paths-tab").tap();
-        await page.getByTestId("toolbar-ripple-point").tap();
+        await page.getByTestId("toolbar-ripple").tap();
+        await page.getByTestId("ripple-way-point").tap();
         await expect(page.getByTestId("ripple-hint")).toBeVisible();
         await waitForIdle(page);
         const [from, to] = await dotsOf(page, [3, 5]);

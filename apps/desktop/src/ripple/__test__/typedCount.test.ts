@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { typedCount } from "../RippleOverlay";
+import { typedCount } from "../RippleStepper";
 
 it("reads a count typed with or without a half", () => {
     expect(

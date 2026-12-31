@@ -1,16 +1,23 @@
 import clsx from "clsx";
+import * as Popover from "@radix-ui/react-popover";
+import { CaretDownIcon } from "@phosphor-icons/react";
+import { useTranslate } from "@tolgee/react";
 import tolgee from "@/global/singletons/Tolgee";
-import ActionButton from "@/shortcuts/ActionButton";
 import type { ActionId } from "@/shortcuts/definitions";
 import { Tip } from "@/components/ui/Tip";
+import { POPOVER_CLASS } from "@/components/ui/popupClasses";
 import { IconButton } from "@/shapes/editor/EditorBarParts";
-import { TOOL_BUTTON } from "@/pathways/PathPenButton";
+import {
+    arrowFocus,
+    useEditorMenu,
+    useMenuFocus,
+} from "@/shapes/editor/menuFocus";
 import { runAction } from "@/shortcuts/registry";
 import { RIPPLE_WAYS, useRippleStore, type RippleWay } from "./rippleStore";
 
 /**
- * The ways to draw a ripple (UI-29), each its picture, as the kinds of shape are in the Shapes tab:
- * in the Paths tab beside Ripple, where picking one opens the tool, and in the bar by the marchers.
+ * The ways to draw a ripple (UI-29), each its picture, in the bar on the field: all of them side by
+ * side while there's one to draw, and a menu once they ripple. The Paths tab has only Ripple itself.
  */
 const ACTION: Record<RippleWay, ActionId> = {
     box: "rippleBox",
@@ -141,40 +148,7 @@ export function RippleWayIcon({ way, size }: { way: RippleWay; size: number }) {
     );
 }
 
-/** In the Paths tab: picking one opens the tool that way, and picking it again puts it away */
-export function RippleWayButtons({ disabled }: { disabled: boolean }) {
-    const on = useRippleStore((s) => (s.on ? s.way : null));
-    return RIPPLE_WAYS.map((way) => {
-        const { label, tip } = wayText(way);
-        return (
-            <Tip key={way} label={tip} action={ACTION[way]}>
-                <span>
-                    <ActionButton
-                        action={ACTION[way]}
-                        tooltip=""
-                        disabled={disabled}
-                        aria-pressed={on === way}
-                        aria-label={tolgee.t(
-                            "ripple.ways.name",
-                            "Ripple: {way}",
-                            { way: label },
-                        )}
-                        data-testid={`toolbar-ripple-${way}`}
-                        className={clsx(
-                            TOOL_BUTTON,
-                            on === way ? "text-accent" : "text-text",
-                        )}
-                    >
-                        <RippleWayIcon way={way} size={22} />
-                        {label}
-                    </ActionButton>
-                </span>
-            </Tip>
-        );
-    });
-}
-
-/** In the bar by the marchers: the way in use lit, and a press on another changes to it */
+/** While there's a ripple to draw: the way in use lit, and a press on another changes to it */
 export function RippleWaySwitch({ className }: { className?: string }) {
     const current = useRippleStore((s) => s.way);
     return (
@@ -199,5 +173,89 @@ export function RippleWaySwitch({ className }: { className?: string }) {
                 </IconButton>
             ))}
         </span>
+    );
+}
+
+/** The bar's once they ripple: the way in use as its picture, and the others behind it */
+export function RippleWayMenu({ className }: { className?: string }) {
+    const { t } = useTranslate();
+    const current = useRippleStore((s) => s.way);
+    const [open, setOpen] = useEditorMenu();
+    const focus = useMenuFocus((el) =>
+        el.querySelector<HTMLElement>('[aria-checked="true"]'),
+    );
+    const label = t("ripple.ways.group");
+    return (
+        <Popover.Root open={open} onOpenChange={setOpen}>
+            <Tip label={label}>
+                <Popover.Trigger asChild>
+                    <button
+                        type="button"
+                        aria-label={t("ripple.ways.name", {
+                            way: wayText(current).label,
+                        })}
+                        {...focus.trigger}
+                        className={clsx(
+                            "rounded-4 hover:bg-text/10 flex min-h-24 items-center gap-4 p-4",
+                            className,
+                        )}
+                        data-testid="ripple-way-menu"
+                    >
+                        <RippleWayIcon way={current} size={18} />
+                        <CaretDownIcon size={10} />
+                    </button>
+                </Popover.Trigger>
+            </Tip>
+            <Popover.Portal>
+                <Popover.Content
+                    side="bottom"
+                    align="start"
+                    sideOffset={8}
+                    collisionPadding={8}
+                    {...focus.content}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className={clsx(POPOVER_CLASS, "text-body z-50 !p-6")}
+                >
+                    <div
+                        className="flex flex-col gap-2"
+                        role="menu"
+                        aria-label={label}
+                        onKeyDown={(e) =>
+                            arrowFocus(e, [
+                                ...e.currentTarget.querySelectorAll<HTMLElement>(
+                                    '[role="menuitemradio"]',
+                                ),
+                            ])
+                        }
+                    >
+                        {RIPPLE_WAYS.map((way) => {
+                            const { label: name, tip } = wayText(way);
+                            return (
+                                <Tip key={way} label={tip} side="right">
+                                    <button
+                                        type="button"
+                                        role="menuitemradio"
+                                        aria-checked={way === current}
+                                        onClick={() => {
+                                            setOpen(false);
+                                            if (way !== current)
+                                                runAction(ACTION[way]);
+                                        }}
+                                        className={clsx(
+                                            "rounded-4 hover:bg-text/10 touch:min-h-44 flex min-h-28 items-center gap-8 px-8 text-left",
+                                            way === current && "text-accent",
+                                        )}
+                                        data-testid={`ripple-way-${way}`}
+                                    >
+                                        <RippleWayIcon way={way} size={18} />
+                                        {name}
+                                    </button>
+                                </Tip>
+                            );
+                        })}
+                    </div>
+                </Popover.Content>
+            </Popover.Portal>
+        </Popover.Root>
     );
 }

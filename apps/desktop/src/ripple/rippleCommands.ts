@@ -19,6 +19,7 @@ import { orderAfterSweep, sweepTolerance } from "@/pathways/orderSweep";
 import { queueHistoryStep } from "@/shortcuts/handlers/historyQueue";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import {
+    readRipple,
     atATime,
     DEFAULT_RIPPLE,
     firstCount,
@@ -1570,11 +1571,42 @@ export function writeRippleDraft(): Promise<void> {
     return (landed = landDraft(draft));
 }
 
+/** `target` once the ripple it's about, `timelineId` now, has these counts */
+function withWindows(
+    target: RippleTarget,
+    windows: ReadonlyMap<number, RippleWindow>,
+    timelineId: number,
+): RippleTarget {
+    const read = readRipple(
+        [...windows].map(([marcherId, w]) => ({ marcherId, ...w })),
+    );
+    const now = (ripple: ShownRipple | null) =>
+        ripple && read && { ...read, timelineId };
+    return {
+        ...target,
+        ripple: now(target.ripple),
+        join: now(target.join),
+        windows: new Map([
+            ...target.windows,
+            ...[...windows].map(
+                ([id, w]) => [id, { ...w, rippled: true }] as const,
+            ),
+        ]),
+    };
+}
+
 async function landDraft(draft: RippleDraft): Promise<void> {
     const { windows, plan, box } = draft;
     const result = await ripplePerformers({ box, windows });
     if (result && plan) setRipplePlan(plan);
-    // The tool has read what was written, unless another press came since
-    if (useRippleStore.getState().draft === draft) setRippleDraft(null);
+    // Unless another press came since. What was written stands in till the tool has read it, so the
+    // bar doesn't go back to the counts before for a moment
+    if (useRippleStore.getState().draft === draft)
+        useRippleStore.setState(({ target }) => ({
+            draft: null,
+            ...(result && target && draftOf(draft, target)
+                ? { target: withWindows(target, windows, result.timelineId) }
+                : {}),
+        }));
     if (useRippleStore.getState().writing === draft) setRippleWriting(null);
 }

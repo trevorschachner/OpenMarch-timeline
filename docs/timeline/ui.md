@@ -1414,10 +1414,10 @@ from it. The spec still wins on the model; this file decides presentation.
     display. Like Set order, which is also a drag through performers, it is in the field's
     right-click menu too with two or more selected _(default)_.
   - **Four ways to draw one, as pictures (project owner, 2026-12-28; Point 2026-12-31).** **Box**,
-    **Shape**, **Point** and **Order** stand beside Ripple in the Paths tab, as the shapes do in theirs, and again at the start of the
-    bar beside the marchers. The one picked says what a drag does, wherever it starts, and the field
-    shows only what that one uses _(default)_. Ripple (**I** _(default)_) turns on with the one used
-    last; picking the lit one in the tab puts the tool away. Ways change nothing by themselves: a
+    **Shape**, **Point** and **Order** are in the tool's bar on the field. The Paths tab has only
+    Ripple, and they come once it's picked (project owner, 2026-12-31). The one picked says what a drag
+    does, wherever it starts, and the field shows only what that one uses _(default)_. Ripple (**I**
+    _(default)_) turns on with the one used last. Ways change nothing by themselves: a
     ripple made one way can be redrawn in another.
   - **Box: a side of it pulled across (project owner, 2026-12-28).** A drag draws a transparent box
     over the form and selects who is in it, and pulling any side or corner of the box across them
@@ -1455,12 +1455,12 @@ from it. The spec still wins on the model; this file decides presentation.
     one outlined through them with its counts, and **Use this order** on the bar takes it: the order
     they have from Set order or an earlier Follow, else along the line, arc or ring they stand in,
     else along any other curve whose neighbors make one line (a spiral, a horseshoe), else file by
-    file. Ripple reads Set order's order and never changes it. With Box and Shape the
-    bar has leave on and arrive on for them instead. **Turn the ripple around** makes the last to
+    file. Ripple reads Set order's order and never changes it. With the other ways, the bar's options
+    have the counts they leave and arrive on instead. **Turn the ripple around** makes the last to
     leave the first.
   - **From both ends (project owner, 2026-12-31).** A ripple can leave from both sides, at the same time
-    or at different times, and meet in the middle or anywhere along the line or shape. **Ripple from
-    both ends** on the bar turns it on for a ripple made with a box, a shape or an order, and off again. Both
+    or at different times, and meet in the middle or anywhere along the line or shape. **Both
+    ends** in the bar's options turns it on for a ripple made with a box, a shape or an order, and off again. Both
     ends set off together and meet in the middle at first _(default)_. A dashed line across the form
     shows where they meet, and its handle is dragged along the line, or moved with the arrow keys.
     Off the middle, the nearer end waits: both ends leave as far apart as each other, rather than one
@@ -1472,7 +1472,7 @@ from it. The spec still wins on the model; this file decides presentation.
     have. One from both ends of an order drawn another way reads as ranks that leave together.
   - **Several lines at once** _(ours; the owner asked for them, 2026-12-31)_. Performers with a gap
     between them, more than about one and a half times the way to a neighbor, stand in separate
-    lines. **Ripple every line at once**, on the bar only where there are such lines, has each go from
+    lines. **Every line at once**, in the bar's options only where there are such lines, has each go from
     its own first to its own last, all setting off together; off, they go one line after another. One
     set of numbers goes for all, "at a time" is per line, and a shorter line is done sooner. An
     arrow where each line sets off turns that line round alone; **Turn the ripple around** turns all.
@@ -1483,9 +1483,9 @@ from it. The spec still wins on the model; this file decides presentation.
   - **How it starts and ends (project owner, 2026-12-31).** Performers leave and arrive one after
     another, or do either one together: **Everyone arrives together** has them leave in turn and all
     reach their spots with the last, **Everyone leaves together** has them arrive in turn _(two
-    buttons on the bar, one on at a time: default)_. The counts in all stay as they were, and so do
+    of the bar's options, one on at a time: default)_. The counts in all stay as they were, and so do
     the counts apart, which are then between arrivals where they leave together. Counts each become
-    those of whoever moves the fewest, the last to leave or the first to arrive, and the bar says so:
+    those of whoever moves the fewest, the last to leave or the first to arrive, and its options say so:
     "4 counts for the last" _(default)_. Where they leave together each dot shows the count its
     performer arrives on instead. It's read back from the counts, so a ripple given the same arrival
     by hand is one of these too.
@@ -1512,9 +1512,14 @@ from it. The spec still wins on the model; this file decides presentation.
     gray. A number can be typed over.
     Which one was set isn't stored: opened again, a ripple whose counts apart aren't halves or whole
     counts holds its counts in all, and any other its counts apart _(default)_.
-  - **Four numbers.** After the pull the bar has **at a time**, **counts apart** (1), **counts
-    each** (4) and **counts in all** _(defaults)_, **Turn the ripple around**, **Shuffle**, **Remove ripple** and
-    **Done**. Each performer's dot shows the count of the page it leaves on: "2&" halfway from 2 to
+  - **The bar shows only what fits the moment (project owner, 2026-12-31):** one short line, few words.
+    With no ripple yet it has the four ways and what to do next. Once they ripple it has the way in
+    use, as a menu of the others, **apart** (1 count), **in all**, the options, **Remove ripple** and
+    **Done** _(which ones: default)_. The options hold the rest, each with its name: **At a time**,
+    **Counts each** (4), the ways a ripple can go, **Turn around**, **Shuffle** and **Same on next
+    page**. What the ripple shown can't do isn't there, rather than grayed out, and a way's own number
+    is there while it's on. The options' button shows the pictures of the ways that are on.
+    Each performer's dot shows the count of the page it leaves on: "2&" halfway from 2 to
     3, and the count it is in the middle of anywhere else between them. Presses
     show at once and are written together shortly after the last one, as one undo step.
   - **The bar is beside the marchers (project owner, 2026-12-28),** as a shape's is beside the shape:
@@ -1528,7 +1533,7 @@ from it. The spec still wins on the model; this file decides presentation.
     dealt out in threes along the pull, up one file and down the next, and a tint joins each three
     (project owner, 2026-12-28). It starts at whoever the side reaches together, and shows "–" where
     those differ. Draw a box or shape over some of a ripple, or
-    click one, and the bar is about them alone: **leave on** and **arrive on**, in counts as taught.
+    click one, and the bar is about them alone: **Leave** and **Arrive**, in counts as taught.
     Where theirs differ it shows "–", and the first press brings them together: all leaving with the
     first of them, or all arriving with the last _(default)_. Leaving later takes the arrival along,
     unless they all arrive with the page: then they still do _(default)_. **Everyone**, or a click on
@@ -1540,18 +1545,19 @@ from it. The spec still wins on the model; this file decides presentation.
     at random, as many at a time and as far apart as before. Another press deals again. Unlike the
     flicker it is dealt once and stored, since performers have to learn it.
   - **In waves (project owner, 2026-12-31),** a second one setting off before the first is done.
-    **Ripple in waves** starts a new wave down the line every so many turns, at first halfway, and
-    **in each wave** says how many performers that is, so the same button makes squads that each
+    **Waves** starts a new wave down the line every so many turns, at first halfway, and
+    **In each** says how many performers that is, so the same button makes squads that each
     ripple by fours _(default)_. It works with lines, both ends, rings and how many at a time; rings
-    differ in size, so there the bar counts groups in each wave. Not
+    differ in size, so there it counts groups in each. Not
     stored: read back from who leaves together, where they stand in one line _(default)_.
   - **On the next page too (project owner, 2026-12-31).** A ripple is one move each, so the same
-    performers going again, or out and back, is the next page's. **Ripple the next page the same
-    way** gives everyone who moves there the counts they have here, and goes to it. It may set off
+    performers going again, or out and back, is the next page's. **Same on next page**
+    gives everyone who moves there the counts they have here, and goes to it. It may set off
     before this page's is done, who then finish first. It moves nobody by itself _(default)_.
-  - **Sight ripple (project owner, 2026-12-31)** is what the bar calls one whose performers leave
+  - **Sight ripple (project owner, 2026-12-31)** is one whose performers leave
     under half a count apart, which nobody can count: each goes just after the one a few down from
-    them goes. Leaving on the ands still can be counted, and leaving together needs no name.
+    them goes. The bar shows an eye beside **apart**, its tooltip saying so _(default)_. Leaving on the ands still can be
+    counted, and leaving together needs no name.
   - **Changing the whole ripple's numbers, or shuffling, evens out counts set by hand**, from where
     the first of them leaves now; undo brings them back. The order inside a group isn't stored: the
     tool remembers it while it is on, so by twos goes back to one by one, but one opened again needs

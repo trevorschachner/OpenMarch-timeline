@@ -197,6 +197,23 @@ describe("stepping a ripple's counts", () => {
         expect(useRippleStore.getState().draft).toBeNull();
     });
 
+    it("still shows them once written, before the tool has read the show again", async () => {
+        stepRipple("counts", 1);
+        await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
+        expect(useRippleStore.getState().draft).toBeNull();
+        expect(shownCounts()).toMatchObject({ gap: 1, counts: 5, inAll: 6 });
+        // The next press goes on from there
+        stepRipple("counts", 1);
+        expect(shownCounts()).toMatchObject({ counts: 6 });
+    });
+
+    it("shows the counts before again when they're refused", async () => {
+        rippleMoves.mockRejectedValue(new Error("no"));
+        stepRipple("counts", 1);
+        await vi.advanceTimersByTimeAsync(RIPPLE_DRAFT_MS);
+        expect(shownCounts()).toMatchObject({ gap: 1, counts: 4 });
+    });
+
     it("writes them to the ripple they were stepped for, after going to another", async () => {
         stepRipple("counts", 1);
         setRippleTarget(onRipple(2, 17, [3, 4]));
