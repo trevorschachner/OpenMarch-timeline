@@ -61,6 +61,28 @@ export const readRipplePages = async (
     );
 };
 
+/**
+ * Whether ripple `timelineId` could go without `marcherIds` and still be read as page `box`'s: with
+ * nobody left it could.
+ */
+export const staysWithout = async (
+    db: DbConnection | DbTransaction,
+    timelineId: number,
+    marcherIds: readonly number[],
+    box: BeatRange,
+): Promise<boolean> => {
+    const apart = -1;
+    const rows = (await readPagedRows(db)).map((r) =>
+        r.timelineId === timelineId && marcherIds.includes(r.marcherId)
+            ? { ...r, timelineId: apart }
+            : r,
+    );
+    if (!rows.some((r) => r.timelineId === timelineId)) return true;
+    const boxes = await readPageBoxes(db);
+    const page = ripplePages(rows, boxes).get(timelineId);
+    return page !== undefined && boxes[page]!.start === box.start;
+};
+
 /** Every ripple row, or `marcherIds`' only, with the page box its ripple is on */
 export const rippleRowsOf = async (
     db: DbConnection | DbTransaction,

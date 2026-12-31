@@ -101,21 +101,28 @@ interface Strayed {
 /**
  * The ripples now on another page, or on none, though a row of theirs has the counts it had. A page
  * that grew, shrank or was cut in two is the same page: only one that shares no count with it is
- * another. A ripple whose page has gone may be on none.
+ * another. One that was moved is on the page it was moved to, but not past the last. A ripple whose
+ * page has gone may be on none.
  */
 const strayed = (
     before: RipplesNow,
     after: RipplesNow,
 ): Map<number, Strayed> => {
     const out = new Map<number, Strayed>();
-    for (const [row, { page: was }] of rowsAsTheyWere(before.rows, after.rows))
+    const pageBefore = new Map(before.rows.map((r) => [r.timelineId, r.page]));
+    const unchanged = rowsAsTheyWere(before.rows, after.rows);
+    for (const row of after.rows) {
+        const was =
+            unchanged.get(row)?.page ??
+            (row.page ? undefined : pageBefore.get(row.timelineId));
+        if (!was) continue;
         if (
-            was &&
-            (row.page
+            row.page
                 ? apart(was, row.page)
-                : after.boxes.some((b) => !apart(was, b)))
+                : after.boxes.some((b) => !apart(was, b))
         )
             out.set(row.timelineId, { was, now: row.page ?? null });
+    }
     return out;
 };
 
@@ -136,15 +143,19 @@ const closeUp = async (
     const first = before.filter(
         (r) => r.timelineId === timelineId && r.start < now,
     );
-    if (
-        first.length === 0 ||
-        first.some((f) =>
-            after.some(
-                (r) => r.marcherId === f.marcherId && r.start === f.start,
-            ),
-        )
-    )
-        return false;
+    // One may leave on that count in the ripple before too
+    const others = new Set(
+        before.flatMap((r) => (r.timelineId === timelineId ? [] : [r.id])),
+    );
+    const stillGoes = (f: KeptRow) =>
+        left.some((r) => r.marcherId === f.marcherId) ||
+        after.some(
+            (r) =>
+                r.marcherId === f.marcherId &&
+                r.start === f.start &&
+                !others.has(r.id),
+        );
+    if (first.length === 0 || first.some(stillGoes)) return false;
     const ids = left.map((r) => r.marcherId);
     if ((await lockedItemMarcherIdsInTransaction(tx, ids)).size > 0)
         return false;

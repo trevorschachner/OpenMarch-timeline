@@ -38,6 +38,7 @@ import {
     readRipplePages,
     refuseMissedArrivals,
     rippleRowsOf,
+    staysWithout,
 } from "./ripplePages";
 import {
     memberRows,
@@ -578,7 +579,8 @@ export async function rippleMovesInTransaction({
     const into = await gatherIntoRipple(tx, { box, rows, range, windows });
     await refuseMissedArrivals(tx, ids, already);
     // Set so far from the page's start that it would be read as another page's (`ripplePages`)
-    if (byHand && (await readRipplePages(tx)).get(into)?.start !== box.start)
+    const page = (await readRipplePages(tx)).get(into);
+    if (byHand ? page?.start !== box.start : !page)
         refuse(text.t("timeline.refusals.moveRipple.otherPage"));
     return {
         timelineId: into,
@@ -617,7 +619,14 @@ async function rippleAsAsked(
         const asked = windows.get(id);
         return now?.start === asked?.start && now?.end === asked?.end;
     });
-    return same ? { timelineId, marcherIds: ids, ripple } : null;
+    if (!same) return null;
+    // Some of a ripple get one of their own, unless the rest would have to stay in it
+    if (
+        ripple.windows.size > ids.length &&
+        (await staysWithout(db, timelineId, ids, box))
+    )
+        return null;
+    return { timelineId, marcherIds: ids, ripple };
 }
 
 /** `rippleMovesInTransaction` as one undoable edit. */

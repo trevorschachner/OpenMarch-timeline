@@ -807,7 +807,7 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
             await refused(
                 db,
                 () => rippleMoves(all(box.end + 1, box.end + 3)),
-                /next page's|next move/,
+                /be on this page anymore|next move/,
             );
         });
     });
@@ -2298,6 +2298,77 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
                 expect(await readRippleBox(db, on.timelineId)).toEqual(on.box);
             });
 
+        it("closes up though one of the first ones leaves then in the ripple before too", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, all } = await twelve(db, marchersAndPages, 2, 9);
+            const box = show.box(3);
+            const back = [...all].reverse();
+            const { timelineId } = await ripple(db, {
+                box,
+                order: back.map((id) => [id]),
+                timing: { start: box.start, gap: 1, counts: 4 },
+            });
+            await removeRipple({ db, timelineId, only: back.slice(0, 8) });
+            expect(await rowsOf(db, timelineId)).toMatchObject([
+                { marcher: all[0], start: box.start, end: box.start + 4 },
+            ]);
+        });
+
+        it("rippling the first ones just as they do gives them one of their own, where the rest can stay in theirs", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { box, all, timelineId } = await twelve(
+                db,
+                marchersAndPages,
+                3,
+                8,
+            );
+            const own = await ripple(db, {
+                box,
+                order: all.slice(0, 4).map((id) => [id]),
+                timing: { start: box.start, gap: 1, counts: 4 },
+            });
+            expect(
+                (await rowsOf(db, own.timelineId)).map((r) => r.marcher),
+            ).toEqual(all.slice(0, 4));
+            expect(
+                (await rowsOf(db, timelineId)).map((r) => r.marcher),
+            ).toEqual(all.slice(4));
+        });
+
+        it("can't be moved, or made, so late that it would be on no page", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { box, all, timelineId } = await twelve(
+                db,
+                marchersAndPages,
+                6,
+                3,
+            );
+            await refused(
+                db,
+                () => shiftTimeline({ db, timelineId, delta: 8 }),
+                /leave after the last page/,
+            );
+            await refused(
+                db,
+                () =>
+                    rippleMoves({
+                        db,
+                        box,
+                        order: all.map((id) => [id]),
+                        timing: { start: box.end, gap: 1, counts: 4 },
+                    }),
+                /leave after the last page|be on this page anymore/,
+            );
+            await shiftTimeline({ db, timelineId, delta: 7 });
+            expect(await readRippleBox(db, timelineId)).toEqual(box);
+        });
+
         it("closes up every page's ripple, whichever was made first, when the first ones are deleted", async ({
             db,
             marchersAndPages,
@@ -2355,7 +2426,7 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
                         timelineId,
                         marcherIds: first,
                     }),
-                /would leave page 6's ripple after the last page/,
+                /Page 6's ripple would leave after the last page/,
             );
             const again = await ripple(db, {
                 box,
