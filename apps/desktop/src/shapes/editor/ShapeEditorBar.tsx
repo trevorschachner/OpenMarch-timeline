@@ -1,5 +1,6 @@
 import { T } from "@tolgee/react";
 import { usePathPenStore } from "@/pathways/pathPenStore";
+import { useMarcherOrderStore } from "@/pathways/marcherOrderStore";
 import { useRippleStore } from "@/ripple/rippleStore";
 import Shortcut from "@/components/ui/Shortcut";
 import { create } from "zustand";
@@ -248,8 +249,10 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
     const pathOpen = usePathPenStore(
         (s) => s.session !== null && s.session.phase !== "closed",
     );
-    // So does Ripple, whose own bar goes beside the same marchers (UI-29)
+    // So does Ripple, whose own bar goes beside the same marchers (UI-29), and Set order, whose
+    // picks an edit made here would drop
     const rippling = useRippleStore((s) => s.on);
+    const sweeping = useMarcherOrderStore((s) => s.sweep !== null);
     const hidden = useShapeHidden();
     const tool = useToolEditTarget();
     const placed = usePlacedEditTarget();
@@ -298,7 +301,8 @@ export function ShapeEditor({ stepPx }: { stepPx: number }) {
                 {touch && <DrawButtons clicking={clicking} />}
             </div>
         );
-    const target = toolOpen ? tool : pathOpen || rippling ? null : placed;
+    const fieldTaken = pathOpen || rippling || sweeping;
+    const target = toolOpen ? tool : fieldTaken ? null : placed;
     if (!target) return null;
     return (
         <RichTips>
