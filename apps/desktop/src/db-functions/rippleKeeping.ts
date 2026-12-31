@@ -5,7 +5,6 @@ import { text } from "@/timeline/timelineText";
 import type { DbTransaction } from "./types";
 import { refuse } from "./timelineErrors";
 import { lockedItemMarcherIdsInTransaction } from "./lockedItems";
-import { moveRippleTo } from "./moveRipple";
 import { readMissedArrivals, readRipplePages } from "./ripplePages";
 import { readNamedPageBoxes } from "./timelineMoveNames";
 import type { BeatRange } from "./timelineMembership";
@@ -159,6 +158,8 @@ const closeUp = async (
     const ids = left.map((r) => r.marcherId);
     if ((await lockedItemMarcherIdsInTransaction(tx, ids)).size > 0)
         return false;
+    // Here, as it imports history.ts, which imports this
+    const { moveRippleTo } = await import("./moveRipple");
     const already = await readMissedArrivals(tx, ids);
     await moveRippleTo(tx, timelineId, Math.min(...first.map((r) => r.start)));
     return (await readMissedArrivals(tx, ids)).every((id) =>
