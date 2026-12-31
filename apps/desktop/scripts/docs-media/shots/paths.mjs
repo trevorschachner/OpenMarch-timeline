@@ -80,7 +80,8 @@ function withBar(marchers, gap) {
     return boxOf(
         Math.max(54, mid - 560),
         Math.min(120, ...ys.map((y) => y - 3 * gap)),
-        Math.max(1000, mid + 500),
+        // The bar of a whole ripple is nearly as wide as the field's window
+        1262,
         Math.max(...ys) + 4.5 * gap,
     );
 }
