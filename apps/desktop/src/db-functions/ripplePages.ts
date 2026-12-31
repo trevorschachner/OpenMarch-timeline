@@ -60,6 +60,24 @@ export const readRipplePages = async (
     );
 };
 
+/**
+ * Refuses the edit just written when it left a ripple that was on a page `before` on another one,
+ * though nobody moved the ripple: with its first ones gone, or the next page's move, it would be
+ * the next page's, and go when that page is deleted.
+ */
+export const refuseRipplesMovedOn = async (
+    tx: DbTransaction,
+    before: ReadonlyMap<number, BeatRange>,
+): Promise<void> => {
+    if (before.size === 0) return;
+    const now = await readRipplePages(tx);
+    for (const [id, was] of before) {
+        const page = now.get(id);
+        if (page && page.start !== was.start)
+            refuse(text.t("timeline.refusals.moveRipple.restOtherPage"));
+    }
+};
+
 /** Every ripple row, or `marcherIds`' only, with the page box its ripple is on */
 export const rippleRowsOf = async (
     db: DbConnection | DbTransaction,

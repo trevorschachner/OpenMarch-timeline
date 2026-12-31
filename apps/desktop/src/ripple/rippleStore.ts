@@ -41,6 +41,8 @@ export interface RippleTarget {
     readonly ids: readonly number[];
     /** Everyone selected stands still, follows the leader or is locked, so there's nobody to send */
     readonly noneCan: boolean;
+    /** Nobody can go, some of them since their move is longer than the page (`RippleCandidate`) */
+    readonly longer?: boolean;
     /** The ripple they're in, or the page's only one with nobody selected */
     readonly ripple: ShownRipple | null;
     /** The page's only ripple, which those selected join if they're in none */

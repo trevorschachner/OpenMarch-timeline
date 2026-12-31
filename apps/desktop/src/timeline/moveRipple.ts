@@ -397,6 +397,8 @@ export interface OtherLayerRow extends LayerRow {
     readonly id?: number;
     /** It is in a page's own move, or in another ripple, which a ripple's rows go above */
     readonly pageMove?: boolean;
+    /** It is in another ripple */
+    readonly ripple?: boolean;
 }
 
 /**
@@ -404,8 +406,8 @@ export interface OtherLayerRow extends LayerRow {
  * those that need another, or the move in the way (`blocked`). Rows go above a page's own moves
  * and other ripples they run over (`OtherLayerRow.pageMove`), so nobody is cut off: they finish,
  * then the other move catches up. A row stays under a move already above it that began earlier and
- * ends sooner: that one finishes first, and goes a layer up itself (its row is in `layers` too)
- * when there is no room under it.
+ * ends sooner, and under any ripple that does: that one finishes first, and goes up itself (its row
+ * is in `layers` too) when there is no room under it.
  */
 export function rippleLayers<T extends OtherLayerRow>(
     rows: readonly (LayerRow & { readonly id: number })[],
@@ -414,26 +416,37 @@ export function rippleLayers<T extends OtherLayerRow>(
     const layers = new Map<number, number>();
     for (const a of rows) {
         const theirs = others.filter((o) => o.marcherId === a.marcherId);
-        const over = theirs.filter((o) => o.layer >= a.layer && meet(o, a));
-        const first = over.filter(
-            (o) => o.layer > a.layer && o.start < a.start && o.end < a.end,
+        const met = theirs.filter((o) => meet(o, a));
+        const first = met.filter((o) =>
+            o.ripple
+                ? o.start <= a.start && o.end < a.end
+                : o.layer > a.layer && o.start < a.start && o.end < a.end,
         );
-        const under = over.filter((o) => !first.includes(o));
-        if (under.length === 0) continue;
-        const layer = Math.max(...under.map((o) => o.layer)) + 1;
+        const under = met.filter(
+            (o) => o.layer >= a.layer && !first.includes(o),
+        );
         const blocked = under.find((o) => !o.pageMove);
         if (blocked) return { blocked };
-        layers.set(a.id, layer);
+        const layer = Math.max(a.layer, ...under.map((o) => o.layer + 1));
+        if (layer !== a.layer) layers.set(a.id, layer);
         let above = layer;
-        for (const o of [...first].sort((x, y) => x.layer - y.layer)) {
+        for (const o of [...first].sort(
+            (x, y) => x.layer - y.layer || y.start - x.start,
+        )) {
             above += 1;
             if (o.layer >= above) break;
-            const inTheWay = theirs.find(
-                (x) =>
-                    !first.includes(x) &&
-                    x.layer > o.layer &&
-                    x.layer <= above &&
-                    meet(x, o),
+            const passed = theirs.filter(
+                (x) => !first.includes(x) && x.layer > o.layer && meet(x, o),
+            );
+            // A ripple goes above the page moves it passes; nothing else does
+            if (o.ripple)
+                above = Math.max(
+                    above,
+                    ...passed.flatMap((x) => (x.pageMove ? x.layer + 1 : [])),
+                );
+            const to = above;
+            const inTheWay = passed.find(
+                (x) => x.layer <= to && !(o.ripple && x.pageMove),
             );
             if (!o.pageMove || o.id === undefined || inTheWay)
                 return { blocked: inTheWay ?? o };

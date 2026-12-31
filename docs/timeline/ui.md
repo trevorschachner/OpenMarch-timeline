@@ -1534,8 +1534,7 @@ from it. The spec still wins on the model; this file decides presentation.
     unless they all arrive with the page: then they still do _(default)_. **Everyone**, or a click on
     empty field, goes back to the whole ripple.
   - **Those in no ripple yet** join the page's when they are given counts, and start one when there
-    is none, or when there are several _(default)_. **Remove** with some picked takes out only them, unless
-    those left would be read as the next page's. A new box round some of them gives them a ripple
+    is none, or when there are several _(default)_. **Remove** with some picked takes out only them. A new box round some of them gives them a ripple
     of their own once it is pulled.
   - **Shuffle (project owner, 2026-12-27),** after the lights' flicker: who leaves when is dealt out
     at random, as many at a time and as far apart as before. Another press deals again. Unlike the
@@ -1566,7 +1565,8 @@ from it. The spec still wins on the model; this file decides presentation.
     Rippling performers of several moves gathers them into one. Pulling again keeps the counts and
     changes the order. **Remove ripple** puts everyone back in the page's move.
   - **It may run past the page's flag**, and start before the page. Nobody is cut short: a ripple
-    goes on a layer above what it runs over, and an earlier ripple still finishing stays above it.
+    goes on a layer above what it runs over, and an earlier ripple still finishing goes above it,
+    whichever was made first. One who leaves the next page's ripple finishes this one first too.
     Dragging a dot at the flag changes where the ripple takes that performer; one still on its way
     there, or yet to leave, is refused, which says to go to the count it arrives on. A move added on
     the next page goes under the ripple, whichever came first, so the performer finishes and then
@@ -1578,7 +1578,11 @@ from it. The spec still wins on the model; this file decides presentation.
     ripple is never a page's own move (UI-25), even over exactly its counts.
     So one dragged so late that it starts near the end of its page and finishes in the next, where
     its performers have no other move, is the next page's (project owner, 2026-12-27): its spots
-    are taught as that page's.
+    are taught as that page's. Only moving the ripple does that. Any other edit that would is
+    refused _(default)_, since deleting that page would then delete the ripple: taking the first
+    ones out, rippling them again or clearing them off the page; clearing the next page or deleting
+    its move under a late ripple; and splitting off its last ones. Deleting the first ones from the
+    show isn't refused: those left then close up, and leave from when the first did.
   - **The order stays with the line (project owner, 2026-12-31).** Performers who trade spots where a
     ripple leaves from trade their counts in it too, in the same undo step: Swap marchers, a flip,
     and any other edit that leaves the same spots taken by other people (`keepingRippleOrder`). Only
@@ -1603,7 +1607,10 @@ from it. The spec still wins on the model; this file decides presentation.
     that has already left for the next page the spot it left. Drill charts show the field at the flag. The `.om`
     file's exact paths already carry everyone's real leave and arrive counts.
   - **Who can't.** Performers who stand still on the page, follow a leader or are locked: the box
-    leaves them out. On a page with nobody else the bar says so in place of how to draw.
+    leaves them out. On a page with nobody else the bar says so in place of how to draw. Neither
+    can those whose move is longer than the page, as after a flag is put inside it: a ripple would
+    take them all the way by that flag, so the move is split there first _(default)_. Someone locked
+    isn't taken out of a ripple either.
   - **Open:** two ripples through each other as one gesture (now: ripple one group, then the other);
     a "leave on, arrive on" line in the sheets and in On the Move. The `.om` file already has both
     counts for each performer's every move (`exactPaths`' `startTick` and `endTick`), so that is a

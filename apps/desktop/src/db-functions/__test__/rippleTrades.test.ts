@@ -180,6 +180,54 @@ describeDbTests("trading spots keeps the ripple's order (UI-29)", (it) => {
         expect(await order()).toEqual([[b], [a], [c], [d]]);
     });
 
+    it("counts it at the starting spots too, for a ripple on the first page", async ({
+        db,
+        marchersAndPages,
+    }) => {
+        await convertPagesToTimeline(db);
+        await startTimelineResolver(db);
+        const [first, second] = [...(await readShowTiming(db)).pages].sort(
+            (x, y) => x.order - y.order,
+        );
+        const box = { start: pageEndBeat(first!), end: pageEndBeat(second!) };
+        const [a, b, c] = marchersAndPages.expectedMarchers.map((m) => m.id);
+        const send = async (
+            target: TimelineEditTarget,
+            to: readonly (readonly [number, number, number])[],
+        ) => {
+            await moveMarchersInTarget({
+                db,
+                target,
+                moves: to.map(([marcherId, x, y]) => ({ marcherId, x, y })),
+            });
+            await timelineResolverSettled();
+        };
+        const three = [a!, b!, c!];
+        await send(
+            { kind: "home" },
+            three.map((id, k) => [id, 100 + 20 * k, 200]),
+        );
+        await send(
+            { kind: "range", ...box },
+            three.map((id, k) => [id, 100 + 20 * k, 400]),
+        );
+        const { timelineId } = await rippleMoves({
+            db,
+            box,
+            order: three.map((id) => [id]),
+        });
+        await timelineResolverSettled();
+        await send({ kind: "home" }, [
+            [a!, 140, 200],
+            [c!, 100, 200],
+        ]);
+        expect((await readRippleMove(db, timelineId))!.order).toEqual([
+            [c],
+            [b],
+            [a],
+        ]);
+    });
+
     it("leaves the counts alone when the spots are new, or only one goes", async ({
         db,
         marchersAndPages,

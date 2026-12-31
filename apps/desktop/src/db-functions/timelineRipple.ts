@@ -694,6 +694,7 @@ function planRippleLayers(
             end,
             layer: newLayer.get(a.id) ?? a.layer,
             pageMove: whole.has(a.id) || pageTimelines.has(timelineOf(a)),
+            ripple: whole.has(a.id),
             row: a,
         };
     };
@@ -946,10 +947,12 @@ export async function rippleTimelineToPageGridInTransaction({
             ...newLayer.values(),
         );
         for (const [i, a] of raised.entries())
-            await tx
-                .update(A)
-                .set({ layer: top + 1 + i })
-                .where(eq(A.id, a.id));
+            writes.push(
+                tx
+                    .update(A)
+                    .set({ layer: top + 1 + i })
+                    .where(eq(A.id, a.id)),
+            );
         for (const all of chains.values()) {
             const chain = all.filter((a) => !newLayer.has(a.id));
             const moved = new Set<number>();
@@ -981,14 +984,16 @@ export async function rippleTimelineToPageGridInTransaction({
 
         for (const a of raised) {
             const [start, end] = newAssignment.get(a.id)!;
-            await tx
-                .update(A)
-                .set({
-                    start_beat: start,
-                    end_beat: end,
-                    layer: newLayer.get(a.id)!,
-                })
-                .where(eq(A.id, a.id));
+            writes.push(
+                tx
+                    .update(A)
+                    .set({
+                        start_beat: start,
+                        end_beat: end,
+                        layer: newLayer.get(a.id)!,
+                    })
+                    .where(eq(A.id, a.id)),
+            );
         }
 
         // 5, 6. Shrink transitions, then timelines, to the target

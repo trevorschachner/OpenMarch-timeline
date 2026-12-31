@@ -788,7 +788,9 @@ function Hint({ target }: { target: RippleTarget | null }) {
     const way = useRippleStore((s) => s.way);
     return (
         <span className="px-4" data-testid="ripple-hint">
-            {target?.at.size === 0 ? (
+            {target?.longer ? (
+                <T keyName="ripple.longer" />
+            ) : target?.at.size === 0 ? (
                 <T keyName="ripple.nobodyMoves" />
             ) : target?.noneCan ? (
                 <T keyName="ripple.noneCan" />

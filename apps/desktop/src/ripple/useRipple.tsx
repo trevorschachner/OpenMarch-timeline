@@ -213,12 +213,16 @@ export async function readRippleTarget(
         return read && { ...read, timelineId };
     };
     const ripple = await only(rippled);
+    const asked = selected.length > 0 ? selected : [...candidates.keys()];
     return {
         box,
         at,
         to,
         ids,
         noneCan: selected.length > 0 && ids.length === 0,
+        longer:
+            (selected.length > 0 ? ids.length : at.size) === 0 &&
+            asked.some((id) => candidates.get(id)?.blocked === "longer"),
         ripple,
         suggested: ripple ? null : await suggestedOrder(ids, at, box),
         along: ripple

@@ -1,6 +1,7 @@
 import { createResolver, type XY } from "@openmarch/core";
 import { eq, inArray } from "drizzle-orm";
 import { schema } from "@/global/database/db";
+import { firstCount } from "@/timeline/moveRipple";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { readTimelineTables } from "@/timeline/timelineRows";
 import type { DbTransaction } from "./types";
@@ -59,7 +60,7 @@ const leavingFrom = async (
     for (const { row, page } of await rippleRowsOf(tx, marcherIds)) {
         const id = row.assignment.marcher_id;
         const best = out.get(id);
-        if (page.start >= beat && (!best || page.start < best.page.start))
+        if (firstCount(page) >= beat && (!best || page.start < best.page.start))
             out.set(id, { row, page });
     }
     if (out.size === 0) return out;

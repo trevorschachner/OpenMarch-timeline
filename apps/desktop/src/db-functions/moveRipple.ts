@@ -32,10 +32,12 @@ import { ensureCountsInTransaction } from "./endlessCounts";
 import { lockedItemMarcherIdsInTransaction } from "./lockedItems";
 import { readPageBoxes } from "./timelineMoveNames";
 import {
+    letRipplesFinish,
     named,
     readMissedArrivals,
     readRipplePages,
     refuseMissedArrivals,
+    refuseRipplesMovedOn,
     rippleRowsOf,
 } from "./ripplePages";
 import {
@@ -85,8 +87,11 @@ export interface RippleCandidate {
     readonly end: number;
     /** It is in a ripple already */
     readonly rippled: boolean;
-    /** Why it can't be rippled: it stands still, follows the leader, or is locked */
-    readonly blocked: "still" | "followTheLeader" | "locked" | null;
+    /**
+     * Why it can't be rippled: it stands still, follows the leader, is locked, or is in a move that
+     * is longer than the page (a flag was put inside it), which would take it all the way at once
+     */
+    readonly blocked: "still" | "followTheLeader" | "locked" | "longer" | null;
 }
 
 const overlap = (a: BeatRange, b: BeatRange) =>
@@ -185,7 +190,10 @@ export async function readRippleCandidates(
                   ? "followTheLeader"
                   : still
                     ? "still"
-                    : null,
+                    : !rippled &&
+                        (a.start_beat < box.start || a.end_beat > box.end)
+                      ? "longer"
+                      : null,
         });
     }
     return out;
@@ -285,6 +293,7 @@ const refuseBlocked = async (
         ["locked", "timeline.refusals.moveRipple.locked"],
         ["followTheLeader", "timeline.refusals.moveRipple.followTheLeader"],
         ["still", "timeline.refusals.moveRipple.still"],
+        ["longer", "timeline.refusals.moveRipple.longer"],
     ] as const) {
         const blocked = by(reason);
         if (blocked.length > 0)
@@ -414,7 +423,8 @@ const moveInto = async (tx: DbTransaction, from: number, into: number) => {
 /**
  * Refuses performers another move has after their ripple takes them to their spot but before the
  * flag, so they'd leave it again: a ripple from the page before that they are still finishing, or
- * a second move of theirs on this page.
+ * a second move of theirs on this page. A ripple of a later page that leaves early may: this one
+ * finishes first.
  */
 const refuseMovedAfter = async (
     tx: DbTransaction,
@@ -423,14 +433,16 @@ const refuseMovedAfter = async (
     windows: ReadonlyMap<number, RippleWindow>,
 ) => {
     const A = schema.timeline_assignments;
-    const own = new Set([...rows.values()].map((r) => r.assignment.id));
+    const free = new Set([...rows.values()].map((r) => r.assignment.id));
+    for (const { row, page } of await rippleRowsOf(tx, [...rows.keys()]))
+        if (page.start >= box.end) free.add(row.assignment.id);
     const others = await tx
         .select()
         .from(A)
         .where(and(lt(A.start_beat, box.end), gt(A.end_beat, box.start)))
         .all();
     const moved = others
-        .filter((o) => !own.has(o.id))
+        .filter((o) => !free.has(o.id))
         .filter((o) => {
             const w = windows.get(o.marcher_id);
             return w !== undefined && o.end_beat > wholeCounts(w).end;
@@ -447,23 +459,45 @@ const refuseMovedAfter = async (
 };
 
 /**
- * Refuses taking performers out of ripples `timelineIds` of the page `box` when those left leave so
- * late that they'd be read as another page's
+ * Puts performers, whose moves on the page `box` are `rows`, into one move over `range` with the
+ * counts of `windows`, out of the moves they share with others. Returns that move. Refused when it
+ * leaves others in a ripple that would then be another page's.
  */
-const refuseRestMoved = async (
+const gatherIntoRipple = async (
     tx: DbTransaction,
-    box: BeatRange,
-    timelineIds: readonly number[],
-) => {
-    if (timelineIds.length === 0) return;
-    const pages = await readRipplePages(tx);
-    if (
-        timelineIds.some((id) => {
-            const page = pages.get(id);
-            return page !== undefined && page.start !== box.start;
-        })
-    )
-        refuse(text.t("timeline.refusals.moveRipple.restOtherPage"));
+    {
+        box,
+        rows,
+        range,
+        windows,
+    }: {
+        box: BeatRange;
+        rows: ReadonlyMap<number, MemberRow>;
+        range: BeatRange;
+        windows: ReadonlyMap<number, RippleWindow>;
+    },
+): Promise<number> => {
+    const byMove = new Map<number, number[]>();
+    for (const [id, row] of rows)
+        byMove.set(row.timeline.id, [
+            ...(byMove.get(row.timeline.id) ?? []),
+            id,
+        ]);
+    let into: number | undefined;
+    /** The page's ripples some of them left, with others still in them */
+    const left = new Map<number, BeatRange>();
+    for (const [timelineId, members] of byMove) {
+        const own = await ownMove(tx, timelineId, members);
+        if (own !== timelineId) left.set(timelineId, box);
+        await writeWindows(tx, own, range, windows);
+        if (into === undefined) {
+            into = own;
+            continue;
+        }
+        await moveInto(tx, own, into);
+    }
+    await refuseRipplesMovedOn(tx, left);
+    return into!;
 };
 
 /**
@@ -529,28 +563,13 @@ export async function rippleMovesInTransaction({
     await ensureCountsInTransaction({ tx, through: range.end });
     await markRowTimingModelInTransaction(tx);
 
-    const byMove = new Map<number, number[]>();
-    for (const [id, row] of rows)
-        byMove.set(row.timeline.id, [
-            ...(byMove.get(row.timeline.id) ?? []),
-            id,
-        ]);
-    let into: number | undefined;
-    for (const [timelineId, members] of byMove) {
-        const own = await ownMove(tx, timelineId, members);
-        await writeWindows(tx, own, range, windows);
-        if (into === undefined) {
-            into = own;
-            continue;
-        }
-        await moveInto(tx, own, into);
-    }
+    const into = await gatherIntoRipple(tx, { box, rows, range, windows });
     await refuseMissedArrivals(tx, ids, already);
     // Set so far from the page's start that it would be read as another page's (`ripplePages`)
-    if (byHand && (await readRipplePages(tx)).get(into!)?.start !== box.start)
+    if (byHand && (await readRipplePages(tx)).get(into)?.start !== box.start)
         refuse(text.t("timeline.refusals.moveRipple.otherPage"));
     return {
-        timelineId: into!,
+        timelineId: into,
         marcherIds: ids,
         ripple: readRipple(
             [...windows].map(([marcherId, w]) => ({ marcherId, ...w })),
@@ -634,6 +653,47 @@ export async function leaveRipplesInTransaction(
     return rows.map((r) => r.assignment.marcher_id);
 }
 
+/**
+ * Runs `remove`, which takes performers out of the show. A ripple whose first ones went, and whose
+ * others leave so late that they'd be read as another page's, then leaves when it did before:
+ * those left close up, as counts nobody leaves on are no part of a ripple.
+ */
+export async function closeRipplesUp<T>(
+    tx: DbTransaction,
+    remove: () => Promise<T>,
+): Promise<T> {
+    const led = new Map<number, { page: BeatRange; start: number }>();
+    for (const { row, page } of await rippleRowsOf(tx)) {
+        const { start } = ownWalk(row.assignment);
+        const first = led.get(row.timeline.id)?.start ?? start;
+        led.set(row.timeline.id, { page, start: Math.min(first, start) });
+    }
+    const result = await remove();
+    if (led.size === 0) return result;
+    const pages = await readRipplePages(tx);
+    for (const [timelineId, { page, start }] of led) {
+        const now = pages.get(timelineId);
+        if (!now || now.start === page.start) continue;
+        const ripple = (await readRippleMove(tx, timelineId))!;
+        const sooner = ripple.start - start;
+        await writeWindows(
+            tx,
+            timelineId,
+            {
+                start: Math.floor(start),
+                end: Math.ceil(ripple.end - sooner),
+            },
+            new Map(
+                [...ripple.windows].map(([id, w]) => [
+                    id,
+                    { start: w.start - sooner, end: w.end - sooner },
+                ]),
+            ),
+        );
+    }
+    return result;
+}
+
 /** The ripple move `timelineId` is, or `null` when its performers don't leave on their own counts */
 export async function readRippleMove(
     db: DbConnection | DbTransaction,
@@ -664,7 +724,8 @@ export interface RemoveRippleArgs {
 /**
  * Takes the ripple out of move `timelineId`: its performers leave and arrive with the page again,
  * back in the page's own move, and still go where they went. Refused (`E-ARGS`) for a move that
- * is no ripple. With `only`, just those of them, and the rest ripple on as they were.
+ * is no ripple, and for a locked performer. With `only`, just those of them, and the rest ripple
+ * on as they were.
  */
 export async function removeRippleInTransaction({
     tx,
@@ -681,6 +742,17 @@ export async function removeRippleInTransaction({
         .filter((id) => !only || only.includes(id));
     if (marcherIds.length === 0)
         refuse(text.t("timeline.refusals.moveRipple.nobody"));
+    const locked = await lockedItemMarcherIdsInTransaction(tx, marcherIds);
+    if (locked.size > 0)
+        refuse(
+            text.t("timeline.refusals.moveRipple.lockedIn", {
+                count: locked.size,
+                marchers: await named(
+                    tx,
+                    [...locked].sort((a, b) => a - b),
+                ),
+            }),
+        );
     const timelineId = await ownMove(tx, ripplesIn, marcherIds);
     const page = await findTimelineByRange(tx, box);
     const range = { start: box.start, end: box.end };
@@ -698,7 +770,10 @@ export async function removeRippleInTransaction({
             .update(schema.timelines)
             .set({ name: null })
             .where(eq(schema.timelines.id, timelineId));
-    if (timelineId !== ripplesIn) await refuseRestMoved(tx, box, [ripplesIn]);
+    // One still in the ripple of the page before finishes it first
+    await letRipplesFinish(tx, marcherIds, range);
+    if (timelineId !== ripplesIn)
+        await refuseRipplesMovedOn(tx, new Map([[ripplesIn, box]]));
     return { marcherIds };
 }
 

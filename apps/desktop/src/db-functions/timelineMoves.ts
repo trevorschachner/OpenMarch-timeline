@@ -22,7 +22,9 @@ import { assertValid, refuse, TimelineWriteError } from "./timelineErrors";
 import { leaveRipplesInTransaction } from "./moveRipple";
 import { keepingRippleOrder } from "./rippleTrades";
 import {
+    readRipplePages,
     readRippleRowPages,
+    refuseRipplesMovedOn,
     refuseStillRippling,
     stillRipplingAt,
 } from "./ripplePages";
@@ -987,6 +989,7 @@ export const moveMarchersInRangeInTransaction = async ({
         .filter((id) => late.has(id));
     if (!clearPage && dragged.length > 0)
         await refuseStillRippling(tx, dragged);
+    const ripplesOn = takeOut.length > 0 ? await readRipplePages(tx) : null;
     // A ripple isn't cut at the flags: someone taken off its page leaves all of it
     const left = box
         ? await leaveRipplesInTransaction(
@@ -1096,6 +1099,7 @@ export const moveMarchersInRangeInTransaction = async ({
         result.convertedTransitionIds.push(...part.convertedTransitionIds);
     }
     if (passThrough) result.passThrough = passThrough;
+    if (ripplesOn) await refuseRipplesMovedOn(tx, ripplesOn);
     return result;
 };
 

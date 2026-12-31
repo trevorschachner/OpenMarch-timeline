@@ -102,6 +102,7 @@ export interface ResizeOtherRow extends ResizeRow {
      * as one too, so two ripples can overlap
      */
     readonly pageMove?: boolean;
+    readonly ripple?: boolean;
 }
 
 /**
@@ -358,9 +359,11 @@ export async function readResizeInputs(
             ...(isWholeTiming(a.path_timing) ? { whole: true } : {}),
         })),
         others: others.map(({ pathTiming, ...o }) =>
-            pages.has(o.timelineId) || isWholeTiming(pathTiming)
-                ? { ...o, pageMove: true }
-                : o,
+            isWholeTiming(pathTiming)
+                ? { ...o, pageMove: true, ripple: true }
+                : pages.has(o.timelineId)
+                  ? { ...o, pageMove: true }
+                  : o,
         ),
         // Only moves with one of the same marchers: the rest may share the range (L-4). But not a
         // newer page's own move, which landing on its counts would take over (UI-25)
