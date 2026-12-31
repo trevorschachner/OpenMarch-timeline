@@ -515,7 +515,10 @@ function timelineChangeLogTriggers(
                 // R-5′: whether it walks its whole path in its own counts, when the file has the
                 // column (migration 0033)
                 (rowTiming
-                    ? `, 'whole', coalesce(json_extract(${r}.path_timing, '$.join') = 'whole', 0))`
+                    ? `, 'whole', coalesce(json_extract(${r}.path_timing, '$.join') = 'whole', 0)` +
+                      // R-5″: how far into a count it leaves and arrives, in ticks
+                      `, 'late', coalesce(json_extract(${r}.path_timing, '$.late'), 0)` +
+                      `, 'early', coalesce(json_extract(${r}.path_timing, '$.early'), 0))`
                     : `)`),
         },
         {

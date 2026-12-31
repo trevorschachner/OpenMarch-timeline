@@ -7,7 +7,12 @@ import {
     type XY,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { isWholeTiming, readTimelineTables } from "@/timeline/timelineRows";
+import {
+    cutTiming,
+    isWholeTiming,
+    ownWalk,
+    readTimelineTables,
+} from "@/timeline/timelineRows";
 import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { beatWhere, countsText, moveName } from "@/timeline/timelineRangeWords";
 import { text, timelineTextForLog } from "@/timeline/timelineText";
@@ -448,6 +453,15 @@ async function writeSplit({
             .update(A)
             .set({ start_beat: beat })
             .where(inArray(A.id, crossing));
+    // ...with nothing left to wait for there (R-5″)
+    for (const r of rows) {
+        const timing = cutTiming(r.path_timing, { start: false, end: true });
+        if (crossing.includes(r.id) && timing !== r.path_timing)
+            await tx
+                .update(A)
+                .set({ path_timing: timing })
+                .where(eq(A.id, r.id));
+    }
 
     // 2. A transition nobody takes any more goes
     const emptied = new Set(
@@ -676,7 +690,10 @@ async function writeFirstHalfTransition(
                 startBeat: f.start,
                 endBeat: f.end,
                 layer: f.row.layer,
-                pathTiming: f.row.path_timing,
+                pathTiming: cutTiming(f.row.path_timing, {
+                    start: f.start === f.row.start_beat,
+                    end: f.end === f.row.end_beat,
+                }),
             })),
         });
     }
@@ -712,16 +729,21 @@ function firstHalfOf(
     // end, in the first half too
     const whole =
         isWholeTiming(row.path_timing) && t.path_style !== "follow_the_leader";
-    const until = whole ? end : beat;
-    const arrival = whole ? row.end_beat : t.end_beat;
+    const walk = ownWalk(row);
+    const until = whole ? Math.min(walk.end, beat) : beat;
+    const arrival = whole ? walk.end : t.end_beat;
     const arc = t.path_style === "arc";
     const params =
         arc && t.path_params !== null
             ? (JSON.parse(t.path_params) as PathParams)
             : null;
     const bulge = params?.bulge ?? 0;
+    /** The beat a piece from `start` sets off on: it may leave partway through its first count */
+    const leaves = (start: number) =>
+        whole ? Math.max(start, walk.start) : start;
     /** The fraction of the walk's counts from `start` that `until` is */
-    const partBy = (start: number) => (until - start) / (arrival - start);
+    const partBy = (start: number) =>
+        (until - leaves(start)) / (arrival - leaves(start));
     /**
      * The bulge of a first-half row whose span starts at `start`, `null` for a straight line (an
      * arc of bulge 0 too, so the first half stays direct and Basic can edit it, as before #591)
@@ -749,7 +771,8 @@ function firstHalfOf(
         extrapolateAlongArc(
             resolver.explain(m, p.start).origin,
             resolver.positionAt(m, p.end),
-            (p.end - p.start) / (arrival - p.start),
+            (Math.min(p.end, arrival) - leaves(p.start)) /
+                (arrival - leaves(p.start)),
             partBy(p.start),
             bulge,
         );

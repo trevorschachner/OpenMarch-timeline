@@ -65,6 +65,11 @@ export interface RipplePlan {
     /** `null` where they differ, as when set by hand */
     readonly gap: number | null;
     readonly counts: number | null;
+    /**
+     * Everyone has arrived this many counts after the first one leaves, however many there are:
+     * `gap` is worked out from it. Without it `gap` holds, and the ripple takes the counts it needs
+     */
+    readonly inAll?: number;
     /** The order was drawn through them, or taken as suggested */
     readonly drawn?: boolean;
 }

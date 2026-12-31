@@ -23,7 +23,6 @@
  * - All arithmetic and caches are Float64 (spec 10.1).
  */
 import {
-    arrivalBeat,
     clamp01,
     ftlDestPath,
     ftlDestination,
@@ -32,6 +31,8 @@ import {
     foundingBeat,
     isWhole,
     lerp,
+    partWalk,
+    progressBeats,
     makeTrail,
     makeAlongTrail,
     alongEnds,
@@ -163,6 +164,9 @@ function assignmentFromImage(img: RowImage): AssignmentRow {
         end: num(img, "end", t),
         layer: num(img, "layer", t),
         ...(img["whole"] ? { whole: true } : {}),
+        // R-5″: absent in a log written before there was any
+        ...(img["late"] ? { late: num(img, "late", t) } : {}),
+        ...(img["early"] ? { early: num(img, "early", t) } : {}),
     };
 }
 
@@ -608,7 +612,10 @@ export function createCachedResolver(host: TimelineSnapshot): CachedResolver {
         row: AssignmentRow,
         t: TransitionRow,
         b: Beat,
-    ) => clamp01((b - s.start) / (arrivalBeat(row, t) - s.start));
+    ) => {
+        const { from, to } = progressBeats(row, t, s.start);
+        return clamp01((b - from) / (to - from));
+    };
 
     function evalSpan(s: RSpan, b: Beat): XY {
         if (!s.row) return origin(s); // R-6
@@ -984,7 +991,7 @@ export function createCachedResolver(host: TimelineSnapshot): CachedResolver {
         transitionId: s.row?.transition ?? null,
         slot: s.row?.slot ?? null,
         ...(s.row && isWhole(s.row, T(s.row.transition).style)
-            ? { whole: true as const }
+            ? { whole: true as const, ...partWalk(s.row) }
             : {}),
     });
     const publicEntry = (tid: number, e: Entry): FtlEntryInfo => ({

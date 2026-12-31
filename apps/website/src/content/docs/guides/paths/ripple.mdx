@@ -16,6 +16,8 @@ covers:
   - action:rippleLessApart
   - action:rippleMoreCounts
   - action:rippleFewerCounts
+  - action:rippleMoreInAll
+  - action:rippleFewerInAll
   - action:rippleLeaveLater
   - action:rippleLeaveSooner
   - action:rippleArriveLater
@@ -101,11 +103,21 @@ To make the last marcher the first, select <Ui k="actions.ripple.reverse" /> on 
 
 ## Change the counts
 
-The bar beside the marchers reads "1 at a time", "1 count apart" and "4 counts each" to begin with. Change a number with the buttons beside it:
+The bar beside the marchers reads "1 at a time", "1 count apart" and "4 counts each" to begin with, and how many counts the ripple takes in all. Change a number with the buttons beside it, or select the number and type another:
 
 - At a time: how many marchers leave together. At 3 they go in threes through the whole form, and a tint on the field joins each three. A ripple starts with whoever the side reaches together, such as a whole file of a block. The number shows a dash if those groups differ in size.
-- Counts apart: how long after one marcher the next one leaves. At 0 they all leave together.
+- Counts apart: how long after one marcher the next one leaves. At ½ they leave on 1, on the "and" of 1, on 2, and so on, which suits slow tempos. The dots then read 1, 1&, 2. At 0 they all leave together.
 - Counts each: how many counts each marcher moves. A marcher who leaves on count 1 and moves 4 counts arrives on count 5.
+- Counts in all: how many counts it takes from the first marcher leaving to the last one arriving.
+
+## Choose how long the ripple takes
+
+There are two ways to set it:
+
+- To let the ripple run as long as it needs, set the counts apart. The more marchers there are, the longer it takes.
+- To have everyone arrive in time, set the counts in all. The marchers then leave as close together as that takes, one after another. For example, 65 marchers who move 4 counts each all arrive within 8 counts if each one leaves 1/16 of a count after the last.
+
+The gray number follows from the one you set. If you set the counts in all, they stay the same when you change the other numbers, the order or the number of marchers. Set the counts apart to go back.
 
 Longer lines and more counts can take a ripple past the page's flag. The last marchers then finish their moves on the next page's counts, and leave from there. Place everyone on the next page as usual. The ripple only has to end before that page's moves do. To move the spot of a marcher who is still on its way at the flag, go to the count it arrives on.
 

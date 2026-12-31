@@ -1,5 +1,5 @@
 /** A ripple's order turned round (docs/timeline/ui.md UI-29), pure. */
-import type { RippleWindow } from "@/timeline/moveRipple";
+import { onTick, type RippleWindow } from "@/timeline/moveRipple";
 
 /** `windows` turned round: the last to leave goes first, and everyone moves as long as they did */
 export function reversedWindows(
@@ -10,7 +10,10 @@ export function reversedWindows(
     return new Map(
         [...windows].map(([id, { start, end }]) => [
             id,
-            { start: ends - start, end: ends - start + (end - start) },
+            {
+                start: onTick(ends - start),
+                end: onTick(ends - 2 * start + end),
+            },
         ]),
     );
 }

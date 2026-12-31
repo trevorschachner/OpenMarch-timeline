@@ -3,17 +3,20 @@ import { createResolver, type XY } from "@openmarch/core";
 import { schema } from "@/global/database/db";
 import {
     isWholeTiming,
+    ownWalk,
     readTimelineTables,
-    WHOLE_PATH_TIMING,
+    storedWalk,
 } from "@/timeline/timelineRows";
 import {
     DEFAULT_RIPPLE,
     firstCount,
     MAX_RIPPLE_COUNTS,
     MAX_RIPPLE_GAP,
+    onTick,
     readRipple,
     rippleLayers,
     rippleWindows,
+    wholeCounts,
     type LayerRow,
     type ReadRipple,
     type RippleTiming,
@@ -77,7 +80,7 @@ import {
 export interface RippleCandidate {
     readonly marcherId: number;
     readonly timelineId: number;
-    /** The counts it moves over now */
+    /** The counts it moves over now; in a ripple, maybe from partway through one */
     readonly start: number;
     readonly end: number;
     /** It is in a ripple already */
@@ -160,6 +163,7 @@ export async function readRippleCandidates(
         marcherId,
         { assignment: a, transition: t, timeline },
     ] of rows) {
+        const rippled = isWholeTiming(a.path_timing);
         // Where it is headed: its own spot, or where its slot of a shape has it at the end
         const to: XY =
             destinations.get(t.id)?.get(a.slot_index) ??
@@ -171,9 +175,10 @@ export async function readRippleCandidates(
         out.set(marcherId, {
             marcherId,
             timelineId: timeline.id,
-            start: a.start_beat,
-            end: a.end_beat,
-            rippled: isWholeTiming(a.path_timing),
+            ...(rippled
+                ? ownWalk(a)
+                : { start: a.start_beat, end: a.end_beat }),
+            rippled,
             blocked: locked.has(marcherId)
                 ? "locked"
                 : t.path_style === "follow_the_leader"
@@ -227,17 +232,17 @@ const timingOf = (rows: readonly MemberRow[], box: BeatRange): RippleTiming => {
 
 const windowOf = ({ assignment: a }: MemberRow) => ({
     marcherId: a.marcher_id,
-    start: a.start_beat,
-    end: a.end_beat,
+    ...ownWalk(a),
 });
 
 const refuseTiming = ({ start, gap, counts }: RippleTiming) => {
-    const whole = (n: number, min: number, max: number) =>
-        Number.isInteger(n) && n >= min && n <= max;
+    const within = (n: number, min: number, max: number) =>
+        n >= min && n <= max;
     if (
-        !whole(gap, 0, MAX_RIPPLE_GAP) ||
-        !whole(counts, 1, MAX_RIPPLE_COUNTS) ||
-        !Number.isInteger(start)
+        !within(gap, 0, MAX_RIPPLE_GAP) ||
+        !Number.isInteger(counts) ||
+        !within(counts, 1, MAX_RIPPLE_COUNTS) ||
+        !Number.isFinite(start)
     )
         refuse(
             `a ripple can't start at ${start}, ${gap} apart, ${counts} each`,
@@ -253,10 +258,12 @@ const refuseWindows = (windows: ReadonlyMap<number, RippleWindow>) => {
     if (
         !all.every(
             ({ start, end }) =>
-                Number.isInteger(start) && Number.isInteger(end) && end > start,
+                Number.isFinite(start) &&
+                Number.isFinite(end) &&
+                onTick(end - start) >= 1,
         )
     )
-        refuse("everyone in a ripple moves for a whole number of counts");
+        refuse("everyone in a ripple moves for a count or longer");
     if (all.some(({ start }) => start < SHOW_START_BEAT))
         refuse(text.t("timeline.refusals.moveRipple.beforeShow"));
 };
@@ -350,7 +357,7 @@ const freeLayers = (
 
 /**
  * Writes each performer's counts (`windows`) into move `timelineId`, whose range becomes `range`,
- * above whatever page moves they now run over; or, taking the ripple out (`timing` null), back
+ * above whatever page moves they now run over; or, taking the ripple out (`rippled` false), back
  * under them.
  */
 const writeWindows = async (
@@ -358,14 +365,14 @@ const writeWindows = async (
     timelineId: number,
     range: BeatRange,
     windows: ReadonlyMap<number, RippleWindow>,
-    timing: typeof WHOLE_PATH_TIMING | null = WHOLE_PATH_TIMING,
+    rippled = true,
 ) => {
     const inputs = (await readResizeInputs(tx, timelineId))!;
     const placed = inputs.own.map((a) => ({
         ...a,
-        ...windows.get(a.marcherId)!,
+        ...wholeCounts(windows.get(a.marcherId)!),
     }));
-    const raised = timing
+    const raised = rippled
         ? rippleLayers(placed, inputs.others)
         : { layers: freeLayers(placed, inputs.others) };
     if ("blocked" in raised)
@@ -376,12 +383,11 @@ const writeWindows = async (
         timeline: (await readTimeline(tx, timelineId))!,
         ...range,
         rowTo: (a) => {
-            const { start, end } = windows.get(a.marcher_id)!;
+            const walk = storedWalk(windows.get(a.marcher_id)!);
             return {
-                start_beat: start,
-                end_beat: end,
+                ...walk,
                 layer: raised.layers.get(a.id) ?? a.layer,
-                path_timing: timing,
+                path_timing: rippled ? walk.path_timing : null,
             };
         },
     });
@@ -426,7 +432,7 @@ const refuseMovedAfter = async (
         .filter((o) => !own.has(o.id))
         .filter((o) => {
             const w = windows.get(o.marcher_id);
-            return w !== undefined && o.end_beat > w.end;
+            return w !== undefined && o.end_beat > wholeCounts(w).end;
         })
         .map((o) => o.marcher_id);
     if (moved.length === 0) return;
@@ -487,13 +493,9 @@ export async function rippleMovesInTransaction({
     const kept = (id: number) => {
         const a = all.get(id)?.assignment;
         const w = byHand ? plan.windows.get(id) : undefined;
-        return (
-            !!a &&
-            !!w &&
-            isWholeTiming(a.path_timing) &&
-            a.start_beat === w.start &&
-            a.end_beat === w.end
-        );
+        if (!a || !w || !isWholeTiming(a.path_timing)) return false;
+        const now = ownWalk(a);
+        return now.start === w.start && now.end === w.end;
     };
     await refuseBlocked(
         tx,
@@ -518,8 +520,10 @@ export async function rippleMovesInTransaction({
         new Map([...windows].filter(([id]) => !kept(id))),
     );
     const range = {
-        start: Math.min(...[...windows.values()].map((w) => w.start)),
-        end: Math.max(...[...windows.values()].map((w) => w.end)),
+        start: Math.floor(
+            Math.min(...[...windows.values()].map((w) => w.start)),
+        ),
+        end: Math.ceil(Math.max(...[...windows.values()].map((w) => w.end))),
     };
     await ensureCountsInTransaction({ tx, through: range.end });
     await markRowTimingModelInTransaction(tx);
@@ -684,7 +688,7 @@ export async function removeRippleInTransaction({
         timelineId,
         range,
         new Map(marcherIds.map((id) => [id, range])),
-        null,
+        false,
     );
     if (page) await moveInto(tx, timelineId, page.id);
     // The only move over the page is the page's own, which has no name

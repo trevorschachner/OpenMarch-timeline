@@ -418,6 +418,8 @@ export function RippleKeys() {
     useStep("rippleLessApart", "gap", -1);
     useStep("rippleMoreCounts", "counts", 1);
     useStep("rippleFewerCounts", "counts", -1);
+    useStep("rippleMoreInAll", "inAll", 1);
+    useStep("rippleFewerInAll", "inAll", -1);
     usePickedStep("rippleLeaveLater", "leave", 1);
     usePickedStep("rippleLeaveSooner", "leave", -1);
     usePickedStep("rippleArriveLater", "arrive", 1);

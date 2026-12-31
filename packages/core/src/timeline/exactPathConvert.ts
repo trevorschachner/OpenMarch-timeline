@@ -23,6 +23,7 @@ import type { Beat, SpanInfo, TimelineSnapshot, XY } from "./types";
 import {
     WALKED_SAMPLE_TOLERANCE,
     createWalkedPaths,
+    spanWalk,
     walkedCubicParamAt,
     type WalkResolver,
     type WalkedArc,
@@ -403,8 +404,7 @@ function storedExactMove(
     return {
         marcherId: span.marcherId,
         transitionId: span.transitionId,
-        start: span.start,
-        end: span.end,
+        ...spanWalk(span),
         path,
     };
 }
@@ -417,21 +417,23 @@ function exactMoveOfSpan(
 ): ExactMove | null {
     if (span.kind === "hold" || span.transitionId === null) return null;
     if (!Number.isFinite(span.start) || !Number.isFinite(span.end)) return null;
-    if (!(span.end > span.start)) return null;
+    // When it leaves and arrives, which may be partway through a count (R-5″)
+    const { start, end } = spanWalk(span);
+    if (!(end > start)) return null;
     const stored = storedExactMove(walked, span);
     if (stored) return stored;
     const segments = walked
-        .path(marcherId, span.start, span.end)
+        .path(marcherId, start, end)
         .segments.filter(
-            (s) => s.start >= span.start - 1e-12 && s.end <= span.end + 1e-12,
+            (s) => s.start >= start - 1e-12 && s.end <= end + 1e-12,
         );
-    const path = exactPathOfSegments(segments, span.start, span.end, tolerance);
+    const path = exactPathOfSegments(segments, start, end, tolerance);
     if (!path) return null;
     return {
         marcherId,
         transitionId: span.transitionId,
-        start: span.start,
-        end: span.end,
+        start,
+        end,
         path,
     };
 }

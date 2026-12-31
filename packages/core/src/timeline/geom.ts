@@ -17,11 +17,12 @@ import type {
     FtlTrail,
     PathStyle,
     ShapeRow,
+    SpanInfo,
     SpanKind,
     TransitionRow,
     XY,
 } from "./types";
-import type { ExactWalker } from "./exactPath";
+import { TICKS_PER_BEAT, type ExactWalker } from "./exactPath";
 
 export const dist = (a: XY, b: XY): number =>
     Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -305,15 +306,51 @@ export const isWhole = (
     style: PathStyle,
 ): boolean => row.whole === true && style !== "follow_the_leader";
 
+/** `SpanInfo.walk` of a whole row: set only when it leaves or arrives partway through a count */
+export const partWalk = (
+    row: Omit<WalkRow, "whole">,
+): Pick<SpanInfo, "walk"> =>
+    row.late || row.early ? { walk: walkBeats(row) } : {};
+
+type WalkRow = Pick<
+    AssignmentRow,
+    "start" | "end" | "whole" | "late" | "early"
+>;
+
 /**
- * The beat a row's progress runs to (R-5, D-7): its transition's end, or its own when it walks
- * its whole path in its own counts (R-5′). Never the span's end, so a steal still leaves the
- * marcher partway.
+ * The beats a whole row's marcher walks over (R-5″): its row's, less how late it leaves and how
+ * early it arrives. A row squeezed until nothing is left of that takes all its counts, so there is
+ * always a walk.
  */
-export const arrivalBeat = (
-    row: { readonly whole?: boolean; readonly end: Beat },
+export function walkBeats({
+    start,
+    end,
+    late = 0,
+    early = 0,
+}: Omit<WalkRow, "whole">): { start: Beat; end: Beat } {
+    if ((end - start) * TICKS_PER_BEAT - late - early < 1)
+        return { start, end };
+    // As whole ticks over ticks, so equal moments come out as equal numbers
+    return {
+        start: (start * TICKS_PER_BEAT + late) / TICKS_PER_BEAT,
+        end: (end * TICKS_PER_BEAT - early) / TICKS_PER_BEAT,
+    };
+}
+
+/**
+ * The beats the progress of a span of `row` starting at `spanStart` runs over (R-5, D-7): to its
+ * transition's end; or, when it walks its whole path in its own counts (R-5′), from when it leaves
+ * to when it arrives. Never to the span's end, so a steal still leaves the marcher partway.
+ */
+export function progressBeats(
+    row: WalkRow,
     t: Pick<TransitionRow, "style" | "end">,
-): Beat => (isWhole(row, t.style) ? row.end : t.end);
+    spanStart: Beat,
+): { from: Beat; to: Beat } {
+    if (!isWhole(row, t.style)) return { from: spanStart, to: t.end };
+    const walk = walkBeats(row);
+    return { from: Math.max(spanStart, walk.start), to: walk.end };
+}
 
 /**
  * The beat a row's founding span starts on (R-3): its transition's start, or its own when it

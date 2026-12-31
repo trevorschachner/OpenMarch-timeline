@@ -798,6 +798,17 @@ export interface WalkedPaths {
     storedExactOf(span: SpanInfo): ExactPath | null;
 }
 
+/**
+ * The beats of `span` its marcher is walking in: all of it, but for the parts of its first and last
+ * count it stands still for (R-5″). Empty for one cut off before it leaves.
+ */
+export const spanWalk = (
+    span: Pick<SpanInfo, "start" | "end" | "walk">,
+): { start: Beat; end: Beat } => ({
+    start: Math.max(span.start, span.walk?.start ?? span.start),
+    end: Math.min(span.end, span.walk?.end ?? span.end),
+});
+
 /** See {@link WalkedPaths}. `host` is the snapshot `resolver` was built from. */
 export function createWalkedPaths(
     host: TimelineSnapshot,
@@ -1070,9 +1081,11 @@ export function createWalkedPaths(
         return out;
     }
 
-    /** The beat a span's progress runs to (R-5, R-5′) */
-    const arrivalOf = (span: SpanInfo, t: TransitionRow): Beat =>
-        span.whole ? span.assignmentEnd! : t.end;
+    /** The beats a span's progress runs over (R-5, R-5′, R-5″: `progressBeats`) */
+    const progressOver = (span: SpanInfo, t: TransitionRow) => ({
+        from: spanWalk(span).start,
+        to: span.whole ? (span.walk?.end ?? span.assignmentEnd!) : t.end,
+    });
 
     /** The pieces of one span's walk over progress [0, 1] (the resolver's `evalSpan`, R-20 item 2). */
     function spanPieces(span: SpanInfo, t: TransitionRow): Piece[] {
@@ -1135,13 +1148,14 @@ export function createWalkedPaths(
             if (!(b1 > b0)) continue;
             const t = host.transitions[span.transitionId];
             if (!t) continue;
-            // R-5: progress runs from the span's start to its transition's end, or to its own
-            // row's when it walks its whole path in its own counts (R-5′)
-            const length = arrivalOf(span, t) - span.start;
+            // R-5: progress runs from the span's start to its transition's end, or over its own
+            // counts when it walks its whole path in those (R-5′)
+            const over = progressOver(span, t);
+            const length = over.to - over.from;
             if (!(length > 0)) continue;
-            const p0 = (b0 - span.start) / length;
-            const p1 = Math.min(1, (b1 - span.start) / length);
-            const beatOf = (p: number) => span.start + p * length;
+            const p0 = Math.max(0, (b0 - over.from) / length);
+            const p1 = Math.min(1, (b1 - over.from) / length);
+            const beatOf = (p: number) => over.from + p * length;
             for (const piece of spanPieces(span, t)) {
                 const lo = Math.max(p0, piece.pa);
                 const hi = Math.min(p1, piece.pb);
@@ -1184,16 +1198,18 @@ export function createWalkedPaths(
         if (
             !t ||
             t.style === "follow_the_leader" ||
-            span.end !== arrivalOf(span, t)
+            spanWalk(span).end !== progressOver(span, t).to
         )
             return null;
+        // R-5″: it may stand still for part of the first and the last count
+        const { start, end } = spanWalk(span);
         const lane = laneOf(t.id, span.slot!);
         const exact = lane && host.routes?.[lane.route]?.exact;
         if (!exact) return null;
-        const ticks = (span.end - span.start) * TICKS_PER_BEAT;
+        const ticks = (end - start) * TICKS_PER_BEAT;
         if (Math.abs(exact.keys[exact.keys.length - 1]!.tick - ticks) > 1e-9)
             return null;
-        const A = resolver.positionAt(span.marcherId, span.start);
+        const A = resolver.positionAt(span.marcherId, start);
         const B = spotsOf(t)[span.slot!]!;
         if (!exactWalkerOf(exact).playerFor(A, B)) return null;
         // the path the player was made from; `followExactEnds` copies one whose ends didn't move

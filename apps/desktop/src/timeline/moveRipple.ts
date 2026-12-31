@@ -1,3 +1,4 @@
+import { TICKS_PER_BEAT } from "@openmarch/core";
 import { SHOW_START_BEAT } from "./timeMap";
 
 /**
@@ -7,14 +8,25 @@ import { SHOW_START_BEAT } from "./timeMap";
  * they leave, and how long each moves. Pure.
  *
  * Beats are moments, the starts of counts. Counts are said as they are taught: a performer leaving
- * with the page leaves on 1, and one moving 4 counts arrives on 5.
+ * with the page leaves on 1, and one moving 4 counts arrives on 5. Many performers in few counts,
+ * or few at a slow tempo, leave partway through one too, to the tick (R-5″).
  */
+
+/** `beat` kept to the tick, as it is stored: equal moments are then equal numbers */
+export const onTick = (beat: number): number =>
+    Math.round(beat * TICKS_PER_BEAT) / TICKS_PER_BEAT;
+
+/** The whole counts `window` touches, which is what its row is stored over */
+export const wholeCounts = ({ start, end }: RippleWindow): RippleWindow => ({
+    start: Math.floor(start),
+    end: Math.ceil(end),
+});
 
 /** How a ripple's performers follow each other */
 export interface RippleTiming {
     /** The beat the first one leaves on */
     readonly start: number;
-    /** Counts between one leaving and the next; 0 sends everyone together */
+    /** Counts between one leaving and the next, partway through one too; 0 sends everyone together */
     readonly gap: number;
     /** Counts each one moves */
     readonly counts: number;
@@ -25,6 +37,44 @@ export const DEFAULT_RIPPLE = { gap: 1, counts: 4 } as const;
 
 export const MAX_RIPPLE_GAP = 16;
 export const MAX_RIPPLE_COUNTS = 64;
+
+/**
+ * How far apart `groups` groups leave so that everyone has arrived `inAll` counts after the first
+ * one leaves, each moving `counts`; no further than counts apart go
+ */
+export const gapWithin = (
+    inAll: number,
+    { counts, groups }: { readonly counts: number; readonly groups: number },
+): number =>
+    Math.min(MAX_RIPPLE_GAP, Math.max(0, (inAll - counts) / (groups - 1)));
+
+/** The next counts apart up or down from `gap`: none, a half ("1 and 2 and"), then whole counts */
+export function nextGap(gap: number, by: 1 | -1): number {
+    if (by === 1) return gap < 0.5 ? 0.5 : Math.floor(gap) + 1;
+    if (gap > 1) return Math.ceil(gap) - 1;
+    return gap > 0.5 ? 0.5 : 0;
+}
+
+/** Whether `gap` is one `nextGap` goes to; any other was worked out from the counts in all */
+export const steppedGap = (gap: number): boolean => Number.isInteger(gap * 2);
+
+/**
+ * How counts are said: 3, ½, 1½, and for the small gaps of a quick ripple about how many leave in a
+ * count: 1/16
+ */
+export function countsSaid(counts: number): string {
+    const whole = Math.floor(counts);
+    if (counts - whole === 0.5) return `${whole || ""}½`;
+    const part = Math.round(1 / counts);
+    // Not where that would be far off, as for 2/7
+    if (counts > 0 && part > 2 && Math.abs(counts * part - 1) < 0.06)
+        return `1/${part}`;
+    return String(Number(counts.toFixed(1)));
+}
+
+/** The count a moment falls on as it is counted out loud: 3, and "3&" halfway to 4 */
+export const countSaid = (count: number): string =>
+    `${Math.floor(count)}${count % 1 === 0.5 ? "&" : ""}`;
 
 /** The counts one performer moves over, `[start, end)` */
 export interface RippleWindow {
@@ -64,9 +114,9 @@ export function rippleWindows(
 ): Map<number, RippleWindow> {
     const out = new Map<number, RippleWindow>();
     order.forEach((step, i) => {
-        const leave = start + i * gap;
-        for (const id of step)
-            out.set(id, { start: leave, end: leave + counts });
+        const leave = onTick(start + i * gap);
+        const arrive = onTick(leave + counts);
+        for (const id of step) out.set(id, { start: leave, end: arrive });
     });
     return out;
 }
@@ -130,6 +180,20 @@ export interface ReadRipple {
     readonly counts: number | null;
 }
 
+/**
+ * How far apart moments `starts` are, in order, or `null` where that differs. Each is kept to the
+ * tick, so thirds of a count are a tick off being even.
+ */
+function evenGap(starts: readonly number[]): number | null {
+    if (starts.length === 1) return 0;
+    const first = starts[0]!;
+    const gap = (starts[starts.length - 1]! - first) / (starts.length - 1);
+    const even = starts.every(
+        (s, i) => Math.abs(s - first - i * gap) * TICKS_PER_BEAT < 1.001,
+    );
+    return even ? gap : null;
+}
+
 /** Reads a ripple back from its performers' counts; `null` with nobody in it. */
 export function readRipple(
     rows: readonly (RippleWindow & { readonly marcherId: number })[],
@@ -148,11 +212,8 @@ export function readRipple(
         ),
         start: starts[0]!,
         end: Math.max(...rows.map((r) => r.end)),
-        gap:
-            starts.length === 1
-                ? 0
-                : sameOf(starts.slice(1).map((s, i) => s - starts[i]!)),
-        counts: sameOf(rows.map((r) => r.end - r.start)),
+        gap: evenGap(starts),
+        counts: sameOf(rows.map((r) => onTick(r.end - r.start))),
     };
 }
 

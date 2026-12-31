@@ -40,7 +40,7 @@ import {
     CAMERA_SHOT_USER_VERSION,
 } from "@om-electron/database/fileVersion";
 import * as schema from "@om-electron/database/migrations/schema";
-import { isWholeTiming } from "@/timeline/timelineRows";
+import { walkedOver } from "@/timeline/timelineRows";
 import type { DbConnection, DbTransaction } from "./types";
 
 /** A row of `timeline_lanes`. */
@@ -315,11 +315,8 @@ export async function retimeExactPathsInTransaction(
         .select({
             routeId: R.id,
             exact: R.exact_path,
-            start: T.start_beat,
-            end: T.end_beat,
-            rowStart: A.start_beat,
-            rowEnd: A.end_beat,
-            pathTiming: A.path_timing,
+            transition: T,
+            row: A,
         })
         .from(R)
         .innerJoin(L, eq(L.route_id, R.id))
@@ -342,10 +339,11 @@ export async function retimeExactPathsInTransaction(
     for (const row of rows) {
         const path = JSON.parse(row.exact!) as ExactPath;
         // A performer on its own counts (R-5′) walks the path in those
-        const counts = isWholeTiming(row.pathTiming)
-            ? row.rowEnd! - row.rowStart!
-            : row.end - row.start;
-        const ticks = counts * TICKS_PER_BEAT;
+        const { start_beat: start, end_beat: end } = row.transition;
+        const over = row.row
+            ? walkedOver(row.row, row.transition)
+            : { start, end };
+        const ticks = Math.round((over.end - over.start) * TICKS_PER_BEAT);
         if (path.keys[path.keys.length - 1]!.tick === ticks || !(ticks >= 1))
             continue;
         await tx

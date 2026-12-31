@@ -65,6 +65,7 @@ export {
     adjustAt,
     anchorPlace,
     resolveAdjust,
+    walkBeats,
     EPS_GEOM,
     S_MIN,
     ROUTE_CUBIC_SAMPLES,

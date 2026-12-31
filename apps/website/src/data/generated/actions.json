@@ -2178,6 +2178,16 @@
         "category": "path",
         "bindings": []
     },
+    "rippleMoreInAll": {
+        "label": "More counts in all",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleFewerInAll": {
+        "label": "Fewer counts in all",
+        "category": "path",
+        "bindings": []
+    },
     "rippleLeaveLater": {
         "label": "Leave a count later",
         "category": "path",

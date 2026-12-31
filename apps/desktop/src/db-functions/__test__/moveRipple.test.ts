@@ -46,6 +46,7 @@ import { deletePagesWithMoves } from "../pageDelete";
 import { isPageTimeline } from "@/timeline/timelineViewModel";
 import { readStoredTimelineMemberships } from "@/timeline/useTimelineSelectionHost";
 import { drawRoute } from "../timelineRoutes";
+import { setExactPath } from "../timelineExactPaths";
 import { drawGroupRoute } from "../timelineGroupRoutes";
 import { followTrail } from "../timelineTrails";
 import { editPathPoints, redrawPath } from "../timelinePathEdits";
@@ -295,6 +296,242 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
         });
     });
 
+    describe("partway through a count", () => {
+        /** Three performers rippling on page 2, `gap` apart, three counts each */
+        const apart = async (
+            db: DbConnection,
+            marchers: { expectedMarchers: readonly { id: number }[] },
+            gap: number,
+        ) => {
+            const show = await setUp(db);
+            const [a, b, c] = ids(marchers) as [number, number, number];
+            await sendTo(db, show, 2, [a, b, c], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            const from = [a, b, c].map((id) => show.at(id, box.start));
+            const to = [a, b, c].map((id) => show.at(id, box.end));
+            const { timelineId } = await ripple(db, {
+                box,
+                order: [[a], [b], [c]],
+                timing: { start: box.start, gap, counts: 3 },
+            });
+            return { show, box, timelineId, a, b, c, from, to };
+        };
+
+        for (const [gap, name] of [
+            [0.5, "on the ands"],
+            [1 / 3, "in thirds"],
+            [1 / 16, "very quickly"],
+        ] as const)
+            it(`leaves and arrives ${name}, and reads back the same`, async ({
+                db,
+                marchersAndPages,
+            }) => {
+                const { show, box, timelineId, a, b, c, from, to } =
+                    await apart(db, marchersAndPages, gap);
+                for (const [i, id] of [a, b, c].entries()) {
+                    const leave = box.start + i * gap;
+                    close(show.at(id, leave), from[i]!);
+                    close(
+                        show.at(id, leave + 1.5),
+                        between(from[i]!, to[i]!, 0.5),
+                    );
+                    close(show.at(id, leave + 3), to[i]!);
+                }
+                const read = (await readRippleMove(db, timelineId))!;
+                expect(read.gap).toBeCloseTo(gap, 9);
+                expect(read).toMatchObject({
+                    order: [[a], [b], [c]],
+                    counts: 3,
+                });
+                expect(read.end - read.start).toBeCloseTo(3 + 2 * gap, 2);
+                const candidate = (await readRippleCandidates(db, box)).get(b)!;
+                expect(candidate.start).toBeCloseTo(box.start + gap, 9);
+                // Made the same again there is nothing to undo
+                const before = await snapshot(db);
+                await ripple(db, {
+                    box,
+                    order: [[a], [b], [c]],
+                    timing: { start: box.start, gap, counts: 3 },
+                });
+                expect(await snapshot(db)).toEqual(before);
+            });
+
+        it("walks the same after the show is opened again", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, box, a, b, c } = await apart(
+                db,
+                marchersAndPages,
+                0.5,
+            );
+            const walk = () =>
+                [a, b, c].flatMap((id) =>
+                    Array.from({ length: 21 }, (_, i) =>
+                        show.at(id, box.start + i / 4),
+                    ),
+                );
+            const live = walk();
+            stopTimelineResolver();
+            await startTimelineResolver(db);
+            walk().forEach((p, i) => close(p, live[i]!));
+        });
+
+        it("split at a count, changes nobody's walk", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, box, timelineId, a, b, c } = await apart(
+                db,
+                marchersAndPages,
+                0.5,
+            );
+            const walk = () =>
+                [a, b, c].flatMap((id) =>
+                    Array.from({ length: 21 }, (_, i) =>
+                        show.at(id, box.start + i / 4),
+                    ),
+                );
+            const before = walk();
+            for (const beat of [1, 2, 3]) {
+                await splitTimelineAtBeat({
+                    db,
+                    timelineId,
+                    beat: box.start + beat,
+                });
+                await timelineResolverSettled();
+                expect(await violations(db)).toEqual([]);
+                walk().forEach((p, i) => close(p, before[i]!));
+                await performUndo(db);
+                await timelineResolverSettled();
+            }
+        });
+
+        it("keeps the halves as it's dragged, made longer and taken out", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, box, timelineId, b, to } = await apart(
+                db,
+                marchersAndPages,
+                0.5,
+            );
+            const s = box.start;
+            const windowOfB = async () => {
+                const w = (await readRippleMove(db, timelineId))!.windows.get(
+                    b,
+                )!;
+                return [w.start - s, w.end - s];
+            };
+            await shiftTimeline({ db, timelineId, delta: 1 });
+            expect(await windowOfB()).toEqual([1.5, 4.5]);
+            await resizeTimeline({ db, timelineId, start: s + 1, end: s + 6 });
+            expect(await windowOfB()).toEqual([1.5, 5.5]);
+            await removeRipple({ db, timelineId });
+            await timelineResolverSettled();
+            expect(await violations(db)).toEqual([]);
+            close(show.at(b, box.end), to[1]!);
+            expect(
+                (await db.select().from(schema.timeline_assignments).all())
+                    .map((r) => r.path_timing)
+                    .filter((t) => t !== null),
+            ).toEqual([]);
+        });
+
+        it("walks a drawn path from when it leaves, and it can be drawn again", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, box, timelineId, b, from, to } = await apart(
+                db,
+                marchersAndPages,
+                0.5,
+            );
+            for (const y of [to[1]![1], from[1]![1]]) {
+                await drawRoute({
+                    db,
+                    timelineId,
+                    marcherId: b,
+                    points: [{ at: [from[1]![0], y] }],
+                });
+                await timelineResolverSettled();
+                close(show.at(b, box.start + 0.5), from[1]!);
+                close(show.at(b, box.start + 3.5), to[1]!);
+                expect(
+                    await findPathTarget(
+                        db,
+                        useTimelineResolverStore.getState().resolver!,
+                        b,
+                        box.end,
+                    ),
+                ).toMatchObject({
+                    start: box.start + 0.5,
+                    end: box.start + 3.5,
+                });
+            }
+        });
+
+        it("plays an exact path in its own ticks, and the .om file has it as stored", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, box, timelineId, b, from, to } = await apart(
+                db,
+                marchersAndPages,
+                0.5,
+            );
+            // Halfway there after one of its three counts
+            const keys = [
+                { tick: 0, u: 0 },
+                { tick: TICKS_PER_BEAT, u: 0.5 },
+                { tick: 3 * TICKS_PER_BEAT, u: 1 },
+            ];
+            await setExactPath({
+                db,
+                timelineId,
+                marcherId: b,
+                path: {
+                    v: 1,
+                    from: from[1]!,
+                    shapes: [{ kind: "points", points: [to[1]!] }],
+                    keys,
+                },
+            });
+            await timelineResolverSettled();
+            close(show.at(b, box.start + 0.5), from[1]!);
+            close(show.at(b, box.start + 1.5), between(from[1]!, to[1]!, 0.5));
+            close(show.at(b, box.start + 3.5), to[1]!);
+            const om = await toOpenMarchSchema(db);
+            expect(
+                (om.exactPaths ?? [])
+                    .filter((e) => e.marcherId === String(b))
+                    .find(
+                        (e) =>
+                            e.startTick === (box.start + 0.5) * TICKS_PER_BEAT,
+                    )?.path.keys,
+            ).toEqual(keys);
+        });
+
+        it("refuses less than a count to move in", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { box, a } = await apart(db, marchersAndPages, 0.5);
+            await refused(
+                db,
+                () =>
+                    rippleMoves({
+                        db,
+                        box,
+                        windows: new Map([
+                            [a, { start: box.start, end: box.start + 0.5 }],
+                        ]),
+                    }),
+                /for a count or longer/,
+            );
+        });
+    });
+
     describe("rippling again", () => {
         it("turns it round in the same move, keeping its counts", async ({
             db,
@@ -538,7 +775,11 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
                 box,
                 windows: new Map([a, b, c].map((id) => [id, { start, end }])),
             });
-            await refused(db, () => rippleMoves(all(s + 2, s + 2)), /whole/);
+            await refused(
+                db,
+                () => rippleMoves(all(s + 2, s + 2)),
+                /for a count or longer/,
+            );
             await refused(db, () => rippleMoves(all(0, 4)), /before the show/);
             await refused(
                 db,
@@ -1829,6 +2070,32 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
             expect(counts(b)).toContainEqual([0, 4]);
             expect(counts(a)).toContainEqual([gap, gap + 4]);
             expect(counts(c)).toContainEqual([2 * gap, 2 * gap + 4]);
+        });
+
+        it("the .om file has those who leave on the ands leave there, to the tick", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b, c] = ids(marchersAndPages) as [number, number, number];
+            await sendTo(db, show, 2, [a, b, c], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            await ripple(db, {
+                box,
+                order: [[a], [b], [c]],
+                timing: { start: box.start, gap: 0.5, counts: 3 },
+            });
+            const om = await toOpenMarchSchema(db);
+            const walks = (id: number) =>
+                (om.exactPaths ?? [])
+                    .filter((e) => e.marcherId === String(id))
+                    .map((e) => [
+                        e.startTick / TICKS_PER_BEAT - box.start,
+                        e.endTick / TICKS_PER_BEAT - box.start,
+                    ]);
+            expect(walks(a)).toContainEqual([0, 3]);
+            expect(walks(b)).toContainEqual([0.5, 3.5]);
+            expect(walks(c)).toContainEqual([1, 4]);
         });
 
         it("one still walking at the flag learns the spot it is going to", async ({

@@ -29,6 +29,7 @@ import {
     shuffleRipple,
     stepPicked,
     stepRipple,
+    typeRipple,
     writeRippleDraft,
 } from "../rippleCommands";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
@@ -228,6 +229,91 @@ describe("stepping a ripple's counts", () => {
         expect(canStepRipple("together", -1)).toBe(true);
     });
 
+    it("runs as long as the counts apart need, on the ands too", async () => {
+        setRippleTarget(onRipple(1, 9, [1, 2, 3, 4]));
+        expect(shownCounts()).toMatchObject({ inAll: 7, workedOut: "inAll" });
+        stepRipple("gap", -1);
+        expect(shownCounts()).toMatchObject({ gap: 0.5, inAll: 5.5 });
+        await settle();
+        expect(written()).toEqual({
+            1: [1, 5],
+            2: [1.5, 5.5],
+            3: [2, 6],
+            4: [2.5, 6.5],
+        });
+        setRippleTarget(onWindows(1, 9, rippleMoves.mock.lastCall![0].windows));
+        stepRipple("gap", 1);
+        stepRipple("gap", 1);
+        expect(shownCounts()).toMatchObject({ gap: 2, inAll: 10 });
+    });
+
+    it("gets everyone there by the counts in all, whatever else changes, until counts apart are set", async () => {
+        setRippleTarget(onRipple(1, 9, [1, 2, 3, 4, 5]));
+        typeRipple("inAll", 6);
+        expect(shownCounts()).toMatchObject({
+            gap: 0.5,
+            counts: 4,
+            inAll: 6,
+            workedOut: "gap",
+        });
+        await settle();
+        expect(written()[5]).toEqual([3, 7]);
+        // Half a count apart in the show, and still 6 in all while the tool is on
+        setRippleTarget(onWindows(1, 9, rippleMoves.mock.lastCall![0].windows));
+        stepRipple("counts", 1);
+        expect(shownCounts()).toMatchObject({ gap: 0.25, counts: 5, inAll: 6 });
+        // Any longer and they'd all go at once
+        expect(canStepRipple("counts", 1)).toBe(false);
+        stepRipple("counts", -1);
+        stepRipple("together", 1);
+        expect(shownCounts()).toMatchObject({ together: 2, gap: 1, inAll: 6 });
+        stepRipple("gap", 1);
+        expect(shownCounts()).toMatchObject({
+            gap: 2,
+            inAll: 8,
+            workedOut: "inAll",
+        });
+    });
+
+    it("reads a quick ripple back as one that is there by its counts in all", async () => {
+        const quick = rippleWindows(
+            [1, 2, 3, 4, 5, 6, 7].map((id) => [id]),
+            { start: 9, gap: 4 / 6, counts: 4 },
+        );
+        setRippleTarget(onWindows(1, 9, quick));
+        expect(shownCounts()).toMatchObject({ inAll: 8, workedOut: "gap" });
+        stepRipple("together", 1);
+        expect(shownCounts()).toMatchObject({ together: 2, inAll: 8 });
+        stepRipple("inAll", -1);
+        expect(shownCounts()).toMatchObject({ gap: 1, inAll: 7 });
+    });
+
+    it("turns a quick ripple round, still a quick one", async () => {
+        const order = [1, 2, 3, 4, 5, 6, 7].map((id) => [id]);
+        const timing = { start: 9, gap: 4 / 6, counts: 4 };
+        setRippleTarget(onWindows(1, 9, rippleWindows(order, timing)));
+        reverseRipple();
+        expect(shownCounts()).toMatchObject({ inAll: 8, workedOut: "gap" });
+        await settle();
+        expect(rippleMoves.mock.lastCall![0].windows).toEqual(
+            rippleWindows([...order].reverse(), timing),
+        );
+    });
+
+    it("brings a number typed to one it can be", () => {
+        setRippleTarget(onRipple(1, 9, [1, 2, 3]));
+        const typed = (which: Parameters<typeof typeRipple>[0], n: number) => {
+            typeRipple(which, n);
+            return shownCounts()![which];
+        };
+        expect(typed("gap", 1.4)).toBe(1.5);
+        expect(typed("gap", 99)).toBe(16);
+        expect(typed("together", 9)).toBe(3);
+        expect(typed("together", 0)).toBe(1);
+        expect(typed("inAll", 2)).toBe(5);
+        expect(typed("counts", 9)).toBe(4);
+    });
+
     it("shuffles who goes when, as many at a time and as far apart", async () => {
         const ids = [1, 2, 3, 4, 5, 6];
         setRippleTarget(
@@ -244,7 +330,7 @@ describe("stepping a ripple's counts", () => {
             ),
         );
         shuffleRipple(() => 0);
-        expect(shownCounts()).toEqual({ together: 2, gap: 2, counts: 4 });
+        expect(shownCounts()).toMatchObject({ together: 2, gap: 2, counts: 4 });
         await settle();
         const now = written();
         expect(Object.keys(now).map(Number)).toEqual(ids);
@@ -359,7 +445,7 @@ describe("pulling the box", () => {
         expect(select).toHaveBeenLastCalledWith([5, 2, 7]);
         await asWritten([5, 2, 7]);
         expect(shownThread()).toEqual({ order: [5, 2, 7], suggested: false });
-        expect(shownCounts()).toEqual({ together: 1, gap: 1, counts: 4 });
+        expect(shownCounts()).toMatchObject({ together: 1, gap: 1, counts: 4 });
         rippleMoves.mockClear();
         await rippleByThread([3], select);
         expect(rippleMoves).not.toHaveBeenCalled();
@@ -496,7 +582,11 @@ describe("pulling the box", () => {
             ]),
         );
         setRippleTarget(onWindows(1, 9, uneven));
-        expect(shownCounts()).toEqual({ together: null, gap: null, counts: 4 });
+        expect(shownCounts()).toMatchObject({
+            together: null,
+            gap: null,
+            counts: 4,
+        });
         stepRipple("counts", 1);
         expect(shownCounts()).toMatchObject({ gap: null, counts: 5 });
         await settle();

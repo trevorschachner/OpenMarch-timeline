@@ -15,6 +15,7 @@ import type {
     TransitionRow,
     XY,
 } from "@openmarch/core";
+import { TICKS_PER_BEAT, walkBeats } from "@openmarch/core";
 import {
     asc,
     getTableColumns,
@@ -126,18 +127,94 @@ export const laneFromRow = (row: LaneDbRow): LaneRow => ({
 
 /**
  * `timeline_assignments.path_timing` of a row that walks its whole path in its own counts (ADR
- * 0017 §6, spec R-5′): it leaves on its start and arrives on its end.
+ * 0017 §6, spec R-5′): it leaves on its start and arrives on its end. With `late` or `early` it does
+ * so partway through a count (R-5″, `storedWalk`).
  */
 export const WHOLE_PATH_TIMING = JSON.stringify({ join: "whole" });
 
-/** Whether a stored `path_timing` is one (`WHOLE_PATH_TIMING`), in SQL: 1 or 0 */
+interface PathTiming {
+    readonly join?: unknown;
+    /** Ticks after the row's start that it leaves, and before its end that it arrives */
+    readonly late?: number;
+    readonly early?: number;
+}
+
+const readTiming = (pathTiming: string | null): PathTiming | null =>
+    pathTiming === null ? null : (JSON.parse(pathTiming) as PathTiming | null);
+
+/** Whether a stored `path_timing` is a whole row's (`WHOLE_PATH_TIMING`), in SQL: 1 or 0 */
 export const wholeTimingSql = (pathTiming: SQLWrapper): SQL<number> =>
     sql<number>`coalesce(json_extract(${pathTiming}, '$.join') = 'whole', 0)`;
 
-/** Whether a stored `path_timing` is one (`WHOLE_PATH_TIMING`) */
+/** Whether a stored `path_timing` is a whole row's (`WHOLE_PATH_TIMING`) */
 export const isWholeTiming = (pathTiming: string | null): boolean =>
-    pathTiming !== null &&
-    (JSON.parse(pathTiming) as { join?: unknown } | null)?.join === "whole";
+    readTiming(pathTiming)?.join === "whole";
+
+/** How far into its row a whole row's performer leaves and arrives, in ticks (R-5″) */
+const offCounts = (
+    pathTiming: string | null,
+): { late?: number; early?: number } => {
+    const { late, early } = readTiming(pathTiming) ?? {};
+    return { ...(late ? { late } : {}), ...(early ? { early } : {}) };
+};
+
+const wholeTiming = (late: number, early: number): string =>
+    JSON.stringify({
+        join: "whole",
+        ...(late > 0 ? { late } : {}),
+        ...(early > 0 ? { early } : {}),
+    });
+
+/**
+ * What stores a walk of its own over `[start, end)`, which may begin and end partway through a count
+ * (R-5″): the whole counts it touches, and how far into them it leaves and arrives.
+ */
+export function storedWalk({
+    start,
+    end,
+}: {
+    readonly start: number;
+    readonly end: number;
+}): Pick<AssignmentDbRow, "start_beat" | "end_beat"> & { path_timing: string } {
+    const from = Math.round(start * TICKS_PER_BEAT);
+    const to = Math.round(end * TICKS_PER_BEAT);
+    const start_beat = Math.floor(from / TICKS_PER_BEAT);
+    const end_beat = Math.ceil(to / TICKS_PER_BEAT);
+    return {
+        start_beat,
+        end_beat,
+        path_timing: wholeTiming(
+            from - start_beat * TICKS_PER_BEAT,
+            end_beat * TICKS_PER_BEAT - to,
+        ),
+    };
+}
+
+/**
+ * `pathTiming` for the part of its row from or up to a cut on a count: it leaves partway through a
+ * count only where the row did, and so for arriving.
+ */
+export const cutTiming = (
+    pathTiming: string | null,
+    keeps: { readonly start: boolean; readonly end: boolean },
+): string | null => {
+    if (!isWholeTiming(pathTiming)) return pathTiming;
+    const { late = 0, early = 0 } = offCounts(pathTiming);
+    return wholeTiming(keeps.start ? late : 0, keeps.end ? early : 0);
+};
+
+type TimedDbRow = Pick<
+    AssignmentDbRow,
+    "start_beat" | "end_beat" | "path_timing"
+>;
+
+/** The beats a whole row's performer leaves and arrives on, partway through a count too (R-5″) */
+export const ownWalk = (row: TimedDbRow): { start: number; end: number } =>
+    walkBeats({
+        start: row.start_beat,
+        end: row.end_beat,
+        ...offCounts(row.path_timing),
+    });
 
 /**
  * The beats a row's performer walks its path over: its own when it is on its own counts (R-5′, a
@@ -145,15 +222,13 @@ export const isWholeTiming = (pathTiming: string | null): boolean =>
  * spot from the last.
  */
 export const walkedOver = (
-    row: Pick<AssignmentDbRow, "start_beat" | "end_beat" | "path_timing">,
+    row: TimedDbRow,
     transition: Pick<TransitionDbRow, "start_beat" | "end_beat" | "path_style">,
-): { start: number; end: number } => {
-    const own =
-        isWholeTiming(row.path_timing) &&
-        transition.path_style !== "follow_the_leader";
-    const { start_beat: start, end_beat: end } = own ? row : transition;
-    return { start, end };
-};
+): { start: number; end: number } =>
+    isWholeTiming(row.path_timing) &&
+    transition.path_style !== "follow_the_leader"
+        ? ownWalk(row)
+        : { start: transition.start_beat, end: transition.end_beat };
 
 export const assignmentFromRow = (row: AssignmentDbRow): AssignmentRow => ({
     id: row.id,
@@ -163,7 +238,9 @@ export const assignmentFromRow = (row: AssignmentDbRow): AssignmentRow => ({
     start: row.start_beat,
     end: row.end_beat,
     layer: row.layer,
-    ...(isWholeTiming(row.path_timing) ? { whole: true } : {}),
+    ...(isWholeTiming(row.path_timing)
+        ? { whole: true, ...offCounts(row.path_timing) }
+        : {}),
 });
 
 export const slotDestinationFromRow = (

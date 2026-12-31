@@ -190,6 +190,10 @@ route's `to`. It reads only the lane's own destination, so the lane never reads 
 - **A whole row's counts are its own.** It leaves on `start_beat` and arrives on `end_beat` (spec
   R-5′). `counts` would say the same thing twice, and the two could disagree. An early arrival is a
   shorter row and a hold after it, which the resolver already does.
+- **Partway through a count** (amended 2026-12-31): a quick ripple, or one on the ands, adds `late`
+  and `early`, how far into its first count a performer leaves and before the end of its last it
+  arrives, in ticks (spec R-5″). `start_beat` and `end_beat` stay whole, as everything that reads
+  ranges needs them.
 - **It applies to every row that isn't following the leader**, with or without a lane, because a
   ripple is mostly straight walks.
 - **Nothing else about a ripple is stored.** Its order, counts apart and counts each are read back

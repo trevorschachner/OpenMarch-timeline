@@ -2085,6 +2085,20 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         hiddenFromPalette: true,
     },
+    rippleMoreInAll: {
+        labelKey: "actions.ripple.moreInAll",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleFewerInAll: {
+        labelKey: "actions.ripple.fewerInAll",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
     rippleLeaveLater: {
         labelKey: "actions.ripple.leaveLater",
         category: "path",

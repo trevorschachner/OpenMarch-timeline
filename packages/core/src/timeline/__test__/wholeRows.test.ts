@@ -219,6 +219,106 @@ describe("R-5′: whole rows", () => {
     });
 });
 
+describe("R-5″: leaving and arriving partway through a count", () => {
+    /** One marcher over [2, 7), leaving on the and of 2 and arriving on the and of 6 */
+    const andCounts = () => {
+        const db = rippleShow(1, { start: 2, travel: 5 });
+        Object.assign(db.assignments[0]!, { late: 240, early: 240 });
+        return db;
+    };
+
+    it("stands until it leaves, walks its counts, and stands from when it arrives", () => {
+        const db = andCounts();
+        const r = createCachedResolver(db);
+        expect(
+            [2, 2.5, 3.5, 4.5, 6.5, 6.75, 7, 9].map((b) => y(r, 1, b)),
+        ).toEqual([0, 0, 10, 20, 40, 40, 40, 40]);
+        expectAgrees(r, db);
+        expect(r.diagnostics()).toEqual([]);
+    });
+
+    it("a line of 64 leaves one after another inside 8 counts", () => {
+        const db = rippleShow(64, { travel: 4 });
+        db.transitions[1]!.end = 8;
+        db.assignments = db.assignments.map((a, i) => {
+            const ticks = Math.round((i * 4 * TICKS_PER_BEAT) / 63);
+            const start = Math.floor(ticks / TICKS_PER_BEAT);
+            const late = ticks % TICKS_PER_BEAT;
+            return {
+                ...a,
+                start,
+                end: start + 4 + (late ? 1 : 0),
+                ...(late ? { late, early: TICKS_PER_BEAT - late } : {}),
+            };
+        });
+        const r = createCachedResolver(db);
+        const at2 = db.marchers.map((m) => y(r, m.id, 2));
+        // Nobody level with the next while they go, and everyone there by the end of 8
+        for (let i = 1; i < 32; i++) expect(at2[i]!).toBeLessThan(at2[i - 1]!);
+        expect(db.marchers.map((m) => y(r, m.id, 8))).toEqual(
+            db.marchers.map(() => 40),
+        );
+        expectAgrees(r, db);
+    });
+
+    it("what is drawn and exported waits and walks as it plays", () => {
+        const db = andCounts();
+        const r = createCachedResolver(db);
+        const { segments } = walkedPath(db, r, 1, 0, 9);
+        expect(segments).toHaveLength(1);
+        expect(segments[0]).toMatchObject({ start: 2.5, end: 6.5 });
+        const [move] = exactPathsOf(db, r);
+        expect(move).toMatchObject({ start: 2.5, end: 6.5 });
+        const player = exactPlayer(move!.path);
+        for (let b = 2.5; b <= 6.5; b += 0.25)
+            expect(
+                player.pointAt((b - move!.start) * TICKS_PER_BEAT)[1],
+            ).toBeCloseTo(y(r, 1, b), 6);
+    });
+
+    it("one squeezed until nothing is left of its walk takes all its counts", () => {
+        const db = rippleShow(1, { start: 2, travel: 1 });
+        Object.assign(db.assignments[0]!, { late: 240, early: 240 });
+        const r = createCachedResolver(db);
+        expect([2, 2.5, 3].map((b) => y(r, 1, b))).toEqual([0, 20, 40]);
+        expectAgrees(r, db);
+    });
+
+    it("is read from the change log", () => {
+        const db = rippleShow(2);
+        const r = createCachedResolver(db);
+        r.warmAll();
+        const before = { ...db.assignments[1]! };
+        const after: AssignmentRow = {
+            ...before,
+            end: 6,
+            late: 240,
+            early: 240,
+        };
+        db.assignments[1] = after;
+        db.transitions[1]!.end = 6;
+        const image = (x: AssignmentRow) => ({
+            ...x,
+            whole: 1,
+            late: x.late ?? 0,
+            early: x.early ?? 0,
+        });
+        r.notify({
+            changes: [
+                {
+                    table: "assignments",
+                    rowId: after.id,
+                    before: image(before),
+                    after: image(after),
+                },
+            ],
+        });
+        expect(y(r, 2, 1.5)).toBe(0);
+        expect(y(r, 2, 3.5)).toBe(20);
+        expectAgrees(r, db);
+    });
+});
+
 describe("R-5′: exact paths and drawn paths", () => {
     it("the exported walk starts and ends on the marcher's own counts", () => {
         const db = rippleShow(8, { start: 1 });
@@ -234,7 +334,11 @@ describe("R-5′: exact paths and drawn paths", () => {
             for (let seed = from; seed < from + 8; seed++) {
                 const { db } = makeWorld(seed, false);
                 const R = mulberry32(seed);
-                for (const a of db.assignments) if (R() < 0.6) a.whole = true;
+                for (const a of db.assignments) {
+                    if (R() < 0.6) a.whole = true;
+                    if (R() < 0.5) a.late = Math.floor(R() * TICKS_PER_BEAT);
+                    if (R() < 0.5) a.early = Math.floor(R() * TICKS_PER_BEAT);
+                }
                 const r = createCachedResolver(db);
                 expectAgrees(r, db);
                 for (const m of exactPathsOf(db, r)) {

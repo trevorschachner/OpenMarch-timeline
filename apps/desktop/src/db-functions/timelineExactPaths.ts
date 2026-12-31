@@ -25,7 +25,7 @@ import {
     type ExactPath,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { isWholeTiming, readTimelineTables } from "@/timeline/timelineRows";
+import { readTimelineTables, walkedOver } from "@/timeline/timelineRows";
 import type { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { assertValid, mapDbErrors, refuse } from "./timelineErrors";
@@ -116,12 +116,11 @@ export async function setExactPathInTransaction({
         .some((s) => s.assignmentId === row.id && s.kind === "founding");
     if (!founding)
         refuse(routeRefusal.takenOverAtStart(await marcherName(tx, marcherId)));
+    // A performer on its own counts (R-5′) walks it in those
+    const over = walkedOver(row, transition);
     refuseBadExactPath(
         path,
-        // A performer on its own counts (R-5′) walks it in those
-        (isWholeTiming(row.path_timing)
-            ? row.end_beat - row.start_beat
-            : transition.end_beat - transition.start_beat) * TICKS_PER_BEAT,
+        Math.round((over.end - over.start) * TICKS_PER_BEAT),
     );
     const geometry = exactRouteGeometry(path);
     assertValid(validateRouteGeometry(geometry), "route");

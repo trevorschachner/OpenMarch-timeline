@@ -1461,9 +1461,20 @@ from it. The spec still wins on the model; this file decides presentation.
     copy of it _(default)_. Follow is refused, since a line on a trail leaves with the page.
   - **They always leave evenly**, however fast it is drawn (project owner, 2026-12-30). Timing them by
     the pace of the drag was built and taken out: it wasn't clear what it was for.
-  - **Three numbers.** After the pull the bar has **at a time**, **counts apart** (1) and **counts
-    each** (4) _(defaults)_, **Turn the ripple around**, **Shuffle**, **Remove ripple** and
-    **Done**. Each performer's dot shows the count of the page it leaves on. Presses
+  - **As long as it needs, or done in time (project owner, 2026-12-31).** Two ways to say how long a
+    ripple is. Set **counts apart** and it takes the counts it needs, past the flag too: none, a half
+    ("1 and 2 and", for slow tempos), then whole counts _(default)_. Set **counts in all** and
+    everyone has arrived by then, counted from the first one leaving _(default: arrived, not only
+    left)_, however many there are: how far apart they leave is worked out, to the tick, such as 1/16
+    of a count for 65 performers moving 4 counts in 8. That one then holds while the others, the
+    order or who is in it change, until counts apart are set again. The one that is worked out is
+    gray. A number can be typed over.
+    Which one was set isn't stored: opened again, a ripple whose counts apart aren't halves or whole
+    counts holds its counts in all, and any other its counts apart _(default)_.
+  - **Four numbers.** After the pull the bar has **at a time**, **counts apart** (1), **counts
+    each** (4) and **counts in all** _(defaults)_, **Turn the ripple around**, **Shuffle**, **Remove ripple** and
+    **Done**. Each performer's dot shows the count of the page it leaves on: "2&" halfway from 2 to
+    3, and the count it is in the middle of anywhere else between them. Presses
     show at once and are written together shortly after the last one, as one undo step.
   - **The bar is beside the marchers (project owner, 2026-12-28),** as a shape's is beside the shape:
     clear of the box, its knob, everyone on the field and the spots these ones go to, where there is
@@ -1498,7 +1509,7 @@ from it. The spec still wins on the model; this file decides presentation.
   - **Counts as taught** (project owner): leave on 1, arrive on X. A performer leaving with the page
     and moving 4 counts leaves on 1 and arrives on 5.
   - **What it is.** Its performers leave the page's move for a move of their own, one clip, whose
-    rows walk their whole path in their own counts (spec R-5′, ADR 0017 §6). Nothing else is stored.
+    rows walk their whole path in their own counts (spec R-5′, R-5″, ADR 0017 §6). Nothing else is stored.
     Rippling performers of several moves gathers them into one. Pulling again keeps the counts and
     changes the order. **Remove ripple** puts everyone back in the page's move.
   - **It may run past the page's flag**, and start before the page. Nobody is cut short: a ripple

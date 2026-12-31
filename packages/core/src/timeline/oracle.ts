@@ -13,7 +13,6 @@
  */
 import {
     adjustDiagnostics,
-    arrivalBeat,
     classifySpan,
     clamp01,
     ftlDestPath,
@@ -24,6 +23,8 @@ import {
     groupSchedule,
     isWhole,
     lerp,
+    partWalk,
+    progressBeats,
     makeTrail,
     makeAlongTrail,
     alongEnds,
@@ -150,7 +151,8 @@ export function createOracle(db: TimelineSnapshot): Oracle {
             );
         }
         // R-5, R-5′
-        const p = clamp01((b - sp.start) / (arrivalBeat(sp.row, t) - sp.start));
+        const { from, to } = progressBeats(sp.row, t, sp.start);
+        const p = clamp01((b - from) / (to - from));
         const o = origin(sp);
         if (t.style === "follow_the_leader") {
             // R-11
@@ -316,7 +318,7 @@ export function createOracle(db: TimelineSnapshot): Oracle {
         transitionId: sp.row?.transition ?? null,
         slot: sp.row?.slot ?? null,
         ...(sp.row && isWhole(sp.row, T(sp.row.transition).style)
-            ? { whole: true as const }
+            ? { whole: true as const, ...partWalk(sp.row) }
             : {}),
     });
 

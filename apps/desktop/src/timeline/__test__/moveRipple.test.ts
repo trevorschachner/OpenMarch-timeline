@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
     countOn,
+    countSaid,
+    countsSaid,
+    gapWithin,
+    nextGap,
     missedArrival,
     readRipple,
     ripplePages,
@@ -46,7 +50,89 @@ describe("counts as they are taught", () => {
     });
 });
 
+describe("counts apart", () => {
+    it("steps by halves up to one, then by counts, from wherever it is", () => {
+        const ladder = (from: number, by: 1 | -1) => {
+            const out = [];
+            for (let g = from, i = 0; i < 5; i++)
+                out.push((g = nextGap(g, by)));
+            return out;
+        };
+        expect(ladder(0, 1)).toEqual([0.5, 1, 2, 3, 4]);
+        expect(ladder(3, -1)).toEqual([2, 1, 0.5, 0, 0]);
+        expect([nextGap(1 / 16, 1), nextGap(1 / 16, -1)]).toEqual([0.5, 0]);
+        expect([nextGap(1.3, 1), nextGap(1.3, -1)]).toEqual([2, 1]);
+        expect([nextGap(0.7, 1), nextGap(0.7, -1)]).toEqual([1, 0.5]);
+    });
+
+    it("are what gets everyone there within the counts in all", () => {
+        // 65 one by one, 4 counts each, all there 8 counts after the first leaves
+        const gap = gapWithin(8, { counts: 4, groups: 65 });
+        expect(gap).toBe(1 / 16);
+        const windows = [
+            ...rippleWindows(
+                Array.from({ length: 65 }, (_, i) => [i]),
+                { start: 9, gap, counts: 4 },
+            ).values(),
+        ];
+        expect(Math.max(...windows.map((w) => w.end))).toBe(17);
+        expect(gapWithin(3, { counts: 4, groups: 5 })).toBe(0);
+    });
+
+    it("are said in halves, and roughly when they are small", () => {
+        expect(
+            [
+                0,
+                0.5,
+                1,
+                1.5,
+                7.5,
+                1 / 16,
+                4 / 63,
+                1 / 3,
+                2 / 7,
+                2 / 3,
+                4 / 3,
+            ].map(countsSaid),
+        ).toEqual([
+            "0",
+            "½",
+            "1",
+            "1½",
+            "7½",
+            "1/16",
+            "1/16",
+            "1/3",
+            "0.3",
+            "0.7",
+            "1.3",
+        ]);
+        expect([1, 1.5, 1.25, 12.5].map(countSaid)).toEqual([
+            "1",
+            "1&",
+            "1",
+            "12&",
+        ]);
+    });
+});
+
 describe("readRipple", () => {
+    it.each([1 / 2, 1 / 3, 4 / 63, 4 / 3])(
+        "reads %d counts apart back, though kept to the tick",
+        (gap) => {
+            const rows = [
+                ...rippleWindows(
+                    Array.from({ length: 64 }, (_, i) => [i]),
+                    { start: 9, gap, counts: 4 },
+                ),
+            ].map(([marcherId, w]) => ({ marcherId, ...w }));
+            const read = readRipple(rows)!;
+            expect(read.gap).toBeCloseTo(gap, 4);
+            expect(read.counts).toBe(4);
+            expect(read.order).toHaveLength(64);
+        },
+    );
+
     it("reads the counts apart and each back from the rows", () => {
         const timing = { start: 9, gap: 2, counts: 5 };
         const windows = rippleWindows([[3], [1, 2]], timing);

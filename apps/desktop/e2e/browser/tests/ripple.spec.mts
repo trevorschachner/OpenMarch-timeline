@@ -42,8 +42,11 @@ test.use({
 
 /** Each performer's counts on Page 2, from its first, in the order of their ids */
 const counts = async (show: Show) => {
+    // In the middle of a count too (spec R-5″), as ticks of 480 to one
     const rows = await show.query<{ id: number; s: number; e: number }>(
-        `SELECT a.marcher_id AS id, a.start_beat AS s, a.end_beat AS e
+        `SELECT a.marcher_id AS id,
+            a.start_beat + coalesce(json_extract(a.path_timing, '$.late'), 0) / 480.0 AS s,
+            a.end_beat - coalesce(json_extract(a.path_timing, '$.early'), 0) / 480.0 AS e
          FROM timeline_assignments a
          WHERE a.path_timing IS NOT NULL ORDER BY a.marcher_id`,
     );
@@ -152,6 +155,79 @@ test("change: a box pulled across a line sends it off one count after another; t
     await page.getByTestId("ripple-done").click();
     await expect(page.getByTestId("ripple-bar")).toHaveCount(0);
     expect(await selectedDrillNumbers(page)).toHaveLength(LINE.length);
+});
+
+test("change: on the ands it takes the counts it needs, and with a number typed for the counts in all everyone is there by then", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-hint")).toBeVisible();
+    await rippleRight(page);
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    await expect(page.getByTestId("ripple-in-all")).toContainText(
+        /11\s*counts in all/,
+    );
+
+    // Half a count apart: 1 and 2 and
+    await page.getByTestId("ripple-gap-less").click();
+    await expect(page.getByTestId("ripple-gap")).toContainText(
+        /½\s*count apart/,
+    );
+    await expect.poll(() => counts(show)).toEqual(rippled(0.5, 4));
+    await played(page);
+    await expect(page.getByTestId("ripple-in-all")).toContainText("7½");
+    await expect(page.getByTestId("ripple-count")).toHaveText([
+        "1",
+        "1&",
+        "2",
+        "2&",
+        "3",
+        "3&",
+        "4",
+        "4&",
+    ]);
+
+    // All there in 6: Enter keeps the number, and Ripple stays on
+    const type = async (which: string, text: string) => {
+        await page.getByTestId(`ripple-${which}-value`).click();
+        await page.getByTestId(`ripple-${which}-value-input`).fill(text);
+        await page.keyboard.press("Enter");
+    };
+    await type("in-all", "6");
+    const arriveBy = (windows: number[][], last: number) => {
+        expect(windows[0]).toEqual([0, 4]);
+        expect(Math.max(...windows.map((w) => w[1]!))).toBe(last);
+        const leave = windows.map((w) => w[0]!);
+        for (let i = 1; i < leave.length; i++)
+            expect(leave[i]! - leave[i - 1]!).toBeCloseTo((last - 4) / 7, 2);
+    };
+    await expect(async () => arriveBy(await counts(show), 6)).toPass();
+    await expect(page.getByTestId("ripple-gap")).toContainText("0.3");
+    await expect(clip(page)).toContainText("Ripple, 6 counts");
+
+    // It holds as they go by twos, till counts apart are set
+    await page.getByTestId("ripple-together-more").click();
+    await expect(page.getByTestId("ripple-in-all")).toContainText("6");
+    await expect(page.getByTestId("ripple-gap")).toContainText("0.7");
+    await page.getByTestId("ripple-gap-more").click();
+    await expect(page.getByTestId("ripple-in-all")).toContainText("7");
+    await expect
+        .poll(() => counts(show))
+        .toEqual(
+            LINE.map((_, i) => [Math.floor(i / 2), Math.floor(i / 2) + 4]),
+        );
+
+    // Escape in the box leaves the number, and the tool, as they were
+    await page.getByTestId("ripple-in-all-value").click();
+    await page.keyboard.type("20");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("ripple-in-all")).toContainText("7");
+    await expect(page.getByTestId("ripple-bar")).toBeVisible();
 });
 
 test("on a page where nobody moves the bar says so, rather than how to draw a ripple", async ({

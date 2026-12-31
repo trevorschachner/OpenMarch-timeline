@@ -7,6 +7,7 @@ import {
     useEffect,
     useMemo,
     useRef,
+    useState,
     useSyncExternalStore,
     type ReactNode,
     type RefObject,
@@ -45,11 +46,12 @@ import {
     useFieldViewStore,
     type MaybeTurnedView,
 } from "@/field/three/fieldView";
+import { Tip } from "@/components/ui/Tip";
 import type { FieldMarchers } from "@/field/three/fieldMarchers";
 import { runAction } from "@/shortcuts/registry";
 import type { ActionId } from "@/shortcuts/definitions";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
-import { countOn } from "@/timeline/moveRipple";
+import { countOn, countSaid, countsSaid } from "@/timeline/moveRipple";
 import {
     aboutAt,
     editWindow,
@@ -78,6 +80,8 @@ import {
     shownSuggestion,
     suggestedWindows,
     threadedRipple,
+    typeRipple,
+    type RippleCount,
 } from "./rippleCommands";
 import { selectById } from "./rippleSelect";
 import { idsToSweep } from "@/pathways/marcherOrderStore";
@@ -187,7 +191,7 @@ export function RippleOverlay({
         const placed: { id: number; x: number; y: number; text: string }[] = [];
         for (const [id, p] of marchers.drawn([...beats.keys()])) {
             const at = fieldToElement(view, p.x, p.y);
-            const text = String(countOn(beats.get(id)!, boxes));
+            const text = countSaid(countOn(beats.get(id)!, boxes));
             // Too close together to read: the first of them speaks for the rest
             if (
                 !placed.some(
@@ -753,56 +757,78 @@ function Drawing() {
     );
 }
 
+/**
+ * A whole ripple's numbers. Set how far apart they leave, and it takes the counts it needs; set the
+ * counts in all, and how far apart follows, the one that follows in gray.
+ */
 function WholeCounts({
     counts,
 }: {
     counts: NonNullable<ReturnType<typeof shownCounts>>;
 }) {
     const { t } = useTranslate();
+    const said = (which: RippleCount) => {
+        const n = counts[which];
+        return {
+            value: n === null ? null : countsSaid(n),
+            canLess: canStepRipple(which, -1),
+            canMore: canStepRipple(which, 1),
+            follows: counts.workedOut === which,
+            onType: (typed: number) => typeRipple(which, typed),
+        };
+    };
     return (
         <>
             <Stepper
-                value={counts.together}
+                {...said("together")}
                 less="rippleFewerTogether"
                 more="rippleMoreTogether"
                 lessLabel={t("actions.ripple.fewerTogether")}
                 moreLabel={t("actions.ripple.moreTogether")}
-                canLess={canStepRipple("together", -1)}
-                canMore={canStepRipple("together", 1)}
                 testId="ripple-together"
             >
                 <T keyName="ripple.atATime" />
             </Stepper>
             <Divider />
             <Stepper
-                value={counts.gap}
+                {...said("gap")}
                 less="rippleLessApart"
                 more="rippleMoreApart"
                 lessLabel={t("actions.ripple.lessApart")}
                 moreLabel={t("actions.ripple.moreApart")}
-                canLess={canStepRipple("gap", -1)}
-                canMore={canStepRipple("gap", 1)}
                 testId="ripple-gap"
             >
                 <T
                     keyName="ripple.countsApart"
-                    params={{ count: counts.gap ?? 2 }}
+                    params={{ count: apart(counts.gap) }}
                 />
             </Stepper>
             <Divider />
             <Stepper
-                value={counts.counts}
+                {...said("counts")}
                 less="rippleFewerCounts"
                 more="rippleMoreCounts"
                 lessLabel={t("actions.ripple.fewerCounts")}
                 moreLabel={t("actions.ripple.moreCounts")}
-                canLess={canStepRipple("counts", -1)}
-                canMore={canStepRipple("counts", 1)}
                 testId="ripple-counts"
             >
                 <T
                     keyName="ripple.countsEach"
                     params={{ count: counts.counts ?? 2 }}
+                />
+            </Stepper>
+            <Divider />
+            <Stepper
+                {...said("inAll")}
+                less="rippleFewerInAll"
+                more="rippleMoreInAll"
+                lessLabel={t("actions.ripple.fewerInAll")}
+                moreLabel={t("actions.ripple.moreInAll")}
+                testId="ripple-in-all"
+            >
+                <T
+                    keyName="ripple.countsInAll"
+                    params={{ count: counts.inAll ?? 2 }}
                 />
             </Stepper>
             <Divider />
@@ -890,7 +916,7 @@ function PickedCounts({
             )}
             {!hint && <Divider />}
             <Stepper
-                value={picked.leave}
+                value={picked.leave === null ? null : countSaid(picked.leave)}
                 less="rippleLeaveSooner"
                 more="rippleLeaveLater"
                 lessLabel={t("actions.ripple.leaveSooner")}
@@ -904,7 +930,7 @@ function PickedCounts({
             </Stepper>
             <Divider />
             <Stepper
-                value={picked.arrive}
+                value={picked.arrive === null ? null : countSaid(picked.arrive)}
                 less="rippleArriveSooner"
                 more="rippleArriveLater"
                 lessLabel={t("actions.ripple.arriveSooner")}
@@ -956,6 +982,10 @@ function RemoveButton({ label }: { label: string }) {
     );
 }
 
+/** Half a count apart is one count's part, as one count is: "½ count apart" */
+const apart = (gap: number | null): number =>
+    gap !== null && gap > 0 && gap <= 1 ? 1 : (gap ?? 2);
+
 /** One count with − and + round it, and what it counts */
 function Stepper({
     value,
@@ -967,10 +997,12 @@ function Stepper({
     canMore,
     testId,
     labelFirst = false,
+    follows = false,
+    onType,
     children,
 }: {
-    /** `null`: they differ */
-    value: number | null;
+    /** As it's said; `null`: they differ */
+    value: string | null;
     less: ActionId;
     more: ActionId;
     lessLabel: string;
@@ -979,6 +1011,10 @@ function Stepper({
     canMore: boolean;
     testId: string;
     labelFirst?: boolean;
+    /** It follows from another number, which is the one that holds */
+    follows?: boolean;
+    /** Takes a number typed in its place */
+    onType?: (typed: number) => void;
     children: ReactNode;
 }) {
     return (
@@ -993,9 +1029,12 @@ function Stepper({
             >
                 <MinusIcon size={14} />
             </IconButton>
-            <output className="min-w-16 text-center tabular-nums">
-                {value ?? "–"}
-            </output>
+            <Count
+                value={value ?? "–"}
+                className={follows ? "text-text-subtitle" : undefined}
+                onType={canLess || canMore ? onType : undefined}
+                testId={`${testId}-value`}
+            />
             <IconButton
                 label={moreLabel}
                 disabled={!canMore}
@@ -1007,5 +1046,81 @@ function Stepper({
             </IconButton>
             {!labelFirst && <span className="pl-2">{children}</span>}
         </span>
+    );
+}
+
+/** The number typed, "½" and "1½" too; `null` when it's none */
+export function typedCount(text: string): number | null {
+    const [, whole, half] = /^(\d*(?:[.,]\d+)?)(½|\s*1\/2)?$/.exec(
+        text.trim(),
+    ) ?? [null, "", undefined];
+    if (!whole && !half) return null;
+    return Number((whole || "0").replace(",", ".")) + (half ? 0.5 : 0);
+}
+
+/** A stepper's number, which a click makes a box to type another in */
+function Count({
+    value,
+    className = "",
+    onType,
+    testId,
+}: {
+    value: string;
+    className?: string;
+    onType?: (typed: number) => void;
+    testId: string;
+}) {
+    const { t } = useTranslate();
+    const [draft, setDraft] = useState<string | null>(null);
+    /** Kept or dropped: its box going away blurs it too */
+    const over = useRef(false);
+    const size = "min-w-16 text-center tabular-nums";
+    if (!onType)
+        return (
+            <output className={`${size} ${className}`} data-testid={testId}>
+                {value}
+            </output>
+        );
+    if (draft === null)
+        return (
+            <Tip label={t("ripple.typeCount")}>
+                <button
+                    type="button"
+                    className={`${size} ${className} ${TOUCH} rounded-4 hover:text-accent min-h-24 cursor-text`}
+                    onClick={() => {
+                        over.current = false;
+                        setDraft(value === "–" ? "" : value);
+                    }}
+                    data-testid={testId}
+                >
+                    {value}
+                </button>
+            </Tip>
+        );
+    const leave = (keep: boolean) => {
+        if (over.current) return;
+        over.current = true;
+        const typed = keep && draft !== value ? typedCount(draft) : null;
+        setDraft(null);
+        if (typed !== null) onType(typed);
+    };
+    return (
+        <input
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+            value={draft}
+            onChange={(e) => setDraft(e.currentTarget.value)}
+            onBlur={() => leave(true)}
+            onKeyDown={(e) => {
+                // Its keys are its own: Enter keeps the number and doesn't also put the tool away
+                e.stopPropagation();
+                if (e.key === "Enter") leave(true);
+                else if (e.key === "Escape") leave(false);
+            }}
+            inputMode="decimal"
+            aria-label={t("ripple.typeCount")}
+            className="rounded-4 border-stroke bg-fg-1 touch:min-h-44 w-40 border px-4 py-2 text-center tabular-nums"
+            data-testid={`${testId}-input`}
+        />
     );
 }

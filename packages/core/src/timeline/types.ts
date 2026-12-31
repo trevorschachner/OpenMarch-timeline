@@ -34,6 +34,11 @@ export interface SpanInfo {
      * `assignmentEnd`, not to the transition's end. Absent otherwise, and on follow-the-leader.
      */
     whole?: true;
+    /**
+     * Set with `whole` when it leaves or arrives partway through a count (R-5″): the beats its walk
+     * is over, inside its row. It stands still for the rest of the row.
+     */
+    walk?: { readonly start: Beat; readonly end: Beat };
 }
 
 export type OrderSource =
@@ -329,6 +334,13 @@ export interface AssignmentRow {
      * not read on a follow-the-leader transition, whose members share one trail.
      */
     whole?: boolean;
+    /**
+     * R-5″: a whole row's marcher leaves this long after `start` and arrives this long before
+     * `end`, in ticks (480 to a count, each less than a count). Absent or 0: on the count. Read
+     * through `walkBeats`, and not read on a row that isn't whole.
+     */
+    late?: number;
+    early?: number;
 }
 
 /** The post-commit state the resolver reads. */
