@@ -1583,10 +1583,12 @@ from it. The spec still wins on the model; this file decides presentation.
     are taught as that page's. Only moving the ripple does that, since deleting that page would then
     delete the ripple. After any other edit that would _(default)_:
     - With the first ones taken out, cleared off the page or deleted from the show, those left close
-      up: they leave from when the first did. Not when one of them is locked.
+      up: they leave from when the first did. Not when one of them is locked, or when the ripple
+      before would then keep one from their spot.
     - When the first ones are rippled again, those left stay in the same ripple with their counts.
     - Anything else is refused, and names both pages: deleting the next page's move under a late
-      ripple, splitting off its last ones, or deleting the flag before it.
+      ripple, splitting it so that its last ones are on their own, or deleting the flag before it.
+      So is leaving the last ones after the show's last page, where they'd be on none.
 
     A page that grew, shrank or was cut in two by a flag is still the same page. It's asked of every
     edit at once (`keepRipplesOnTheirPages` in `transactionWithHistory`).

@@ -290,7 +290,7 @@ interface PageChoice {
 /**
  * Whether performer's move `o` has them on page `box` without their ripple row `r`: it is the page's
  * own, or one that goes on past a flag put inside it; or the row was on its way before the page,
- * and runs into a move there.
+ * and runs into a move there that ends after it, which is where they go next.
  */
 const takes = (
     o: RippleWindow,
@@ -299,7 +299,9 @@ const takes = (
 ): boolean => {
     if (o.start === box.start && o.end >= box.end) return true;
     if (r.start >= box.start || !meet(o, box)) return false;
-    return o.start >= box.start ? meet(o, r) : o.end >= box.end;
+    return o.start >= box.start
+        ? o.start < r.end && o.end > r.end
+        : o.end >= box.end;
 };
 
 /** The pages the performers of a ripple move over, as `ripplePages` weighs them */

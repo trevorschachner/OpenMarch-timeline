@@ -495,9 +495,10 @@ const gatherIntoRipple = async (
     }
     const pages = await readRipplePages(tx);
     for (const timelineId of byMove.keys()) {
-        const page = pages.get(timelineId);
-        if (timelineId === into || !page || page.start === box.start) continue;
-        const left = (await readRippleMove(tx, timelineId))!;
+        if (timelineId === into || pages.get(timelineId)?.start === box.start)
+            continue;
+        const left = await readRippleMove(tx, timelineId);
+        if (!left) continue;
         const both = {
             start: Math.min(range.start, Math.floor(left.start)),
             end: Math.max(range.end, Math.ceil(left.end)),
@@ -603,7 +604,7 @@ async function rippleAsAsked(
     const timelineId = rows[0]?.timeline.id;
     if (timelineId === undefined || rows.length !== ids.length) return null;
     const ripple = await readRippleMove(db, timelineId);
-    if (!ripple || ripple.windows.size !== ids.length) return null;
+    if (!ripple) return null;
     const windows =
         "windows" in plan
             ? plan.windows

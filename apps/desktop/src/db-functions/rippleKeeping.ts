@@ -6,7 +6,7 @@ import type { DbTransaction } from "./types";
 import { refuse } from "./timelineErrors";
 import { lockedItemMarcherIdsInTransaction } from "./lockedItems";
 import { moveRippleTo } from "./moveRipple";
-import { readRipplePages } from "./ripplePages";
+import { readMissedArrivals, readRipplePages } from "./ripplePages";
 import { readNamedPageBoxes } from "./timelineMoveNames";
 import type { BeatRange } from "./timelineMembership";
 
@@ -60,78 +60,113 @@ export const readRipplesNow = async (
     return { rows: kept, boxes };
 };
 
-/** The same performer's row, with its counts as they were */
-const same = (a: KeptRow, b: KeptRow) =>
-    a.marcherId === b.marcherId && a.start === b.start && a.end === b.end;
-
-const apart = (a: BeatRange, b: BeatRange) =>
-    a.end <= b.start || b.end <= a.start;
-
-/**
- * The ripples now on another page though a row of theirs has the counts it had, with the page they
- * were on. A page that grew, shrank or was cut in two is the same page: only one that shares no
- * count with it is another.
- */
-const strayed = (
+/** The row each ripple row was before, with its counts as they were; none for one that changed */
+const rowsAsTheyWere = (
     before: readonly KeptRow[],
     after: readonly KeptRow[],
-): Map<number, BeatRange> => {
+): Map<KeptRow, KeptRow> => {
     const byId = new Map(before.map((r) => [r.id, r]));
-    const out = new Map<number, BeatRange>();
+    const still = new Set(after.map((r) => r.id));
+    // A split writes its rows anew, under other ids
+    const gone = new Map(
+        before
+            .filter((r) => !still.has(r.id))
+            .map((r) => [`${r.marcherId}:${r.start}:${r.end}`, r]),
+    );
+    const out = new Map<KeptRow, KeptRow>();
     for (const row of after) {
-        const was = byId.get(row.id);
-        if (!was?.page || !row.page || !same(was, row)) continue;
-        if (apart(was.page, row.page)) out.set(row.timelineId, was.page);
+        const was =
+            byId.get(row.id) ??
+            gone.get(`${row.marcherId}:${row.start}:${row.end}`);
+        if (
+            was &&
+            was.marcherId === row.marcherId &&
+            was.start === row.start &&
+            was.end === row.end
+        )
+            out.set(row, was);
     }
     return out;
 };
 
+const apart = (a: BeatRange, b: BeatRange) =>
+    a.end <= b.start || b.end <= a.start;
+
+/** A ripple's page before an edit, and the one it is read as on after it; `null` past the last */
+interface Strayed {
+    readonly was: BeatRange;
+    readonly now: BeatRange | null;
+}
+
 /**
- * When ripple `timelineId` leaves now that its first ones were taken out of it, so that it leaves
- * when they did: counts nobody leaves on are no part of a ripple. `null` when it isn't for lack of
- * them that it strayed, when they only went into a ripple of their own with their counts, where
- * nobody is to move otherwise, and when someone left in it is locked.
+ * The ripples now on another page, or on none, though a row of theirs has the counts it had. A page
+ * that grew, shrank or was cut in two is the same page: only one that shares no count with it is
+ * another. A ripple whose page has gone may be on none.
  */
-const closesUpTo = async (
+const strayed = (
+    before: RipplesNow,
+    after: RipplesNow,
+): Map<number, Strayed> => {
+    const out = new Map<number, Strayed>();
+    for (const [row, { page: was }] of rowsAsTheyWere(before.rows, after.rows))
+        if (
+            was &&
+            (row.page
+                ? apart(was, row.page)
+                : after.boxes.some((b) => !apart(was, b)))
+        )
+            out.set(row.timelineId, { was, now: row.page ?? null });
+    return out;
+};
+
+/**
+ * Has ripple `timelineId` leave when its first ones did, now that they were taken out of it: counts
+ * nobody leaves on are no part of a ripple. Not when it isn't for lack of them that it strayed; when
+ * they still leave on their counts, split off, as a split moves nobody; when someone left in it is
+ * locked; or when it would then run into the ripple before, and leave them off their spots.
+ */
+const closeUp = async (
     tx: DbTransaction,
     timelineId: number,
     before: readonly KeptRow[],
     after: readonly KeptRow[],
-): Promise<number | null> => {
+): Promise<boolean> => {
     const left = after.filter((r) => r.timelineId === timelineId);
     const now = Math.min(...left.map((r) => r.start));
     const first = before.filter(
         (r) => r.timelineId === timelineId && r.start < now,
     );
-    if (first.length === 0) return null;
-    const nowById = new Map(after.map((r) => [r.id, r]));
     if (
-        first.some((r) => {
-            const on = nowById.get(r.id);
-            return on !== undefined && same(on, r);
-        })
+        first.length === 0 ||
+        first.some((f) =>
+            after.some(
+                (r) => r.marcherId === f.marcherId && r.start === f.start,
+            ),
+        )
     )
-        return null;
-    const locked = await lockedItemMarcherIdsInTransaction(
-        tx,
-        left.map((r) => r.marcherId),
+        return false;
+    const ids = left.map((r) => r.marcherId);
+    if ((await lockedItemMarcherIdsInTransaction(tx, ids)).size > 0)
+        return false;
+    const already = await readMissedArrivals(tx, ids);
+    await moveRippleTo(tx, timelineId, Math.min(...first.map((r) => r.start)));
+    return (await readMissedArrivals(tx, ids)).every((id) =>
+        already.includes(id),
     );
-    return locked.size > 0 ? null : Math.min(...first.map((r) => r.start));
 };
 
 /** Names the pages as they are on screen: the edit, which is undone, may have renumbered them */
-const refuseStrayed = (
-    before: RipplesNow,
-    was: BeatRange,
-    now: BeatRange,
-): never => {
+const refuseStrayed = (before: RipplesNow, { was, now }: Strayed): never => {
     const nameAt = (flag: number) =>
         before.boxes.find((b) => b.end >= flag)?.name ?? "";
+    const page = nameAt(was.end);
     refuse(
-        text.t("timeline.refusals.moveRipple.restOtherPage", {
-            page: nameAt(was.end),
-            other: nameAt(now.end),
-        }),
+        now
+            ? text.t("timeline.refusals.moveRipple.restOtherPage", {
+                  page,
+                  other: nameAt(now.end),
+              })
+            : text.t("timeline.refusals.moveRipple.restPastEnd", { page }),
     );
 };
 
@@ -145,15 +180,10 @@ export const keepRipplesOnTheirPages = async (
     before: RipplesNow,
 ): Promise<void> => {
     if (before.rows.length === 0) return;
-    const after = (await readRipplesNow(tx)).rows;
-    const pages = strayed(before.rows, after);
-    if (pages.size === 0) return;
-    for (const timelineId of pages.keys()) {
-        const start = await closesUpTo(tx, timelineId, before.rows, after);
-        if (start !== null) await moveRippleTo(tx, timelineId, start);
-    }
-    for (const { timelineId, page } of (await readRipplesNow(tx)).rows) {
-        const was = pages.get(timelineId);
-        if (was && page && apart(was, page)) refuseStrayed(before, was, page);
+    const after = await readRipplesNow(tx);
+    for (const [timelineId, stray] of strayed(before, after)) {
+        const closed = await closeUp(tx, timelineId, before.rows, after.rows);
+        const page = closed && (await readRipplePages(tx)).get(timelineId);
+        if (!page || apart(stray.was, page)) refuseStrayed(before, stray);
     }
 };

@@ -247,6 +247,14 @@ describe("ripplePages", () => {
             expect(
                 pages([row(5, 1, 15, 19), row(6, 1, start, end, false)]),
             ).toEqual([[5, 1]]);
+        // It ends within the ripple's counts, so it isn't where they go after it
+        expect(
+            pages([
+                row(5, 1, 15, 22),
+                row(5, 2, 16, 23),
+                row(6, 2, 18, 20, false),
+            ]),
+        ).toEqual([[5, 2]]);
         // One that ends before it leaves is another move of theirs on the ripple's own page
         expect(pages([row(5, 1, 12, 19), row(6, 1, 9, 11, false)])).toEqual([
             [5, 1],
