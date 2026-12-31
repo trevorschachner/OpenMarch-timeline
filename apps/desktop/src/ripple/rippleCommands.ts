@@ -162,8 +162,8 @@ async function playRipple(range: RippleMoveResult["ripple"]): Promise<void> {
     await playbackEnded();
     await rippleShown(range);
     const state = useTimelineSelectionStore.getState();
-    const { on, drag, sweep } = useRippleStore.getState();
-    const drawing = drag || sweep?.pointer || rippleSweepBegun();
+    const { on, drag, sweep, meeting } = useRippleStore.getState();
+    const drawing = drag || meeting || sweep?.pointer || rippleSweepBegun();
     // Not over what is being drawn or played next, nor on another page
     if (!on || drawing || state.isolation) return;
     if (state.playback && state.playback !== before) return;
@@ -919,8 +919,21 @@ export function shownCounts():
     };
 }
 
-/** How many performers a turn is, along each line, by which those in each wave are counted */
-const aTurn = (plan: RipplePlan): number => togetherIn(plan) ?? 1;
+/** How many go in a turn, by which those in each wave are counted: along each line, from both its ends */
+const inATurn = (plan: RipplePlan, together: number): number =>
+    together * (hasBothEnds(plan) ? 2 : 1);
+
+/** `inATurn` now; 1 where turns differ, as rings do, and what a wave has is told in turns */
+const aTurn = (plan: RipplePlan): number => {
+    const together = togetherIn(plan);
+    return together ? inATurn(plan, together) : 1;
+};
+
+/** Whether what each wave has is told in groups, as they aren't all as many */
+export const wavesInGroups = (): boolean => {
+    const plan = shownPlan();
+    return !!plan && !togetherIn(plan);
+};
 
 /** Whether `plan` goes in several waves; one as long as the line is just the ripple */
 const hasWaves = (plan: RipplePlan): boolean =>
@@ -995,21 +1008,23 @@ function withCount(
     which: RippleCount,
     value: number,
 ): RipplePlan {
-    const { inAll, ...even } = evened(plan);
-    if (which === "gap") return { ...even, gap: value };
+    const { inAll, inWave, ...even } = evened(plan);
+    if (which === "gap") return { ...even, inWave, gap: value };
     // Each wave has as many performers, in more turns or fewer
-    const inEach = which === "together" && hasWaves(plan);
+    const inEach =
+        which === "together" && hasWaves(plan)
+            ? (inWave ?? plan.every! * aTurn(plan))
+            : null;
     return fitted({
         ...even,
         ...(inAll === undefined ? {} : { inAll }),
-        ...(inEach
-            ? {
-                  every: Math.max(
-                      2,
-                      Math.round((plan.every! * aTurn(plan)) / value),
-                  ),
-              }
-            : {}),
+        ...(which === "every" || inWave === undefined ? {} : { inWave }),
+        ...(inEach === null
+            ? {}
+            : {
+                  every: Math.max(2, Math.round(inEach / inATurn(plan, value))),
+                  inWave: inEach,
+              }),
         [which]: which === "every" ? Math.round(value / aTurn(plan)) : value,
     });
 }
@@ -1236,7 +1251,7 @@ export function canGoFromBothEnds(): boolean {
 export const toggleBothEnds = (): void =>
     whenRead(() => {
         if (!canGoFromBothEnds()) return;
-        const { ends, ...plan } = evened(shownPlan()!);
+        const { ends, inWave: _, ...plan } = evened(shownPlan()!);
         const { target } = useRippleStore.getState();
         draftPlan(
             fitted(
@@ -1269,7 +1284,7 @@ export const toggleWaves = (): void =>
     whenRead(() => {
         if (!canGoInWaves()) return;
         const plan = shownPlan()!;
-        const { every: _, ...one } = evened(plan);
+        const { every: _, inWave: __, ...one } = evened(plan);
         draftPlan(
             fitted(
                 hasWaves(plan)
@@ -1316,13 +1331,17 @@ export async function repeatRipple(select: Select): Promise<void> {
     stopRipplePlayback();
     await playbackEnded();
     // As going to the page does, a loop goes along
-    const state = useTimelineSelectionStore.getState();
-    state.selectRange(page.start, page.end);
-    if (state.loop && !state.isolation)
-        state.setLoop({ start: page.start, end: page.end });
+    const goTo = ({ start, end }: PageBox) => {
+        const state = useTimelineSelectionStore.getState();
+        state.selectRange(start, end);
+        if (state.loop && !state.isolation) state.setLoop({ start, end });
+    };
+    goTo(page);
     await rippleTargetRead();
     if ((await ripplePerformers({ box: page, windows })) !== null)
         select([...windows.keys()]);
+    // Refused, and said why: back to the ripple there is
+    else goTo(target.box);
 }
 
 /** What everyone in the ripple shown does together; `null` when they leave and arrive in turn */

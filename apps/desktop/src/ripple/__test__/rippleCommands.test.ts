@@ -1470,6 +1470,24 @@ describe("in waves", () => {
         expect(await press(() => typeRipple("inAll", 8))).toBe("13513513");
     });
 
+    it("says how many each wave has from both ends, and comes back to it", async () => {
+        await press(toggleBothEnds);
+        expect(await press(toggleWaves)).toBe("12122121");
+        // Two from either end
+        expect(shownCounts()).toMatchObject({ every: 4, together: 1 });
+        await press(toggleBothEnds);
+        await press(() => typeRipple("every", 4));
+        for (const [by, every] of [
+            [1, 4],
+            [1, 6],
+            [-1, 4],
+            [-1, 4],
+        ] as const) {
+            await press(() => stepRipple("together", by));
+            expect(shownCounts()!.every).toBe(every);
+        }
+    });
+
     it("shuffles into no waves, and needs three turns with time between", async () => {
         await press(toggleWaves);
         await press(() => shuffleRipple(() => 0.3));

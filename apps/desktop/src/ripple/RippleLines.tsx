@@ -47,12 +47,13 @@ export function RippleLines({
         const from = fieldToElement(view, at.x, at.y);
         const to = fieldToElement(view, at.x + along.x, at.y + along.y);
         const turn = Math.atan2(to.y - from.y, to.x - from.x);
+        const label = t("ripple.turnLine", { number: i + 1 });
         return (
-            <Tip key={i} label={t("ripple.turnLine")}>
+            <Tip key={i} label={label}>
                 <button
                     type="button"
-                    aria-label={t("ripple.turnLine")}
-                    className="border-accent text-accent touch:h-32 touch:w-32 pointer-events-auto absolute z-[6] flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-white"
+                    aria-label={label}
+                    className="border-accent text-accent touch:h-32 touch:w-32 touch:before:absolute touch:before:-inset-6 touch:before:content-[''] pointer-events-auto absolute z-[6] flex h-20 w-20 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 bg-white"
                     style={{ left: from.x, top: from.y }}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => turnLine(i)}

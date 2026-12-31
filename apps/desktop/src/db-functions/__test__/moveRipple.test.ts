@@ -27,6 +27,7 @@ import { performRedo, performUndo, transactionWithHistory } from "../history";
 import { splitMovesAtBeatInTransaction } from "../timelinePointMoves";
 import { readHeldMarkArrivals } from "../timelineHeldArrival";
 import {
+    readRippleBox,
     readRippleCandidates,
     readRippleMove,
     removeRipple,
@@ -35,7 +36,7 @@ import {
 } from "../moveRipple";
 import { moveMarchersInTarget } from "../timelineMoves";
 import { resizeTimeline, readTimelineResizeLimits } from "../timelineResize";
-import { shiftTimeline } from "../timelineCommands";
+import { deleteTimelineAndCompare, shiftTimeline } from "../timelineCommands";
 import { splitTimelineAtBeat } from "../timelineSplitAtBeat";
 import { mergeMoves, splitMarchersIntoNewMove } from "../timelineSplitMoves";
 import { deleteMarchers } from "../marcher";
@@ -1356,7 +1357,7 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
             db,
             marchersAndPages,
         }) => {
-            const { show, box, timelineId, a, b, c } = await rippled(
+            const { box, timelineId, a, b, c } = await rippled(
                 db,
                 marchersAndPages,
             );
@@ -2081,7 +2082,165 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
         });
     });
 
+    describe("one that leaves late, with the next page's move after it", () => {
+        /** Three on page 2 from its sixth count, who all move on page 3 as well */
+        const late = async (
+            db: DbConnection,
+            marchers: { expectedMarchers: readonly { id: number }[] },
+        ) => {
+            const show = await setUp(db);
+            const all = ids(marchers);
+            await sendTo(db, show, 2, all, (k) => [100 + k * 40, 300]);
+            await sendTo(db, show, 3, all, (k) => [100 + k * 40, 200]);
+            const [box, next] = [show.box(2), show.box(3)];
+            const order = all.map((id) => [id]);
+            const { timelineId } = await ripple(db, {
+                box,
+                order,
+                timing: { start: box.start + 5, gap: 1, counts: 4 },
+            });
+            const move = (await db.select().from(schema.timelines).all()).find(
+                (t) => t.start_beat === next.start && t.end_beat === next.end,
+            )!.id;
+            return { show, all, box, next, order, timelineId, move };
+        };
+
+        it("keeps its page when the next one is rippled the same way, and that one's deletion leaves it", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, all, box, next, order, timelineId } = await late(
+                db,
+                marchersAndPages,
+            );
+            for (const timing of [
+                { start: next.start, gap: 1, counts: 4 },
+                { start: next.start + 5, gap: 1, counts: 4 },
+            ]) {
+                const second = await ripple(db, { box: next, order, timing });
+                expect(await readRippleBox(db, timelineId)).toEqual(box);
+                expect(await readRippleBox(db, second.timelineId)).toEqual(
+                    next,
+                );
+            }
+            await deletePagesWithMoves({
+                db,
+                pageIds: new Set([show.pages[3]!.id]),
+            });
+            expect(
+                (await rowsOf(db, timelineId)).map((r) => r.marcher),
+            ).toEqual(all);
+        });
+
+        it("keeps its page through a flag put inside the next one", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { box, next, timelineId } = await late(db, marchersAndPages);
+            await addPageFlag({ db, beat: next.start + 4 });
+            expect(await readRippleBox(db, timelineId)).toEqual(box);
+        });
+
+        const edits: Record<
+            string,
+            (
+                db: DbConnection,
+                on: Awaited<ReturnType<typeof late>>,
+            ) => Promise<unknown>
+        > = {
+            "dragging that move": (db, { move }) =>
+                shiftTimeline({ db, timelineId: move, delta: 1 }),
+            "making it shorter": (db, { move, next }) =>
+                resizeTimeline({
+                    db,
+                    timelineId: move,
+                    start: next.start,
+                    end: next.end - 1,
+                }),
+            "starting it later": (db, { move, next }) =>
+                resizeTimeline({
+                    db,
+                    timelineId: move,
+                    start: next.start + 1,
+                    end: next.end,
+                }),
+            "splitting it at a count": (db, { move, next }) =>
+                splitTimelineAtBeat({
+                    db,
+                    timelineId: move,
+                    beat: next.start + 4,
+                }),
+            "deleting it": (db, { move }) =>
+                deleteTimelineAndCompare({ db, timelineId: move }),
+        };
+        for (const [name, edit] of Object.entries(edits))
+            it(`refuses ${name}, or it would be the next page's`, async ({
+                db,
+                marchersAndPages,
+            }) => {
+                const on = await late(db, marchersAndPages);
+                // Room to drag it later
+                for (const page of on.show.pages.slice(4))
+                    await deletePagesWithMoves({
+                        db,
+                        pageIds: new Set([page.id]),
+                    });
+                await refused(db, () => edit(db, on), /the next page's/);
+                expect(await readRippleBox(db, on.timelineId)).toEqual(on.box);
+            });
+
+        it("can still be dragged there itself, once nobody moves there", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { all, next, timelineId } = await late(db, marchersAndPages);
+            // Sooner first, so that the next page can be cleared
+            await shiftTimeline({ db, timelineId, delta: -4 });
+            await moveMarchersInTarget({
+                db,
+                target: { kind: "range", ...next },
+                moves: all.map((marcherId) => ({ marcherId, x: 0, y: 0 })),
+                clearPage: true,
+            });
+            await shiftTimeline({ db, timelineId, delta: 5 });
+            expect(await readRippleBox(db, timelineId)).toEqual(next);
+        });
+    });
+
     describe("taking a page's ripple out", () => {
+        it("refuses when the one before it would keep them from the page's spots", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const all = ids(marchersAndPages, 2);
+            await sendTo(db, show, 2, all, (k) => [100 + k * 40, 300]);
+            await sendTo(db, show, 3, all, (k) => [100 + k * 40, 200]);
+            const [box, next] = [show.box(2), show.box(3)];
+            const [a, b] = all as [number, number];
+            const later = await ripple(db, {
+                box: next,
+                windows: new Map(
+                    all.map((id) => [
+                        id,
+                        { start: next.start + 2, end: next.end + 2 },
+                    ]),
+                ),
+            });
+            await ripple(db, {
+                box,
+                windows: new Map([
+                    [a, { start: box.start, end: next.end }],
+                    [b, { start: box.start + 1, end: next.end }],
+                ]),
+            });
+            await refused(
+                db,
+                () => removeRipple({ db, timelineId: later.timelineId }),
+                /would never get there/,
+            );
+        });
+
         it("lets those still in the ripple before finish it first", async ({
             db,
             marchersAndPages,
@@ -2206,6 +2365,38 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
                         close(show.at(id, box.start + 7 + k), spots[k]!),
                     );
                 });
+
+        it("moved sooner doesn't cut off a ripple under the next page's", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const all = ids(marchersAndPages, 2);
+            await sendTo(db, show, 2, all, (k) => [100 + k * 40, 300]);
+            await sendTo(db, show, 3, all, (k) => [100 + k * 40, 200]);
+            await sendTo(db, show, 4, all, (k) => [150 + k * 40, 250]);
+            const [box, next] = [show.box(2), show.box(3)];
+            const spots = all.map((id) => show.at(id, box.end));
+            const windows = (start: number, end: number) =>
+                new Map(all.map((id) => [id, { start, end }]));
+            await ripple(db, {
+                box,
+                windows: windows(box.end - 4, box.end),
+            });
+            // Past its own flag, so above page 4's move
+            await ripple(db, {
+                box: next,
+                windows: windows(next.start, next.end + 1),
+            });
+            await movePageFlag({
+                db,
+                pageId: show.pages[2]!.id,
+                beat: box.end - 2,
+            });
+            await timelineResolverSettled();
+            expect(await violations(db)).toEqual([]);
+            all.forEach((id, k) => close(show.at(id, box.end), spots[k]!));
+        });
 
         it("put inside a move keeps it from being rippled there until the move is split", async ({
             db,

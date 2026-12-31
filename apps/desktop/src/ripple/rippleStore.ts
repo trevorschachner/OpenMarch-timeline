@@ -92,6 +92,8 @@ export interface RipplePlan {
     readonly eachLine?: boolean;
     /** A new wave sets off every this many turns, before the one ahead is through (`inWaves`) */
     readonly every?: number;
+    /** How many performers each wave is meant to have, so other numbers at a time come back to it */
+    readonly inWave?: number;
     /** The order was drawn through them, or taken as suggested */
     readonly drawn?: boolean;
 }
@@ -179,6 +181,7 @@ interface RippleState {
         | "lines"
         | "eachLine"
         | "every"
+        | "inWave"
     >[];
     /** The place both ends meet is being dragged */
     readonly meeting: boolean;
@@ -287,6 +290,7 @@ export const setRipplePlan = (plan: RipplePlan): void =>
                           together: plan.together,
                           ends: plan.ends,
                           every: plan.every,
+                          inWave: plan.inWave,
                           drawn: plan.drawn,
                           rings: plan.rings,
                           lines: plan.lines,

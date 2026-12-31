@@ -181,10 +181,16 @@ export async function readRippleTarget(
         (state.playback ? state.playheadBeat : displayedBeat(state));
     const at = new Map<number, XY>();
     const to = new Map<number, XY>();
-    for (const { marcherId, blocked, end } of candidates.values()) {
-        if (blocked !== null) continue;
+    /** Those in a ripple who can't be rippled now, as they're locked */
+    const standing = new Map<number, XY>();
+    for (const { marcherId, blocked, end, rippled } of candidates.values()) {
+        if (blocked !== null && !rippled) continue;
         try {
             const [x, y] = editingPositionAt(resolver, marcherId, beat);
+            if (blocked !== null) {
+                standing.set(marcherId, { x, y });
+                continue;
+            }
             const [toX, toY] = editingPositionAt(resolver, marcherId, end);
             at.set(marcherId, { x, y });
             to.set(marcherId, { x: toX, y: toY });
@@ -213,6 +219,13 @@ export async function readRippleTarget(
         return read && { ...read, timelineId };
     };
     const ripple = await only(rippled);
+    // Everyone in it, the locked too: left out, they'd be left behind by what is made of it
+    const inIt = new Map(
+        [...(ripple?.windows.keys() ?? [])].flatMap((id) => {
+            const p = at.get(id) ?? standing.get(id);
+            return p ? [[id, p] as const] : [];
+        }),
+    );
     const asked = selected.length > 0 ? selected : [...candidates.keys()];
     return {
         box,
@@ -226,15 +239,9 @@ export async function readRippleTarget(
         ripple,
         suggested: ripple ? null : await suggestedOrder(ids, at, box),
         along: ripple
-            ? await suggestedOrder(
-                  [...ripple.windows.keys()].filter((id) => at.has(id)),
-                  at,
-                  box,
-              )
+            ? await suggestedOrder([...inIt.keys()], inIt, box)
             : null,
-        lines: ripple
-            ? linesOf(new Map([...at].filter(([id]) => ripple.windows.has(id))))
-            : null,
+        lines: ripple ? linesOf(inIt) : null,
         join: await only(onPage),
         windows: new Map(
             [...candidates].map(([id, { start, end, rippled }]) => [

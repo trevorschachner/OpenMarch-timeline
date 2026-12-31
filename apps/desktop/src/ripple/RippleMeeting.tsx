@@ -2,7 +2,13 @@
  * Where both ends of a ripple meet (docs/timeline/ui.md UI-29), on the field: a line across the form
  * there, and a handle that moves it along. The nearer it is to an end, the longer that end waits.
  */
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import {
+    useEffect,
+    useRef,
+    type KeyboardEvent,
+    type PointerEvent,
+    type RefObject,
+} from "react";
 import {
     ArrowsInLineHorizontalIcon,
     ArrowsOutLineHorizontalIcon,
@@ -66,6 +72,14 @@ const ARROWS: Readonly<Record<string, XY>> = {
     ArrowDown: { x: 0, y: 1 },
 };
 
+/** The handle is let go of where it is, if it was held (`held`), and what it did is written */
+function letGo(held: RefObject<XY | null>): void {
+    if (!held.current) return;
+    held.current = null;
+    showRipple({ meeting: false });
+    void writeRippleDraft();
+}
+
 export function RippleMeeting({
     view,
     stepPx,
@@ -80,6 +94,10 @@ export function RippleMeeting({
     /** How far the press was from the handle's middle */
     const held = useRef<XY | null>(null);
     const placed = placedMeeting(stepPx, zoom);
+    const drop = () => letGo(held);
+    // Gone while it's held, as when the ripple plays: it's let go of there
+    const shown = placed !== null;
+    useEffect(() => (shown ? () => letGo(held) : undefined), [shown]);
     if (!placed) return null;
     const { spots, now, handles, outward } = placed;
     const onScreen = (p: XY) => fieldToElement(view, p.x, p.y);
@@ -87,12 +105,6 @@ export function RippleMeeting({
     const at = onScreen(handle.at);
     const from = onScreen(handle.from);
 
-    const drop = () => {
-        if (!held.current) return;
-        held.current = null;
-        showRipple({ meeting: false });
-        void writeRippleDraft();
-    };
     const grab = (e: PointerEvent<HTMLButtonElement>) => {
         e.stopPropagation();
         if (e.button !== 0) return;
@@ -102,6 +114,8 @@ export function RippleMeeting({
     };
     const drag = (e: PointerEvent<HTMLButtonElement>) => {
         if (!held.current) return;
+        // Let go of where it wasn't seen
+        if (e.buttons === 0) return drop();
         const x = e.clientX - held.current.x;
         const y = e.clientY - held.current.y;
         const away = handles
@@ -112,10 +126,12 @@ export function RippleMeeting({
     };
     const step = (e: KeyboardEvent<HTMLButtonElement>) => {
         const way = ARROWS[e.key];
-        if (!way) return;
+        const end = { Home: 0, End: spots.length - 1 }[e.key];
+        if (!way && end === undefined) return;
         // The arrows are the handle's while it has them, and don't move the performers
         e.stopPropagation();
         e.preventDefault();
+        if (end !== undefined) return moveMeeting(spots[end]!);
         const here = onScreen(spots[now]!.at);
         const next = [now - 1, now + 1]
             .filter((i) => spots[i])
@@ -123,7 +139,7 @@ export function RippleMeeting({
                 const p = onScreen(spots[i]!.at);
                 return {
                     i,
-                    goes: (p.x - here.x) * way.x + (p.y - here.y) * way.y,
+                    goes: (p.x - here.x) * way!.x + (p.y - here.y) * way!.y,
                 };
             })
             .sort((a, b) => b.goes - a.goes)[0];

@@ -216,6 +216,28 @@ describe("ripplePages", () => {
         ]);
     });
 
+    it("stays on its page however late, when the same performers ripple on the next", () => {
+        expect(pages([row(5, 1, 14, 18), row(6, 1, 17, 21)])).toEqual([
+            [5, 1],
+            [6, 2],
+        ]);
+        // On its own it's the next page's
+        expect(pages([row(5, 1, 14, 18)])).toEqual([[5, 2]]);
+        // Whatever performers they share, and whichever has the lower id
+        expect(
+            pages([row(6, 1, 14, 18), row(6, 2, 15, 19), row(5, 2, 18, 22)]),
+        ).toEqual([
+            [6, 1],
+            [5, 2],
+        ]);
+    });
+
+    it("isn't on a page with a move that starts there and goes on past its flag", () => {
+        expect(pages([row(5, 1, 14, 18), row(6, 1, 17, 29, false)])).toEqual([
+            [5, 1],
+        ]);
+    });
+
     it("is one page for everyone, whoever leaves on the flag or after it", () => {
         // Leaving on 1, 5, 9 and 13 of an 8 count page
         const rows = [0, 1, 2, 3].map((k) => row(5, k, 9 + 4 * k, 13 + 4 * k));

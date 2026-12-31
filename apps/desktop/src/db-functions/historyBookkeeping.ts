@@ -22,6 +22,8 @@ import {
 export interface TimelineTablesPresent {
     readonly heldMarks: boolean;
     readonly lanes: boolean;
+    /** Marchers can walk on counts of their own, as in a ripple */
+    readonly ownCounts: boolean;
 }
 
 /**
@@ -69,7 +71,7 @@ export async function openUndoGroupInTransaction(tx: DbTransaction): Promise<{
         ...incrementUndoGroupQueries(tx),
         currentUndoGroupQuery(tx),
         tx.all(
-            sql`SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('timeline_held_marks', 'timeline_lanes')`,
+            sql`SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('timeline_held_marks', 'timeline_lanes') UNION ALL SELECT name FROM pragma_table_info('timeline_assignments') WHERE name = 'path_timing'`,
         ),
     ]);
     const names = new Set((tableRows as unknown[]).map(firstValue));
@@ -78,6 +80,7 @@ export async function openUndoGroupInTransaction(tx: DbTransaction): Promise<{
         tables: {
             heldMarks: names.has("timeline_held_marks"),
             lanes: names.has("timeline_lanes"),
+            ownCounts: names.has("path_timing"),
         },
     };
 }

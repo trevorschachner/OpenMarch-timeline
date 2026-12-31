@@ -99,6 +99,7 @@ import {
     shownCounts,
     shownGroups,
     shownLines,
+    wavesInGroups,
     shownParts,
     shownPicked,
     shownSuggestion,
@@ -888,7 +889,13 @@ function WholeCounts({
                         moreLabel={t("actions.ripple.moreInWave")}
                         testId="ripple-every"
                     >
-                        <T keyName="ripple.inEachWave" />
+                        <T
+                            keyName={
+                                wavesInGroups()
+                                    ? "ripple.groupsInWave"
+                                    : "ripple.inEachWave"
+                            }
+                        />
                     </Stepper>
                 </>
             )}

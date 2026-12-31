@@ -654,8 +654,8 @@ export function planTimelineRipple(
 
 /**
  * The layers rows need once a grid change has moved the ripples (`newAssignment`), by assignment
- * id: a ripple's row that meets another of its performer's rows on its layer goes above it, as when
- * the ripple was made (`rippleLayers`). `blocked` is a ripple's row and the move in its way.
+ * id: a ripple's row that meets another of its performer's rows on its layer, or one above it that now
+ * takes over before it is done, goes above it, as when the ripple was made (`rippleLayers`). `blocked` is a ripple's row and the move in its way.
  */
 function planRippleLayers(
     rows: RippleRows["assignments"],
@@ -698,6 +698,17 @@ function planRippleLayers(
             row: a,
         };
     };
+    /** Whether `o`, on a layer above, now begins before `own` is done, and didn't before */
+    const takesOver = (
+        o: ReturnType<typeof placed>,
+        own: ReturnType<typeof placed>,
+    ) =>
+        o.layer > own.layer &&
+        (o.start > own.start || (o.start === own.start && o.end > own.end)) &&
+        !(
+            o.row.start_beat < own.row.end_beat &&
+            own.row.start_beat < o.row.end_beat
+        );
     const inOrder = rows
         .filter((a) => whole.has(a.id))
         .sort((a, b) => a.start_beat - b.start_beat || a.id - b.id);
@@ -709,7 +720,9 @@ function planRippleLayers(
             .map(placed);
         const meets = others.some(
             (o) =>
-                o.layer === own.layer && o.start < own.end && own.start < o.end,
+                o.start < own.end &&
+                own.start < o.end &&
+                (o.layer === own.layer || takesOver(o, own)),
         );
         if (!meets) continue;
         const raised = rippleLayers([own], others);

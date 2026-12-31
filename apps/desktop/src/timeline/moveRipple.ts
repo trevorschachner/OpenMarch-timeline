@@ -264,9 +264,6 @@ export interface PagedRow extends RippleWindow {
 const meet = (a: RippleWindow, b: RippleWindow): boolean =>
     a.start < b.end && b.start < a.end;
 
-const sameRange = (a: RippleWindow, b: RippleWindow): boolean =>
-    a.start === b.start && a.end === b.end;
-
 /** Who leaves first in a ripple: of those leaving together, the one who takes longest */
 const leadOf = (rows: readonly PagedRow[]): PagedRow =>
     rows.reduce((lead, r) =>
@@ -275,6 +272,41 @@ const leadOf = (rows: readonly PagedRow[]): PagedRow =>
             : lead,
     );
 
+/** What it costs to read a ripple as a page's that its first doesn't move over, or that is taken */
+const NOT_THE_FIRST = 1e6;
+const PAGE_TAKEN = 1e12;
+
+/** The most ways of giving out pages looked at together; in practice two or three */
+const MOST_WAYS = 64;
+
+/** A page a ripple may be on; `free` with nobody in it having another move there */
+interface PageChoice {
+    readonly page: number;
+    readonly away: number;
+    readonly leads: boolean;
+    readonly free: boolean;
+}
+
+/** The pages the performers of a ripple move over, as `ripplePages` weighs them */
+const choicesOf = (
+    own: readonly PagedRow[],
+    others: ReadonlyMap<number, readonly RippleWindow[]>,
+    boxes: readonly RippleWindow[],
+): PageChoice[] => {
+    const lead = leadOf(own);
+    return boxes.flatMap((box, page) => {
+        if (!own.some((r) => meet(r, box))) return [];
+        // The page's own move, or one that starts with it and goes on past a flag put inside it
+        const free = !own.some((r) =>
+            others
+                .get(r.marcherId)
+                ?.some((o) => o.start === box.start && o.end >= box.end),
+        );
+        const away = Math.abs(firstCount(box) - lead.start);
+        return [{ page, away, leads: meet(lead, box), free }];
+    });
+};
+
 /**
  * The page each ripple is on, as an index into `boxes`, by timeline id. `rows` holds the ripples'
  * rows and every other row of their performers.
@@ -282,9 +314,11 @@ const leadOf = (rows: readonly PagedRow[]): PagedRow =>
  * A ripple is on one page, whoever is in it: the last to leave may only go after the flag. So the
  * page is read from the first to leave, of the pages it moves over the one whose first count it
  * leaves nearest to, the earlier of two as near. A page anyone in it has a page's own move on is
- * another page, and so is one an earlier ripple of theirs is on. When that leaves no page, it is
- * one anyone in the ripple moves over, and else one the first moves over. A ripple wholly past the
- * last page is on none.
+ * another page, and ripples that share performers are on pages of their own, in the order they
+ * leave: they are read together, the way that has them nearest in all, so one that leaves late
+ * stays on its page when the next page is rippled too. When that leaves no page, it is one anyone
+ * in the ripple moves over, and else one the first moves over. A ripple wholly past the last page
+ * is on none.
  */
 export function ripplePages(
     rows: readonly PagedRow[],
@@ -304,46 +338,59 @@ export function ripplePages(
         .map(([timelineId, own]) => ({ timelineId, own, lead: leadOf(own) }))
         .sort(
             (a, b) =>
-                a.lead.start - b.lead.start || a.timelineId - b.timelineId,
+                a.lead.start - b.lead.start ||
+                a.lead.end - b.lead.end ||
+                a.timelineId - b.timelineId,
         );
-    /** The last page each performer has rippled on so far */
-    const reached = new Map<number, number>();
-    const out = new Map<number, number>();
-    for (const { timelineId, own, lead } of inOrder) {
-        const after = Math.max(
-            -1,
-            ...own.map((r) => reached.get(r.marcherId) ?? -1),
-        );
-        const indexes = boxes.map((_, i) => i);
-        const free = indexes.filter(
-            (i) =>
-                i > after &&
-                !own.some((r) =>
-                    others
-                        .get(r.marcherId)
-                        ?.some((o) => sameRange(o, boxes[i]!)),
-                ),
-        );
-        const leads = (i: number) => meet(lead, boxes[i]!);
-        const choices = [
-            free.filter(leads),
-            free.filter((i) => own.some((r) => meet(r, boxes[i]!))),
-            indexes.filter(leads),
-        ].find((list) => list.length > 0);
-        if (!choices) continue;
-        const away = (i: number) =>
-            Math.abs(firstCount(boxes[i]!) - lead.start);
-        const page = choices.reduce((best, i) =>
-            away(i) < away(best) ? i : best,
-        );
-        out.set(timelineId, page);
-        for (const r of own)
-            reached.set(
-                r.marcherId,
-                Math.max(page, reached.get(r.marcherId) ?? -1),
-            );
+    // The ripples right before each one that share performers with it, and the last that asks for each
+    const last = new Map<number, number>();
+    const before = inOrder.map(({ own }, i) => {
+        const shared = new Set(own.flatMap((r) => last.get(r.marcherId) ?? []));
+        for (const r of own) last.set(r.marcherId, i);
+        return [...shared];
+    });
+    const askedBy = inOrder.map(() => -1);
+    for (const [i, shared] of before.entries())
+        for (const k of shared) askedBy[k] = i;
+
+    /** Ways of giving the ripples so far a page, with what they cost; `-1` is no page */
+    let ways: { cost: number; pages: number[] }[] = [{ cost: 0, pages: [] }];
+    for (const [i, { own }] of inOrder.entries()) {
+        const choices = choicesOf(own, others, boxes);
+        const next = new Map<string, { cost: number; pages: number[] }>();
+        const open = inOrder.flatMap((_, k) => (askedBy[k]! > i ? [k] : []));
+        for (const way of ways) {
+            const after = Math.max(-1, ...before[i]!.map((k) => way.pages[k]!));
+            const take = (page: number, cost: number) => {
+                const pages = [...way.pages, page];
+                const key = open.map((k) => pages[k] ?? "").join();
+                const same = next.get(key);
+                if (!same || cost < same.cost) next.set(key, { cost, pages });
+            };
+            let any = false;
+            for (const { page, away, leads, free } of choices) {
+                const fits = free && page > after;
+                if (!fits && !leads) continue;
+                any = true;
+                take(
+                    page,
+                    way.cost +
+                        away +
+                        (!fits ? PAGE_TAKEN : leads ? 0 : NOT_THE_FIRST),
+                );
+            }
+            if (!any) take(-1, way.cost);
+        }
+        ways = [...next.values()]
+            .sort((a, b) => a.cost - b.cost)
+            .slice(0, MOST_WAYS);
     }
-    return out;
+    return new Map(
+        inOrder.flatMap(({ timelineId }, i) => {
+            const page = ways[0]!.pages[i]!;
+            return page < 0 ? [] : [[timelineId, page] as const];
+        }),
+    );
 }
 
 /** One of the show's rows with its layer, as `missedArrival` reads it */

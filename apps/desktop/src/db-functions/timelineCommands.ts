@@ -44,12 +44,7 @@ import { beatWhere } from "@/timeline/timelineRangeWords";
 import { createTimelineAssignmentsInTransaction } from "./timelineAssignments";
 import { raiseOtherRows, readResizeInputs } from "./timelineResize";
 import { memberRows } from "./timelineMemberRows";
-import {
-    readMissedArrivals,
-    readRipplePages,
-    refuseMissedArrivals,
-    refuseRipplesMovedOn,
-} from "./ripplePages";
+import { readMissedArrivals, refuseMissedArrivals } from "./ripplePages";
 import {
     updateTimelineTransitionsInTransaction,
     type ModifiedTimelineTransitionArgs,
@@ -654,7 +649,6 @@ export const deleteTimelineAndCompare = async ({
     timelineId: number;
 }): Promise<{ deleted: DatabaseTimeline; changedPages: NamedPage[] }> =>
     await transactionWithHistory(db, "deleteTimeline", async (tx) => {
-        const ripplesOn = await readRipplePages(tx);
         const { value: deleted, changedPages } = await changedPagesAround(
             tx,
             async () =>
@@ -666,7 +660,6 @@ export const deleteTimelineAndCompare = async ({
                 )[0],
         );
         if (!deleted) refuse(`timeline ${timelineId} does not exist`);
-        await refuseRipplesMovedOn(tx, ripplesOn);
         return { deleted, changedPages };
     });
 

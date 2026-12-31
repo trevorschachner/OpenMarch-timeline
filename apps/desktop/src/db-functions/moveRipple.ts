@@ -37,7 +37,6 @@ import {
     readMissedArrivals,
     readRipplePages,
     refuseMissedArrivals,
-    refuseRipplesMovedOn,
     rippleRowsOf,
 } from "./ripplePages";
 import {
@@ -459,19 +458,16 @@ const refuseMovedAfter = async (
 };
 
 /**
- * Puts performers, whose moves on the page `box` are `rows`, into one move over `range` with the
- * counts of `windows`, out of the moves they share with others. Returns that move. Refused when it
- * leaves others in a ripple that would then be another page's.
+ * Puts performers, whose moves are `rows`, into one move over `range` with the
+ * counts of `windows`, out of the moves they share with others. Returns that move.
  */
 const gatherIntoRipple = async (
     tx: DbTransaction,
     {
-        box,
         rows,
         range,
         windows,
     }: {
-        box: BeatRange;
         rows: ReadonlyMap<number, MemberRow>;
         range: BeatRange;
         windows: ReadonlyMap<number, RippleWindow>;
@@ -484,11 +480,8 @@ const gatherIntoRipple = async (
             id,
         ]);
     let into: number | undefined;
-    /** The page's ripples some of them left, with others still in them */
-    const left = new Map<number, BeatRange>();
     for (const [timelineId, members] of byMove) {
         const own = await ownMove(tx, timelineId, members);
-        if (own !== timelineId) left.set(timelineId, box);
         await writeWindows(tx, own, range, windows);
         if (into === undefined) {
             into = own;
@@ -496,7 +489,6 @@ const gatherIntoRipple = async (
         }
         await moveInto(tx, own, into);
     }
-    await refuseRipplesMovedOn(tx, left);
     return into!;
 };
 
@@ -563,7 +555,7 @@ export async function rippleMovesInTransaction({
     await ensureCountsInTransaction({ tx, through: range.end });
     await markRowTimingModelInTransaction(tx);
 
-    const into = await gatherIntoRipple(tx, { box, rows, range, windows });
+    const into = await gatherIntoRipple(tx, { rows, range, windows });
     await refuseMissedArrivals(tx, ids, already);
     // Set so far from the page's start that it would be read as another page's (`ripplePages`)
     if (byHand && (await readRipplePages(tx)).get(into)?.start !== box.start)
@@ -676,6 +668,7 @@ export async function closeRipplesUp<T>(
         if (!now || now.start === page.start) continue;
         const ripple = (await readRippleMove(tx, timelineId))!;
         const sooner = ripple.start - start;
+        if (sooner === 0) continue;
         await writeWindows(
             tx,
             timelineId,
@@ -753,6 +746,7 @@ export async function removeRippleInTransaction({
                 ),
             }),
         );
+    const already = await readMissedArrivals(tx, marcherIds);
     const timelineId = await ownMove(tx, ripplesIn, marcherIds);
     const page = await findTimelineByRange(tx, box);
     const range = { start: box.start, end: box.end };
@@ -772,8 +766,7 @@ export async function removeRippleInTransaction({
             .where(eq(schema.timelines.id, timelineId));
     // One still in the ripple of the page before finishes it first
     await letRipplesFinish(tx, marcherIds, range);
-    if (timelineId !== ripplesIn)
-        await refuseRipplesMovedOn(tx, new Map([[ripplesIn, box]]));
+    await refuseMissedArrivals(tx, marcherIds, already);
     return { marcherIds };
 }
 

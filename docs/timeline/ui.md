@@ -1542,7 +1542,8 @@ from it. The spec still wins on the model; this file decides presentation.
   - **In waves (project owner, 2026-12-31),** a second one setting off before the first is done.
     **Ripple in waves** starts a new wave down the line every so many turns, at first halfway, and
     **in each wave** says how many performers that is, so the same button makes squads that each
-    ripple by fours _(default)_. It works with lines, both ends, rings and how many at a time. Not
+    ripple by fours _(default)_. It works with lines, both ends, rings and how many at a time; rings
+    differ in size, so there the bar counts groups in each wave. Not
     stored: read back from who leaves together, where they stand in one line _(default)_.
   - **On the next page too (project owner, 2026-12-31).** A ripple is one move each, so the same
     performers going again, or out and back, is the next page's. **Ripple the next page the same
@@ -1574,15 +1575,17 @@ from it. The spec still wins on the model; this file decides presentation.
     move goes: making, dragging or stretching it so far is refused, and it stops a flag.
   - **It is on one page** (`ripplePages`), whoever is in it, though the last may only leave after the
     flag. Not stored: of the pages the first to leave moves over, the one whose first count it leaves
-    nearest to, and never one where anyone in it has a page's own move or an earlier ripple. A
-    ripple is never a page's own move (UI-25), even over exactly its counts.
+    nearest to, and never one where anyone in it has a page's own move. Ripples that share
+    performers are on pages of their own in the order they leave, read together so that all are as
+    near as can be: one that leaves late stays on its page when the next is rippled too. A ripple is never a page's own move (UI-25), even over exactly its counts.
     So one dragged so late that it starts near the end of its page and finishes in the next, where
     its performers have no other move, is the next page's (project owner, 2026-12-27): its spots
     are taught as that page's. Only moving the ripple does that. Any other edit that would is
     refused _(default)_, since deleting that page would then delete the ripple: taking the first
-    ones out, rippling them again or clearing them off the page; clearing the next page or deleting
-    its move under a late ripple; and splitting off its last ones. Deleting the first ones from the
-    show isn't refused: those left then close up, and leave from when the first did.
+    ones out, rippling them again or clearing them off the page; clearing the next page under a late
+    ripple, or dragging, splitting or deleting its move; and splitting off its last ones. It's asked
+    of every edit at once (`keepRipplesOnTheirPages` in `transactionWithHistory`). Deleting the first
+    ones from the show isn't refused: those left then close up, and leave from when the first did.
   - **The order stays with the line (project owner, 2026-12-31).** Performers who trade spots where a
     ripple leaves from trade their counts in it too, in the same undo step: Swap marchers, a flip,
     and any other edit that leaves the same spots taken by other people (`keepingRippleOrder`). Only

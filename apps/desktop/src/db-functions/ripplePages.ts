@@ -60,20 +60,53 @@ export const readRipplePages = async (
     );
 };
 
-/**
- * Refuses the edit just written when it left a ripple that was on a page `before` on another one,
- * though nobody moved the ripple: with its first ones gone, or the next page's move, it would be
- * the next page's, and go when that page is deleted.
- */
-export const refuseRipplesMovedOn = async (
+/** Each ripple row's page before an edit, by who it is of and its counts (`rowKey`) */
+export type RipplePagesBefore = ReadonlyMap<string, BeatRange>;
+
+const rowKey = (r: LayeredPagedRow) => `${r.marcherId}:${r.start}:${r.end}`;
+
+const pagesByRow = async (
     tx: DbTransaction,
-    before: ReadonlyMap<number, BeatRange>,
+): Promise<{ pages: RipplePagesBefore; boxes: readonly BeatRange[] }> => {
+    const rows = await readPagedRows(tx);
+    if (rows.length === 0) return { pages: new Map(), boxes: [] };
+    const boxes = await readPageBoxes(tx);
+    const pages = ripplePages(rows, boxes);
+    return {
+        pages: new Map(
+            rows.flatMap((r) => {
+                const page = r.whole ? pages.get(r.timelineId) : undefined;
+                return page === undefined ? [] : [[rowKey(r), boxes[page]!]];
+            }),
+        ),
+        boxes,
+    };
+};
+
+/** What `keepRipplesOnTheirPages` needs from before an edit's function runs */
+export const readRipplePagesBefore = async (
+    tx: DbTransaction,
+): Promise<RipplePagesBefore> => (await pagesByRow(tx)).pages;
+
+/**
+ * Refuses the edit just written when a ripple is on another page after it though its page and its
+ * counts are as they were: with its first ones gone, or the next page's move, it would be the next
+ * page's, and go when that page is deleted. Run by `transactionWithHistory` around every edit, so
+ * no edit has to think of it.
+ */
+export const keepRipplesOnTheirPages = async (
+    tx: DbTransaction,
+    before: RipplePagesBefore,
 ): Promise<void> => {
     if (before.size === 0) return;
-    const now = await readRipplePages(tx);
-    for (const [id, was] of before) {
-        const page = now.get(id);
-        if (page && page.start !== was.start)
+    const { pages, boxes } = await pagesByRow(tx);
+    for (const [key, page] of pages) {
+        const was = before.get(key);
+        if (
+            was &&
+            was.start !== page.start &&
+            boxes.some((b) => b.start === was.start && b.end === was.end)
+        )
             refuse(text.t("timeline.refusals.moveRipple.restOtherPage"));
     }
 };

@@ -49,7 +49,6 @@ import {
     type DatabaseTimelineLane,
 } from "./timelineLanes";
 import { isWholeTiming } from "@/timeline/timelineRows";
-import { readRipplePages, refuseRipplesMovedOn } from "./ripplePages";
 import { rowInNewRange } from "@/timeline/rowRange";
 
 /**
@@ -617,23 +616,9 @@ export const splitMarchersIntoNewMove = async ({
     timelineId: number;
     marcherIds: readonly number[];
 }): Promise<SplitMoveResult> =>
-    await transactionWithHistory(db, "splitMove", async (tx) => {
-        const ripplesOn = await readRipplePages(tx);
-        const split = await splitMarchersIntoNewMoveInTransaction({
-            tx,
-            timelineId,
-            marcherIds,
-        });
-        // Both halves of a ripple stay on its page
-        const page = ripplesOn.get(timelineId);
-        await refuseRipplesMovedOn(
-            tx,
-            page
-                ? new Map([...ripplesOn, [split.timeline.id, page]])
-                : ripplesOn,
-        );
-        return split;
-    });
+    await transactionWithHistory(db, "splitMove", (tx) =>
+        splitMarchersIntoNewMoveInTransaction({ tx, timelineId, marcherIds }),
+    );
 
 // ---------------------------------------------------------------------------
 // Merge

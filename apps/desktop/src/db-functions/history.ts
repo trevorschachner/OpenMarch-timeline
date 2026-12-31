@@ -47,6 +47,7 @@ import {
     type HistoryBounds,
     type HistoryStep,
 } from "./historySteps";
+import { keepRipplesOnTheirPages, readRipplePagesBefore } from "./ripplePages";
 import { savePendingTyping, typingSettled } from "./pendingTyping";
 
 export {
@@ -362,8 +363,15 @@ export const transactionWithHistory = async <T>(
                     tx,
                     tables.heldMarks,
                 );
+                const ripplesBefore = tables.ownCounts
+                    ? await readRipplePagesBefore(tx)
+                    : null;
                 // Execute the function
                 result = await func(tx);
+                // A ripple's page is read from the rows (UI-29): an edit of something else mustn't
+                // make it another page's
+                if (ripplesBefore)
+                    await keepRipplesOnTheirPages(tx, ripplesBefore);
                 // Held marks follow a re-timed arrival, go with a deleted one and are trimmed
                 // where a re-timed row covers them, in the edit's undo step. Never in undo or
                 // redo replay
