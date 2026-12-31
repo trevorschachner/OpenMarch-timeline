@@ -14,76 +14,36 @@ export interface PanelPlace {
     readonly holds: "top" | "bottom";
 }
 
+/** All in the window's px */
+export interface PanelRoom {
+    /** The button that opens it */
+    readonly button: Rect;
+    readonly bar: Rect;
+    readonly panel: { readonly width: number; readonly height: number };
+    readonly window: { readonly width: number; readonly height: number };
+    /** A box round each performer */
+    readonly them: readonly Rect[];
+}
+
 /**
  * The first place that covers the fewest of `them`, tried from the nearest to the bar: under it, over
- * it, beside it, then beside, under or over `them`. All in the window's px.
+ * it, beside it, then beside, under or over `them`.
  */
-export function panelPlace({
-    button,
-    bar,
-    panel,
-    window: { width, height },
-    them,
-}: {
-    /** The button that opens it */
-    button: Rect;
-    bar: Rect;
-    panel: { readonly width: number; readonly height: number };
-    window: { readonly width: number; readonly height: number };
-    /** A box round each performer */
-    them: readonly Rect[];
-}): PanelPlace {
-    const w = panel.width;
-    const h = Math.min(panel.height, height - 2 * PANEL_GAP);
-    const acrossTo = (left: number) =>
-        Math.max(PANEL_GAP, Math.min(left, width - PANEL_GAP - w));
-    const downTo = (top: number) =>
-        Math.max(PANEL_GAP, Math.min(top, height - PANEL_GAP - h));
-
-    const middle = acrossTo(button.left + button.width / 2 - w / 2);
-    const under = (r: Rect): PanelPlace => ({
-        left: middle,
-        top: r.top + r.height + PANEL_GAP,
-        holds: "top",
-    });
-    const over = (r: Rect): PanelPlace => ({
-        left: middle,
-        top: r.top - PANEL_GAP - h,
-        holds: "bottom",
-    });
-    const beside = (r: Rect): PanelPlace[] =>
-        [r.left + r.width + PANEL_GAP, r.left - PANEL_GAP - w].flatMap(
-            (left): PanelPlace[] => [
-                // Its foot level with the bar's, or its top
-                {
-                    left,
-                    top: downTo(bar.top + bar.height - h),
-                    holds: "bottom",
-                },
-                { left, top: downTo(bar.top), holds: "top" },
-            ],
-        );
+export function panelPlace(room: PanelRoom): PanelPlace {
+    const { bar, panel, window, them } = room;
+    const width = panel.width;
+    const height = Math.min(panel.height, window.height - 2 * PANEL_GAP);
     const form = around(them);
-    const places = [
-        under(bar),
-        over(bar),
-        ...beside(bar),
-        ...(form ? [...beside(form), under(form), over(form)] : []),
-    ].filter(({ left, top }) => {
-        const at = { left, top, width: w, height: h };
-        return (
-            left >= PANEL_GAP &&
-            top >= PANEL_GAP &&
-            left + w <= width - PANEL_GAP &&
-            top + h <= height - PANEL_GAP &&
-            !overlaps(at, bar)
-        );
-    });
-
     let best: PanelPlace | null = null;
     let least = Infinity;
-    for (const place of places) {
-        const at = { left: place.left, top: place.top, width: w, height: h };
+    for (const place of placesFor(room, height, form)) {
+        const at = { left: place.left, top: place.top, width, height };
+        const inWindow =
+            at.left >= PANEL_GAP &&
+            at.top >= PANEL_GAP &&
+            at.left + width <= window.width - PANEL_GAP &&
+            at.top + height <= window.height - PANEL_GAP;
+        if (!inWindow || overlaps(at, bar)) continue;
         const covered =
             them.filter((r) => overlaps(at, r)).length +
             // Between two that cover nobody, the one off their form too
@@ -93,13 +53,74 @@ export function panelPlace({
         least = covered;
     }
     // No room anywhere off the bar, as in a very small window
-    return (
-        best ?? {
-            left: middle,
-            top: downTo(bar.top + bar.height + PANEL_GAP),
-            holds: "top",
-        }
-    );
+    return best ?? placeUnder(bar, room, height, true);
+}
+
+/** Between `least` and `most`, or at `least` when there's no room between them */
+const within = (value: number, least: number, most: number) =>
+    Math.max(least, Math.min(value, most));
+
+/** Under `r`, in the middle of the button; `inWindow`: over it where there's no room */
+function placeUnder(
+    r: Rect,
+    { button, panel, window }: PanelRoom,
+    height: number,
+    inWindow = false,
+): PanelPlace {
+    const top = r.top + r.height + PANEL_GAP;
+    return {
+        left: within(
+            button.left + button.width / 2 - panel.width / 2,
+            PANEL_GAP,
+            window.width - PANEL_GAP - panel.width,
+        ),
+        top: inWindow
+            ? within(top, PANEL_GAP, window.height - PANEL_GAP - height)
+            : top,
+        holds: "top",
+    };
+}
+
+/** Everywhere to try, the nearest to the bar first, in the window or not */
+function placesFor(
+    room: PanelRoom,
+    height: number,
+    form: Rect | null,
+): PanelPlace[] {
+    const { bar, panel, window } = room;
+    const foot = bar.top + bar.height;
+    const under = (r: Rect) => placeUnder(r, room, height);
+    const over = (r: Rect): PanelPlace => ({
+        left: under(r).left,
+        top: r.top - PANEL_GAP - height,
+        holds: "bottom",
+    });
+    const beside = (r: Rect): PanelPlace[] =>
+        [
+            r.left + r.width + PANEL_GAP,
+            r.left - PANEL_GAP - panel.width,
+        ].flatMap((left) =>
+            (
+                [
+                    // Its foot level with the bar's, or its top
+                    [foot - height, "bottom"],
+                    [bar.top, "top"],
+                    // Clear of a bar that reaches past `r`
+                    [bar.top - PANEL_GAP - height, "bottom"],
+                    [foot + PANEL_GAP, "top"],
+                ] as const
+            ).map(([top, holds]) => ({
+                left,
+                top: within(top, PANEL_GAP, window.height - PANEL_GAP - height),
+                holds,
+            })),
+        );
+    return [
+        under(bar),
+        over(bar),
+        ...beside(bar),
+        ...(form ? [...beside(form), under(form), over(form)] : []),
+    ];
 }
 
 function around(rects: readonly Rect[]): Rect | null {

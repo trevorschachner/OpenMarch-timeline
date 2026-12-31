@@ -30,6 +30,7 @@ import {
     moveMeeting,
     pickByTap,
     pickEveryone,
+    removeShownRipple,
     repeatRipple,
     reverseRipple,
     RIPPLE_DRAFT_MS,
@@ -481,6 +482,29 @@ describe("from both ends", () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(useRippleStore.getState().on).toBe(false);
         expect(leaves()).toEqual([1, 4, 7, 10, 13, 16, 19]);
+    });
+
+    it("goes at once when another page, or Home, is gone to while a number waits", () => {
+        const { selection } = useTimelineSelectionStore.getState();
+        useTimelineSelectionStore.setState({
+            selection: { kind: "range", start: 9, end: 25 },
+        });
+        readingRipple(false);
+        typeRipple("gap", 3);
+        useTimelineSelectionStore.setState({ selection: { kind: "home" } });
+        finishRipple();
+        expect(useRippleStore.getState().on).toBe(false);
+        useTimelineSelectionStore.setState({ selection });
+    });
+
+    it("forgets a number that waits once the ripple is removed", async () => {
+        const target = useRippleStore.getState().target;
+        readingRipple(false);
+        typeRipple("gap", 3);
+        await removeShownRipple();
+        setRippleTarget(target);
+        await settle();
+        expect(rippleMoves).not.toHaveBeenCalled();
     });
 
     it("goes at once when it's put away again while it waits", async () => {

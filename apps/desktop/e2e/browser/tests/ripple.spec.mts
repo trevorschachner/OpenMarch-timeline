@@ -1157,10 +1157,16 @@ test("change: a number typed on the bar is kept by Done, and by − and + beside
     await type("3");
     await page.getByTestId("ripple-gap-less").click();
     await expect.poll(() => counts(show)).toEqual(rippled(2, 4));
+    // From one number straight to the other
     await type("1");
+    await page.getByTestId("ripple-in-all-value").click();
+    await expect(page.getByTestId("ripple-in-all-value-input")).toBeFocused();
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    await page.keyboard.press("Escape");
+    await type("2");
     await page.getByTestId("ripple-done").click();
     await expect(page.getByTestId("ripple-bar")).toHaveCount(0);
-    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    await expect.poll(() => counts(show)).toEqual(rippled(2, 4));
 });
 
 test("change: an option that can't apply isn't there, and is on again once it can", async ({
@@ -1621,7 +1627,26 @@ test.describe("a block low on the field", () => {
             positions: [blockAt(440), blockAt(440), blockAt(120)],
         }),
     });
+    /** The panel `id` is in the window, and over which performers */
+    const covered = async (page: Page, id: string) => {
+        const { width, height } = page.viewportSize()!;
+        const box = (await page.getByTestId(id).boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+        expect(box.y + box.height).toBeLessThanOrEqual(height);
+        return (await drawnMarchers(page))
+            .filter(
+                ({ screen: { x, y } }) =>
+                    x > box.x - 6 &&
+                    x < box.x + box.width + 6 &&
+                    y > box.y - 6 &&
+                    y < box.y + box.height + 6,
+            )
+            .map((m) => m.id);
+    };
     for (const [width, height] of [
+        [820, 1180],
         [1280, 800],
         [1440, 900],
         [1600, 1000],
@@ -1630,33 +1655,41 @@ test.describe("a block low on the field", () => {
             show,
         }) => {
             const { page } = show;
-            await page.setViewportSize({ width, height });
             await startRipple(show);
             await rippleRight(page, BLOCK);
-            const covered = async (id: string) => {
-                const panel = page.getByTestId(id);
-                await expect(panel).toBeVisible();
-                const box = (await panel.boundingBox())!;
-                expect(box.x).toBeGreaterThanOrEqual(0);
-                expect(box.y).toBeGreaterThanOrEqual(0);
-                expect(box.x + box.width).toBeLessThanOrEqual(width);
-                expect(box.y + box.height).toBeLessThanOrEqual(height);
-                return (await drawnMarchers(page))
-                    .filter(
-                        ({ screen: { x, y } }) =>
-                            x > box.x - 6 &&
-                            x < box.x + box.width + 6 &&
-                            y > box.y - 6 &&
-                            y < box.y + box.height + 6,
-                    )
-                    .map((m) => m.id);
-            };
+            // On its side only now: there the page's name, which says it's chosen, isn't shown
+            await page.setViewportSize({ width, height });
+            await waitForIdle(page);
             await option(page, "together");
-            expect(await covered("ripple-options-content")).toEqual([]);
+            expect(await covered(page, "ripple-options-content")).toEqual([]);
             await page.keyboard.press("Escape");
             await page.getByTestId("ripple-way-menu").click();
-            expect(await covered("ripple-ways-content")).toEqual([]);
+            await expect(page.getByTestId("ripple-ways-content")).toBeVisible();
+            expect(await covered(page, "ripple-ways-content")).toEqual([]);
         });
+
+    test("change: the options stay in the window, and off them, as it is turned or made smaller", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await startRipple(show);
+        await rippleRight(page, BLOCK);
+        await option(page, "together");
+        for (const [width, height] of [
+            [1100, 700],
+            [820, 1180],
+            [1180, 820],
+        ] as const) {
+            await page.setViewportSize({ width, height });
+            await waitForIdle(page);
+            await expect(async () => {
+                const over = await covered(page, "ripple-options-content");
+                // The smallest has no room off them all
+                if (width > 1100 || height > 700) expect(over).toEqual([]);
+            }).toPass({ timeout: 5_000 });
+        }
+    });
 });
 
 test.describe("by finger", () => {

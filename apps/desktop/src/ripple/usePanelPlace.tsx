@@ -15,6 +15,9 @@ import { aboutAt, useRippleStore } from "./rippleStore";
 /** Room for a row that comes while it's open, as a way's own number does */
 const ONE_MORE_ROW = 44;
 
+/** Frames after the window's size changes in which the bar still finds its place */
+const SETTLES_IN = 10;
+
 type Placed = Pick<
     PopoverContentProps,
     "side" | "align" | "sideOffset" | "alignOffset" | "avoidCollisions"
@@ -46,7 +49,7 @@ export function usePanelPlace(button: RefObject<HTMLElement | null>): {
     };
 }
 
-/** Tells the size of the panel it's in, once, as that opens */
+/** Tells the size of the panel it's in as that opens, and again as the window changes its own */
 function Measure({
     onSize,
 }: {
@@ -56,8 +59,9 @@ function Measure({
     const tell = useRef(onSize);
     useLayoutEffect(() => {
         const panel = ref.current?.parentElement;
+        if (!panel) return;
         // Not its rect, which is smaller as it zooms in
-        if (panel)
+        const measure = () =>
             tell.current({
                 width: panel.offsetWidth,
                 // All of it, though it was last opened where it had to scroll
@@ -66,6 +70,23 @@ function Measure({
                     panel.offsetHeight -
                     panel.clientHeight,
             });
+        measure();
+        let settling = 0;
+        const onResize = () => {
+            cancelAnimationFrame(settling);
+            // The field, and then the bar on it, are placed first
+            let frames = SETTLES_IN;
+            const again = () => {
+                measure();
+                if (--frames > 0) settling = requestAnimationFrame(again);
+            };
+            settling = requestAnimationFrame(again);
+        };
+        window.addEventListener("resize", onResize);
+        return () => {
+            window.removeEventListener("resize", onResize);
+            cancelAnimationFrame(settling);
+        };
     }, []);
     return <span ref={ref} hidden />;
 }

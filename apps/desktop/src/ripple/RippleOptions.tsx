@@ -255,8 +255,6 @@ function Row({
     );
 }
 
-const inNumber = () => document.activeElement instanceof HTMLInputElement;
-
 function OptionsMenu({
     on,
     onOpen,
@@ -305,8 +303,15 @@ function OptionsMenu({
                 <Popover.Content
                     {...place.content}
                     {...focus.content}
-                    // In a number, Escape is that number's
-                    onEscapeKeyDown={(e) => inNumber() && e.preventDefault()}
+                    onEscapeKeyDown={(e) => {
+                        // In a number of its own, Escape is that number's
+                        const at = document.activeElement;
+                        if (
+                            at instanceof HTMLInputElement &&
+                            focus.content.ref.current?.contains(at)
+                        )
+                            e.preventDefault();
+                    }}
                     aria-label={label}
                     onPointerDown={(e) => e.stopPropagation()}
                     className={clsx(

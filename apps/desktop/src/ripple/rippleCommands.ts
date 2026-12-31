@@ -612,6 +612,7 @@ export function canRemoveRipple(): boolean {
 
 /** Puts the shown ripple's performers back in the page's move, or only those picked */
 export function removeShownRipple(): Promise<void> {
+    dropWaiting();
     dropRippleDraft();
     const target = useRippleStore.getState().target;
     const ripple = target?.ripple;
@@ -1052,24 +1053,43 @@ const whenRead = (step: () => void): void => {
         step();
         return;
     }
-    const waits = rippleTargetRead().then((target) => {
-        if (target) step();
-        if (waiting === waits) waiting = null;
-    });
-    waiting = waits;
+    const press: WaitingPress = {
+        on: editWindow(),
+        done: rippleTargetRead().then((target) => {
+            if (target && !press.dropped) step();
+            if (waiting === press) waiting = null;
+        }),
+        before: waiting,
+    };
+    waiting = press;
 };
 
-/** The last press waiting for the show to be read (`whenRead`) */
-let waiting: Promise<void> | null = null;
+/** A press that waits for the show to be read (`whenRead`) */
+interface WaitingPress {
+    /** The counts edited then: elsewhere, it isn't taken */
+    readonly on: string;
+    readonly done: Promise<void>;
+    readonly before: WaitingPress | null;
+    dropped?: boolean;
+}
+
+/** The last of them */
+let waiting: WaitingPress | null = null;
+
+function dropWaiting(): void {
+    for (let press = waiting; press; press = press.before) press.dropped = true;
+    waiting = null;
+}
 
 /**
  * Puts the tool away, keeping a count just stepped or typed. One still waiting for the show to be read
  * is taken first; asked again meanwhile, it goes at once.
  */
 export function finishRipple(): void {
-    if (waiting) {
-        void waiting.then(finishRipple);
-        waiting = null;
+    const press = waiting;
+    waiting = null;
+    if (press?.on === editWindow()) {
+        void press.done.then(finishRipple);
         return;
     }
     void writeRippleDraft();

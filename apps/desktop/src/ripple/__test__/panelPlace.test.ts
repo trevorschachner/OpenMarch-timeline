@@ -72,6 +72,19 @@ describe("panelPlace", () => {
         expect(onBar).toBe(false);
     });
 
+    it("opens beside them, clear of a bar under them that is wider than they are", () => {
+        const portrait = { width: 700, height: 1000 };
+        const bar = { left: 100, top: 700, width: 590, height: 40 };
+        const { covers, onBar } = place(
+            bar,
+            block(380, 460, 6, 5),
+            { width: 220, height: 400 },
+            portrait,
+        );
+        expect(covers).toBe(0);
+        expect(onBar).toBe(false);
+    });
+
     it("covers as few as it can of a form that fills the window, and not the bar", () => {
         const them = block(20, 100, 25, 18);
         const { covers, onBar, at } = place(barAt(300, 20), them);

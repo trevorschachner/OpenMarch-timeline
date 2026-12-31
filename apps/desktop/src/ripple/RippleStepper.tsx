@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import { useTranslate } from "@tolgee/react";
 import { IconButton } from "@/shapes/editor/EditorBarParts";
+import { keepFocus } from "@/shapes/editor/keepFocus";
 import { Tip } from "@/components/ui/Tip";
 import { useBlurOnPressOutside } from "@/hooks/useBlurOnPressOutside";
 import { runAction } from "@/shortcuts/registry";
@@ -251,6 +252,8 @@ function Count({
                 ref={button}
                 type="button"
                 className={`${size} ${className} ${TOUCH} rounded-4 hover:text-accent min-h-24 cursor-text`}
+                // Or another number's box goes at the press, and this has moved by the click
+                onPointerDown={keepFocus}
                 onClick={(e) => {
                     byKey.current = e.detail === 0;
                     setTyping(true);
