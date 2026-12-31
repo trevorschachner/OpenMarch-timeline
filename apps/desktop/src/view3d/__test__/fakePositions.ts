@@ -1,4 +1,4 @@
-import { ShowPositions } from "../positions";
+import { ShowPositions, type OwnCountsWalk } from "../positions";
 import { createCountGrid } from "@/timeline/countGrid";
 
 /** Where a marcher is, in pixels, at a show time in milliseconds. */
@@ -14,11 +14,26 @@ const SHOW_SECONDS = 100;
  */
 export function fakeShowPositions(
     tracks: ReadonlyMap<number, Track>,
+    /** Walks in the marchers' own counts (a ripple's), by marcher */
+    walks: ReadonlyMap<number, readonly OwnCountsWalk[]> = new Map(),
 ): ShowPositions {
+    const beatAt = (ms: number) => ms / 1000 / SHOW_SECONDS + 1;
     const ids = [...tracks.keys()].sort((a, b) => a - b);
     return new ShowPositions(
         {
             marcherIds: () => ids,
+            spanInfos: (id) =>
+                (walks.get(id) ?? []).map((w) => ({
+                    marcherId: id,
+                    start: beatAt(w.startMs),
+                    end: beatAt(w.endMs),
+                    kind: "move",
+                    assignmentId: 1,
+                    assignmentEnd: beatAt(w.endMs),
+                    transitionId: w.rippleId * 1000 + id,
+                    slot: 0,
+                    whole: true,
+                })),
             positionAt: (id, beat) => {
                 const p = tracks.get(id)!((beat - 1) * SHOW_SECONDS * 1000);
                 return [p.x, p.y];
@@ -39,6 +54,12 @@ export function fakeShowPositions(
             ],
             measureStarts: [],
         }),
+        // as stored: a move of its own for each marcher of a ripple
+        new Map(
+            [...walks].flatMap(([id, own]) =>
+                own.map((w) => [w.rippleId * 1000 + id, w.rippleId] as const),
+            ),
+        ),
     );
 }
 

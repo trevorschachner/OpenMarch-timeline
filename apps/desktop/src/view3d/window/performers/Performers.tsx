@@ -152,6 +152,7 @@ import {
     MarcherMotion,
     planShow,
     sampleDrill,
+    setStartCounts,
     STEP_AHEAD,
     type HornSlot,
     type ShowPlans,
@@ -416,7 +417,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     );
     const activeCrabs = assetsFull ? crabs : null;
     // The count clock and every marcher's clip plan for the whole show.
-    const { beats } = useTimingObjects();
+    const { beats, pages } = useTimingObjects();
     // Performers stand on the platform under their dot (C4.5), as drawn
     const hiddenItemIds = useView3dSyncStore((s) => s.hiddenItemIds);
     const { props: showProps, instruments } = useShowProps(hiddenItemIds);
@@ -461,6 +462,12 @@ export default function Performers({ fieldProperties }: PerformersProps) {
     const sampledDrill = useMemo(
         () => sampleDrill(slots.ids, slots.positions, clock, fieldProperties),
         [slots, clock, fieldProperties],
+    );
+    // The counts the sets start on, which say the foot each count steps off
+    // on. Keyed on its content: renaming a set replans nobody.
+    const setStartsKey = useMemo(
+        () => setStartCounts(beats, pages).join(","),
+        [beats, pages],
     );
     // Which counts anyone travels on, for the hold style (with the show set
     // to mark time, marchers mark time while the band moves). Keyed on its content, so a drill edit that
@@ -507,6 +514,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
             holdStyles: JSON.parse(holdStylesKey) as CueHoldStyle[],
             carries: (id) => carries.get(id) ?? "none",
             values: flagValues,
+            setStarts: setStartsKey ? setStartsKey.split(",").map(Number) : [],
         });
     }, [
         marchers,
@@ -515,6 +523,7 @@ export default function Performers({ fieldProperties }: PerformersProps) {
         cueSectionsKey,
         storedCues,
         flagValues,
+        setStartsKey,
         bandMovingKey,
         stepOffFoot,
         holdWhileBandMoves,

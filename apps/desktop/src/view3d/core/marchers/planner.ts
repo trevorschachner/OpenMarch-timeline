@@ -102,6 +102,7 @@ import {
     type Pick,
     type TurnedPair,
 } from "../../render/step-blend.js";
+import type { StepTimes } from "./footwork";
 import { classSuffix, type HeightClass } from "./looks";
 import { crabDirection } from "./crab";
 import { isSlide, travelDirection, type SlideSense } from "./facing";
@@ -340,6 +341,14 @@ export interface PlanInput {
      * lands at the end of drill count k. Defaults to `DEFAULT_FEET`.
      */
     feet?: readonly FeetSettings[];
+    /**
+     * Set when some of their steps fall between the counts (`footwork.ts`):
+     * every step's boundaries on the count clock, its steps per count, and
+     * the drill position at each boundary (x, z interleaved). Each count's
+     * pace is left out of it: these are the steps. Omitted, they step on
+     * the counts.
+     */
+    steps?: StepTimes & { readonly pos: Float64Array };
     /**
      * What the dot marks (docs/3d/technique.md), for every count or per
      * count 0..K-1 (a set's mode covers the counts of the move into it):
@@ -721,6 +730,29 @@ function buildSteps(input: PlanInput, headings: Float64Array): Steps {
         typeof input.directionChange === "string"
             ? input.directionChange
             : "direct";
+    if (input.steps) {
+        const { t, rate, pos } = input.steps;
+        const n = rate.length;
+        // the count each step starts in, or starts within a hair of
+        const at = Array.from({ length: n }, (_, i) =>
+            Math.min(Math.floor(t[i]! + 1e-4), K - 1),
+        );
+        return {
+            n,
+            t: Float64Array.from(t),
+            pos,
+            rate: Float64Array.from(rate),
+            bpm: Float64Array.from(rate, (r, i) => bpm[at[i]!]! * r),
+            heading: Float64Array.from(rate, (_, i) =>
+                stepHeadingAt(input, headings, t[i + 1]!),
+            ),
+            feet: at.map((k) => input.feet?.[k] ?? DEFAULT_FEET),
+            dot: at.map((k) => (dotArr ? (dotArr[k] ?? "foot") : dotConst)),
+            turnStyle: at.map((k) =>
+                turnArr ? (turnArr[k] ?? "direct") : turnConst,
+            ),
+        };
+    }
     // Fast path when all steps are single-time (no `feet` array or none half/double)
     let allSingle = !input.feet;
     if (!allSingle && input.feet) {

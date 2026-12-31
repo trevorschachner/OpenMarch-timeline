@@ -13,7 +13,8 @@
  *   heading is the Facing at show count b - 1.
  *
  * The feet. Pace and step style belong to the move and aren't built, so every
- * count has the defaults; the step-off foot is a show setting (`stepOffFoot`);
+ * count has the defaults; the step-off foot comes from the show setting and the
+ * count (`stepOffFoot`, `footwork.ts`);
  * what a hold does is the compile's hold style, which is not a cue. A kneel
  * has no Feet animation yet, so the feet stand under it.
  *
@@ -90,8 +91,8 @@ export interface CueInputOptions {
     pointToWorld?: (x: number, y: number) => [x: number, z: number];
     /** Seconds per show count k (the tempo). Defaults to 120 bpm. */
     secondsPerCount?: (k: number) => number;
-    /** The show's step-off foot (Show settings). Defaults to the left. */
-    stepOffFoot?: Foot;
+    /** The foot a move steps off on, for the show or per count. Defaults to the left. */
+    stepOffFoot?: Foot | readonly Foot[];
 }
 
 /**
@@ -134,7 +135,7 @@ function feetPerCount(
     compiled: CompiledCues,
     marcherId: number,
     K: number,
-    stepOffFoot: Foot = DEFAULT_FEET.stepOffFoot,
+    stepOffFoot: Foot | readonly Foot[] = DEFAULT_FEET.stepOffFoot,
 ): FeetSettings[] {
     const holds = compiled.holdStyle(marcherId);
     const posture = compiled.segments(marcherId, "posture");
@@ -144,7 +145,10 @@ function feetPerCount(
         const kneels = segmentAt(posture, k)?.value === KNEEL;
         out.push({
             ...DEFAULT_FEET,
-            stepOffFoot,
+            stepOffFoot:
+                typeof stepOffFoot === "string"
+                    ? stepOffFoot
+                    : (stepOffFoot[k] ?? DEFAULT_FEET.stepOffFoot),
             onHolds: kneels ? "stand" : holdStyleAt(holds, k),
         });
     }

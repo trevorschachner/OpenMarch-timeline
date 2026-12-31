@@ -16,12 +16,17 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import type { FieldProperties, Resolver, WorldPoint } from "@openmarch/core";
-import { db } from "@/global/database/db";
+import {
+    createResolver,
+    type FieldProperties,
+    type Resolver,
+    type WorldPoint,
+} from "@openmarch/core";
+import { db, schema } from "@/global/database/db";
 import { useTimingObjects } from "@/hooks/useTimingObjects";
 import type { CountClock } from "@/timeline/countGrid";
 import { PositionBuffer, playbackBeat } from "@/timeline/positionBuffer";
-import { acquireExportResolver } from "@/timeline/timelineExport";
+import { readTimelineTablesSnapshotWith } from "@/timeline/timelineRows";
 import { VIEW3D_TIMELINE_QUERY_KEY } from "@/view3d/sync/protocol";
 
 /** As in `@openmarch/core` `world.ts`. */
@@ -35,7 +40,16 @@ const METERS_PER_INCH = 0.0254;
 export type PositionResolver = Pick<
     Resolver,
     "marcherIds" | "positionAt" | "positionsAt"
->;
+> &
+    Partial<Pick<Resolver, "spanInfos">>;
+
+/** A walk a marcher takes in their own counts (a ripple's; spec R-5′), in show time. */
+export interface OwnCountsWalk {
+    /** The ripple it's in: the stored timeline its moves share, one move per marcher */
+    readonly rippleId: number;
+    readonly startMs: number;
+    readonly endMs: number;
+}
 
 /**
  * Every marcher's position at any show time, from one resolver and the show's
@@ -55,6 +69,8 @@ export class ShowPositions {
         private readonly resolver: PositionResolver,
         /** The show's counts, going on past the stored ones (endless counts) */
         private readonly clock: CountClock,
+        /** The stored timeline each transition is on, which a ripple's share */
+        private readonly timelineOf: ReadonlyMap<number, number> = new Map(),
     ) {
         this.known = new Set(resolver.marcherIds());
         this.sampled = new PositionBuffer({
@@ -72,6 +88,28 @@ export class ShowPositions {
      */
     beatAt(ms: number): number {
         return playbackBeat(this.clock, ms);
+    }
+
+    /**
+     * The walks `marcherId` takes in their own counts, in order: when each
+     * leaves and arrives, partway through a count or not.
+     */
+    ownWalks(marcherId: number): OwnCountsWalk[] {
+        if (!this.known.has(marcherId)) return [];
+        const walks: OwnCountsWalk[] = [];
+        for (const s of this.resolver.spanInfos?.(marcherId) ?? []) {
+            if (!s.whole || s.transitionId === null) continue;
+            const start = Math.max(s.start, s.walk?.start ?? s.start);
+            const end = Math.min(s.end, s.walk?.end ?? s.end);
+            if (end > start)
+                walks.push({
+                    rippleId:
+                        this.timelineOf.get(s.transitionId) ?? s.transitionId,
+                    startMs: this.clock.timeAtBeat(start) * 1000,
+                    endMs: this.clock.timeAtBeat(end) * 1000,
+                });
+        }
+        return walks;
     }
 
     /** Whether the resolver knows `marcherId`. */
@@ -151,10 +189,28 @@ export class ShowPositions {
     }
 }
 
+/** The window's own reading of the timeline tables. */
+export interface View3dTimeline {
+    readonly resolver: Resolver;
+    /** The stored timeline each transition is on, by transition id */
+    readonly timelineOf: ReadonlyMap<number, number>;
+}
+
+async function readView3dTimeline(): Promise<View3dTimeline> {
+    const { timeline_transitions: T } = schema;
+    const { tables, extra } = await readTimelineTablesSnapshotWith(db, [
+        db.select({ id: T.id, timelineId: T.timeline_id }).from(T),
+    ]);
+    return {
+        resolver: createResolver(tables.snapshot),
+        timelineOf: new Map(extra[0].map((t) => [t.id, t.timelineId])),
+    };
+}
+
 /** The window's resolver, cold-built from the timeline tables. */
 export const view3dResolverQueryOptions = () => ({
     queryKey: VIEW3D_TIMELINE_QUERY_KEY,
-    queryFn: () => acquireExportResolver(db),
+    queryFn: readView3dTimeline,
     // A resolver is not plain data: never merge an old one into a new one
     structuralSharing: false,
 });
@@ -174,21 +230,25 @@ export type ShowPositionsReturn = {
  * layout a frame (`performerLift.ts`).
  */
 let shared: {
-    resolver: PositionResolver;
+    timeline: View3dTimeline;
     clock: CountClock;
     positions: ShowPositions;
 } | null = null;
 
 /** The one {@link ShowPositions} for this resolver and these counts. */
 function sharedPositions(
-    resolver: PositionResolver,
+    timeline: View3dTimeline,
     clock: CountClock,
 ): ShowPositions {
-    if (shared?.resolver !== resolver || shared.clock !== clock)
+    if (shared?.timeline !== timeline || shared.clock !== clock)
         shared = {
-            resolver,
+            timeline,
             clock,
-            positions: new ShowPositions(resolver, clock),
+            positions: new ShowPositions(
+                timeline.resolver,
+                clock,
+                timeline.timelineOf,
+            ),
         };
     return shared.positions;
 }
@@ -200,7 +260,7 @@ export function useShowPositions(): ShowPositionsReturn {
         hasError: timingError,
     } = useTimingObjects();
     const {
-        data: resolver,
+        data: timeline,
         isLoading: resolverLoading,
         isError: resolverError,
     } = useQuery(view3dResolverQueryOptions());
@@ -208,16 +268,16 @@ export function useShowPositions(): ShowPositionsReturn {
     return useMemo(() => {
         const isLoading = timingLoading || resolverLoading;
         const hasError = timingError || resolverError;
-        if (isLoading || hasError || !resolver)
+        if (isLoading || hasError || !timeline)
             return { positions: null, isLoading, hasError };
         return {
-            positions: sharedPositions(resolver, countGrid),
+            positions: sharedPositions(timeline, countGrid),
             isLoading: false,
             hasError: false,
         };
     }, [
         countGrid,
-        resolver,
+        timeline,
         timingLoading,
         timingError,
         resolverLoading,

@@ -20,7 +20,7 @@ export function useTravelHeadings(
         enabled: enabled && !editor,
     });
     return useMemo(() => {
-        const resolver = editor ?? other;
+        const resolver = editor ?? other?.resolver;
         return enabled && resolver && beats
             ? headingsFor(resolver, beats, version)
             : undefined;

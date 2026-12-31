@@ -49,6 +49,21 @@ code uses.
   steps off on the right, which plays every clip mirrored
   (`window/performers/marchers/mirrorClip.ts`). With the left foot, odd
   counts land on the left and even counts on the right.
+- **Everyone leaves on the foot of their count** (owner, 2026-12-31). A
+  performer who steps off later than the band, as in a ripple, leaves on the
+  foot the band is on at that count of the set: count 2 or 4 on the right,
+  count 7 on the left (`core/marchers/footwork.ts`). Counts are the set's own,
+  so every set's count 1 is a left. Someone already moving or marking time
+  keeps their feet going through the set.
+- **Between the counts** (owner, 2026-12-31). A ripple on the "ands" or
+  quicker has no foot to be on, so everyone in it steps off on the same one,
+  the show's step-off foot, those who leave on a count included. Each takes
+  whole steps from the moment they leave, so someone who leaves on the "and"
+  lands on the "ands" and closes a whole count after the last. The rest are
+  ours, to confirm or correct: a walk that isn't a whole number of counts
+  long takes even steps as near a count each as fit (7½ counts is 8 steps);
+  and with less than three quarters of a count to stand between two moves,
+  they don't close but walk on, one longer step taking it up.
 - **Weight distribution** (2026-10-09). The body sits halfway between the
   feet, horizontally and vertically, at all times. It mostly stops on the last
   count of a move but still travels a little between count 8 and count 1 of
@@ -598,8 +613,8 @@ them.
 - **Mark time on holds** (2026-10-10) plays on every hold count while the
   Feet say so, whether or not the rest of the band moves; stand is the
   default. High mark time plays mark time until it has its own clips.
-- **One foot per move** (2026-10-10): a move steps off on the foot the Feet
-  say on its step-off count. Changing the setting mid-move takes effect at
+- **One foot per move** (2026-10-10): a move steps off on its step-off
+  count's foot ("Everyone leaves on the foot of their count"). Changing the setting mid-move takes effect at
   the next step-off from a halt.
 - **Facing angles** (2026-10-10): 0 degrees faces the audience, 90 side 2,
   180 the backfield, 270 side 1. A point is faced from where the marcher

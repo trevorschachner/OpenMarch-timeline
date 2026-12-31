@@ -43,6 +43,7 @@ import {
 } from "@/view3d/core/marchers/planner";
 import type { HeightClass } from "@/view3d/core/marchers/looks";
 import { marcherCueInputs } from "@/view3d/core/marchers/cueInputs";
+import type { OwnWalk } from "@/view3d/core/marchers/footwork";
 import { eyesFrontYaw } from "@/view3d/core/marchers/facing";
 import type {
     DirectionChange,
@@ -50,6 +51,13 @@ import type {
     Foot,
 } from "@/view3d/core/marchers/planner";
 import type { MarcherBodies } from "./marcherBodies";
+import {
+    bandFeet,
+    performerFeet,
+    performerSteps,
+    quickWalks,
+    type QuickWalks,
+} from "./ownCounts";
 import type { HoldFamily } from "@/view3d/core/instruments/holds";
 import {
     hornEventAt,
@@ -91,6 +99,8 @@ export interface ShowPlans {
         bpm: Float64Array;
         ids: readonly number[];
         cues: WindowCues | null;
+        /** The ripples between the counts (`quickWalks`), by marcher. */
+        quick: QuickWalks;
         dotMode: DotMode | readonly DotMode[] | null;
         crabs: readonly boolean[] | null;
         directionChange: DirectionChange | readonly DirectionChange[] | null;
@@ -141,6 +151,11 @@ export interface WindowCueInputs {
     carries?: (marcherId: number) => PerformerCarry;
     /** Values the show adds to the cue library: its flags (fork #985) */
     values?: CompileInput["values"];
+    /**
+     * The counts the sets start on, ascending (a set's count 1), which say
+     * the foot each count steps off on. The show's start alone when left out.
+     */
+    setStarts?: readonly number[];
 }
 
 /** The window's compiled cues, with the show setting the planner reads beside them. */
@@ -148,6 +163,8 @@ export interface WindowCues {
     compiled: CompiledCues;
     /** The show's step-off foot: a show setting, not a cue (ADR 0015 D-1). */
     stepOffFoot: Foot;
+    /** The counts the sets start on (`WindowCueInputs.setStarts`). */
+    setStarts?: readonly number[];
 }
 
 /**
@@ -183,7 +200,31 @@ export function compileWindowCues(
             holdWhileBandMoves: inputs.holdWhileBandMoves,
         },
     });
-    return { compiled, stepOffFoot };
+    return { compiled, stepOffFoot, setStarts: inputs.setStarts };
+}
+
+/**
+ * The counts the sets start on, on the count clock (`buildCountClock`'s order),
+ * and the one after the last set: endless counts go on from a new count 1.
+ */
+export function setStartCounts(
+    beats: readonly { id: number; timestamp: number; duration: number }[],
+    pages: readonly { beats: readonly { id: number }[] }[],
+): number[] {
+    const count = new Map(
+        beats
+            .filter((b) => b.duration > 0)
+            .sort((a, b) => a.timestamp - b.timestamp)
+            .map((b, k) => [b.id, k]),
+    );
+    const starts = new Set<number>();
+    for (const page of pages) {
+        const timed = page.beats.flatMap((b) => count.get(b.id) ?? []);
+        if (timed.length === 0) continue;
+        starts.add(timed[0]!);
+        starts.add(timed[timed.length - 1]! + 1);
+    }
+    return [...starts].sort((a, b) => a - b);
 }
 
 const sameArray = (
@@ -195,6 +236,17 @@ const sameArray = (
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
     return true;
 };
+
+/** Whether two performers' walks between the counts are the same. */
+const sameWalks = (
+    a: readonly OwnWalk[] | undefined,
+    b: readonly OwnWalk[] | undefined,
+) =>
+    a === b ||
+    (a?.length === b?.length &&
+        (a ?? []).every(
+            (w, i) => w.start === b![i]!.start && w.end === b![i]!.end,
+        ));
 
 /**
  * Each marcher's drill position at every count boundary (x, z interleaved);
@@ -329,6 +381,9 @@ export function planShow(
         prev.directionChange === directionChange &&
         sameArray(prev.bpm, clock.bpm) &&
         clock.counts + 1 === (prev.positions.find((p) => p)?.length ?? 0) / 2;
+    const quick = reuseSampled ? prev.quick : quickWalks(ids, positions, clock);
+    const stepOffFoot = cues?.stepOffFoot ?? "left";
+    const band = bandFeet(clock, cues?.setStarts ?? [], stepOffFoot);
     const prevIndex = new Map((prev?.ids ?? []).map((id, i) => [id, i]));
     const secondsPerCount = (k: number) => countSeconds(clock, k);
     const point = { x: 0, z: 0 };
@@ -348,6 +403,7 @@ export function planShow(
     let needsTurns = false;
     const plans = sampled.map((positions, i) => {
         if (!positions) return null;
+        const walks = quick.get(ids[i]);
         const h = heightClasses[i] ?? 1;
         const j = prevIndex.get(ids[i]);
         const inputsFromCues = () =>
@@ -360,7 +416,7 @@ export function planShow(
                       },
                       pointAt: drillPointAt(ids[i]),
                       secondsPerCount,
-                      stepOffFoot: cues.stepOffFoot,
+                      stepOffFoot: performerFeet(band, walks, stepOffFoot),
                   })
                 : null;
         let fromCues: ReturnType<typeof inputsFromCues> | undefined;
@@ -370,6 +426,7 @@ export function planShow(
             prev!.heightClasses[j] === h &&
             (prev!.crabs?.[j] ?? false) === (crabs?.[i] ?? false) &&
             sameArray(prev!.positions[j], positions) &&
+            sameWalks(prev!.quick.get(ids[i]), walks) &&
             previous!.plans[j]
         ) {
             const kept = previous!.plans[j]!;
@@ -392,6 +449,13 @@ export function planShow(
             turnSpan: fromCues?.turnSpan,
             travel: fromCues?.travel,
             feet: fromCues?.feet,
+            steps:
+                performerSteps(
+                    walks,
+                    positions,
+                    fromCues?.feet,
+                    drillPointAt(ids[i]),
+                ) ?? undefined,
             dotMode: dotMode ?? undefined,
             directionChange: directionChange ?? undefined,
             crab: crabs?.[i] ?? false,
@@ -418,6 +482,7 @@ export function planShow(
             bpm: clock.bpm,
             ids,
             cues,
+            quick,
             dotMode,
             crabs,
             directionChange,
