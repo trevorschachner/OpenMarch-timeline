@@ -20,6 +20,7 @@ import {
 } from "./timelineTransitions";
 import { assertValid, refuse, TimelineWriteError } from "./timelineErrors";
 import { leaveRipplesInTransaction } from "./moveRipple";
+import { keepingRippleOrder } from "./rippleTrades";
 import {
     readRippleRowPages,
     refuseStillRippling,
@@ -1432,7 +1433,9 @@ export const moveMarchersInTarget = async ({
             // Locked items aren't edited: only an unlock lets them move (props epic step 2)
             const moves = await withoutLockedMovesInTransaction(tx, allMoves);
             if (moves.length === 0) throw new NothingWritten(emptyMoveResult());
-            return await editInTarget(tx, moves);
+            return await keepingRippleOrder(tx, target, moves, () =>
+                editInTarget(tx, moves),
+            );
         });
     } catch (e) {
         if (e instanceof NothingWritten) return e.result;

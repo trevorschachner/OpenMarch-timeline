@@ -1567,6 +1567,13 @@ from it. The spec still wins on the model; this file decides presentation.
     So one dragged so late that it starts near the end of its page and finishes in the next, where
     its performers have no other move, is the next page's (project owner, 2026-12-27): its spots
     are taught as that page's.
+  - **The order stays with the line (project owner, 2026-12-31).** Performers who trade spots where a
+    ripple leaves from trade their counts in it too, in the same undo step: Swap marchers, a flip,
+    and any other edit that leaves the same spots taken by other people (`keepingRippleOrder`). Only
+    among those of one ripple, and only when it is their next move _(default)_. One sent to a new spot
+    keeps their counts, and so does everyone when the ripple can't follow, as when someone now
+    stands where they were going: the spots are always as asked. Pulling a side over everyone again
+    puts those who joined, or were moved, in order with the same counts.
   - **When pages change** it moves as one and keeps its counts: moving a flag takes the next page's
     ripple along, and leaves its own page's alone. A flag stops, and deleting counts is refused,
     where the ripple would be read as another page's. **Delete page and its moves** deletes the
