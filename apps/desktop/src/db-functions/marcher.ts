@@ -7,7 +7,6 @@ import {
     removeDeletedMarchersFromTimelinesInTransaction,
 } from "./timelineMarchers";
 import { deleteEmptyRecipes, hasShapeRecipes } from "./shapeRecipes";
-import { closeRipplesUp } from "./moveRipple";
 import {
     cueIdsOfMarchersInTransaction,
     deleteCuesLeftEmptyInTransaction,
@@ -246,12 +245,10 @@ export async function removeMarchersInTransaction({
     marcherIds: Set<number>;
     tx: DbTransaction;
 }): Promise<DatabaseMarcher[]> {
-    await closeRipplesUp(tx, () =>
-        removeDeletedMarchersFromTimelinesInTransaction({
-            tx,
-            marcherIds: [...marcherIds],
-        }),
-    );
+    await removeDeletedMarchersFromTimelinesInTransaction({
+        tx,
+        marcherIds: [...marcherIds],
+    });
     // The cues these marchers are in: one left with no performers goes too, in
     // the same edit (ADR 0004 D-2)
     const cueIds = await cueIdsOfMarchersInTransaction({

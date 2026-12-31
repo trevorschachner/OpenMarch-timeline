@@ -458,16 +458,20 @@ const refuseMovedAfter = async (
 };
 
 /**
- * Puts performers, whose moves are `rows`, into one move over `range` with the
- * counts of `windows`, out of the moves they share with others. Returns that move.
+ * Puts performers, whose moves are `rows` on page `box`, into one move over `range` with the
+ * counts of `windows`, out of the moves they share with others. Those they leave behind in a ripple
+ * keep their counts: in it, or in this one when on their own they'd leave so late that they'd be
+ * read as another page's. Returns that move.
  */
 const gatherIntoRipple = async (
     tx: DbTransaction,
     {
+        box,
         rows,
         range,
         windows,
     }: {
+        box: BeatRange;
         rows: ReadonlyMap<number, MemberRow>;
         range: BeatRange;
         windows: ReadonlyMap<number, RippleWindow>;
@@ -488,6 +492,21 @@ const gatherIntoRipple = async (
             continue;
         }
         await moveInto(tx, own, into);
+    }
+    const pages = await readRipplePages(tx);
+    for (const timelineId of byMove.keys()) {
+        const page = pages.get(timelineId);
+        if (timelineId === into || !page || page.start === box.start) continue;
+        const left = (await readRippleMove(tx, timelineId))!;
+        const both = {
+            start: Math.min(range.start, Math.floor(left.start)),
+            end: Math.max(range.end, Math.ceil(left.end)),
+        };
+        await writeWindows(tx, timelineId, both, left.windows);
+        await writeWindows(tx, into!, both, windows);
+        await moveInto(tx, timelineId, into!);
+        range = both;
+        windows = new Map([...windows, ...left.windows]);
     }
     return into!;
 };
@@ -555,7 +574,7 @@ export async function rippleMovesInTransaction({
     await ensureCountsInTransaction({ tx, through: range.end });
     await markRowTimingModelInTransaction(tx);
 
-    const into = await gatherIntoRipple(tx, { rows, range, windows });
+    const into = await gatherIntoRipple(tx, { box, rows, range, windows });
     await refuseMissedArrivals(tx, ids, already);
     // Set so far from the page's start that it would be read as another page's (`ripplePages`)
     if (byHand && (await readRipplePages(tx)).get(into)?.start !== box.start)
@@ -645,46 +664,25 @@ export async function leaveRipplesInTransaction(
     return rows.map((r) => r.assignment.marcher_id);
 }
 
-/**
- * Runs `remove`, which takes performers out of the show. A ripple whose first ones went, and whose
- * others leave so late that they'd be read as another page's, then leaves when it did before:
- * those left close up, as counts nobody leaves on are no part of a ripple.
- */
-export async function closeRipplesUp<T>(
+/** Has ripple `timelineId` leave on count `start`, everyone in it as much sooner or later */
+export async function moveRippleTo(
     tx: DbTransaction,
-    remove: () => Promise<T>,
-): Promise<T> {
-    const led = new Map<number, { page: BeatRange; start: number }>();
-    for (const { row, page } of await rippleRowsOf(tx)) {
-        const { start } = ownWalk(row.assignment);
-        const first = led.get(row.timeline.id)?.start ?? start;
-        led.set(row.timeline.id, { page, start: Math.min(first, start) });
-    }
-    const result = await remove();
-    if (led.size === 0) return result;
-    const pages = await readRipplePages(tx);
-    for (const [timelineId, { page, start }] of led) {
-        const now = pages.get(timelineId);
-        if (!now || now.start === page.start) continue;
-        const ripple = (await readRippleMove(tx, timelineId))!;
-        const sooner = ripple.start - start;
-        if (sooner === 0) continue;
-        await writeWindows(
-            tx,
-            timelineId,
-            {
-                start: Math.floor(start),
-                end: Math.ceil(ripple.end - sooner),
-            },
-            new Map(
-                [...ripple.windows].map(([id, w]) => [
-                    id,
-                    { start: w.start - sooner, end: w.end - sooner },
-                ]),
-            ),
-        );
-    }
-    return result;
+    timelineId: number,
+    start: number,
+): Promise<void> {
+    const ripple = (await readRippleMove(tx, timelineId))!;
+    const sooner = ripple.start - start;
+    await writeWindows(
+        tx,
+        timelineId,
+        { start: Math.floor(start), end: Math.ceil(ripple.end - sooner) },
+        new Map(
+            [...ripple.windows].map(([id, w]) => [
+                id,
+                { start: w.start - sooner, end: w.end - sooner },
+            ]),
+        ),
+    );
 }
 
 /** The ripple move `timelineId` is, or `null` when its performers don't leave on their own counts */

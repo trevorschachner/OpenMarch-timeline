@@ -287,6 +287,21 @@ interface PageChoice {
     readonly free: boolean;
 }
 
+/**
+ * Whether performer's move `o` has them on page `box` without their ripple row `r`: it is the page's
+ * own, or one that goes on past a flag put inside it; or the row was on its way before the page,
+ * and runs into a move there.
+ */
+const takes = (
+    o: RippleWindow,
+    r: RippleWindow,
+    box: RippleWindow,
+): boolean => {
+    if (o.start === box.start && o.end >= box.end) return true;
+    if (r.start >= box.start || !meet(o, box)) return false;
+    return o.start >= box.start ? meet(o, r) : o.end >= box.end;
+};
+
 /** The pages the performers of a ripple move over, as `ripplePages` weighs them */
 const choicesOf = (
     own: readonly PagedRow[],
@@ -296,11 +311,8 @@ const choicesOf = (
     const lead = leadOf(own);
     return boxes.flatMap((box, page) => {
         if (!own.some((r) => meet(r, box))) return [];
-        // The page's own move, or one that starts with it and goes on past a flag put inside it
         const free = !own.some((r) =>
-            others
-                .get(r.marcherId)
-                ?.some((o) => o.start === box.start && o.end >= box.end),
+            others.get(r.marcherId)?.some((o) => takes(o, r, box)),
         );
         const away = Math.abs(firstCount(box) - lead.start);
         return [{ page, away, leads: meet(lead, box), free }];

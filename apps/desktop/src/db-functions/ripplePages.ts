@@ -51,64 +51,14 @@ const readPagedRows = async (
 /** The page box each ripple in the show is on (`ripplePages`), by timeline id */
 export const readRipplePages = async (
     db: DbConnection | DbTransaction,
+    pageBoxes?: readonly BeatRange[],
 ): Promise<Map<number, BeatRange>> => {
     const rows = await readPagedRows(db);
     if (rows.length === 0) return new Map();
-    const boxes = await readPageBoxes(db);
+    const boxes = pageBoxes ?? (await readPageBoxes(db));
     return new Map(
         [...ripplePages(rows, boxes)].map(([id, index]) => [id, boxes[index]!]),
     );
-};
-
-/** Each ripple row's page before an edit, by who it is of and its counts (`rowKey`) */
-export type RipplePagesBefore = ReadonlyMap<string, BeatRange>;
-
-const rowKey = (r: LayeredPagedRow) => `${r.marcherId}:${r.start}:${r.end}`;
-
-const pagesByRow = async (
-    tx: DbTransaction,
-): Promise<{ pages: RipplePagesBefore; boxes: readonly BeatRange[] }> => {
-    const rows = await readPagedRows(tx);
-    if (rows.length === 0) return { pages: new Map(), boxes: [] };
-    const boxes = await readPageBoxes(tx);
-    const pages = ripplePages(rows, boxes);
-    return {
-        pages: new Map(
-            rows.flatMap((r) => {
-                const page = r.whole ? pages.get(r.timelineId) : undefined;
-                return page === undefined ? [] : [[rowKey(r), boxes[page]!]];
-            }),
-        ),
-        boxes,
-    };
-};
-
-/** What `keepRipplesOnTheirPages` needs from before an edit's function runs */
-export const readRipplePagesBefore = async (
-    tx: DbTransaction,
-): Promise<RipplePagesBefore> => (await pagesByRow(tx)).pages;
-
-/**
- * Refuses the edit just written when a ripple is on another page after it though its page and its
- * counts are as they were: with its first ones gone, or the next page's move, it would be the next
- * page's, and go when that page is deleted. Run by `transactionWithHistory` around every edit, so
- * no edit has to think of it.
- */
-export const keepRipplesOnTheirPages = async (
-    tx: DbTransaction,
-    before: RipplePagesBefore,
-): Promise<void> => {
-    if (before.size === 0) return;
-    const { pages, boxes } = await pagesByRow(tx);
-    for (const [key, page] of pages) {
-        const was = before.get(key);
-        if (
-            was &&
-            was.start !== page.start &&
-            boxes.some((b) => b.start === was.start && b.end === was.end)
-        )
-            refuse(text.t("timeline.refusals.moveRipple.restOtherPage"));
-    }
 };
 
 /** Every ripple row, or `marcherIds`' only, with the page box its ripple is on */

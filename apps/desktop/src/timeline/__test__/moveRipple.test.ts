@@ -238,6 +238,21 @@ describe("ripplePages", () => {
         ]);
     });
 
+    it("isn't on a page with a move it runs into, wherever that starts there and however short", () => {
+        for (const [start, end] of [
+            [17, 20],
+            [18, 25],
+            [16, 29],
+        ] as const)
+            expect(
+                pages([row(5, 1, 15, 19), row(6, 1, start, end, false)]),
+            ).toEqual([[5, 1]]);
+        // One that ends before it leaves is another move of theirs on the ripple's own page
+        expect(pages([row(5, 1, 12, 19), row(6, 1, 9, 11, false)])).toEqual([
+            [5, 1],
+        ]);
+    });
+
     it("is one page for everyone, whoever leaves on the flag or after it", () => {
         // Leaving on 1, 5, 9 and 13 of an 8 count page
         const rows = [0, 1, 2, 3].map((k) => row(5, k, 9 + 4 * k, 13 + 4 * k));

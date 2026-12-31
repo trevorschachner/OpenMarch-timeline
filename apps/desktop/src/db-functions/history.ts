@@ -47,7 +47,7 @@ import {
     type HistoryBounds,
     type HistoryStep,
 } from "./historySteps";
-import { keepRipplesOnTheirPages, readRipplePagesBefore } from "./ripplePages";
+import { keepRipplesOnTheirPages, readRipplesNow } from "./rippleKeeping";
 import { savePendingTyping, typingSettled } from "./pendingTyping";
 
 export {
@@ -364,7 +364,7 @@ export const transactionWithHistory = async <T>(
                     tables.heldMarks,
                 );
                 const ripplesBefore = tables.ownCounts
-                    ? await readRipplePagesBefore(tx)
+                    ? await readRipplesNow(tx)
                     : null;
                 // Execute the function
                 result = await func(tx);

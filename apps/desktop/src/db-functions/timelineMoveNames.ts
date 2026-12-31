@@ -27,10 +27,16 @@ import {
 /** The page boxes, previous flag to flag (UI-9), as `[start, end)` spec beats. */
 export const readPageBoxes = async (
     db: DbConnection | DbTransaction,
-): Promise<{ start: number; end: number }[]> => {
+): Promise<{ start: number; end: number }[]> =>
+    (await readNamedPageBoxes(db)).map(({ start, end }) => ({ start, end }));
+
+/** `readPageBoxes` with each page's name */
+export const readNamedPageBoxes = async (
+    db: DbConnection | DbTransaction,
+): Promise<{ start: number; end: number; name: string }[]> => {
     const { pages } = await readShowTiming(db);
     return pageFlags([...pages].sort((a, b) => a.order - b.order)).flatMap(
-        (f) => (f.range ? [{ start: f.range.start, end: f.range.end }] : []),
+        ({ range, page }) => (range ? [{ ...range, name: page.name }] : []),
     );
 };
 

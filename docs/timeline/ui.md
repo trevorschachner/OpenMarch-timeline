@@ -1575,17 +1575,22 @@ from it. The spec still wins on the model; this file decides presentation.
     move goes: making, dragging or stretching it so far is refused, and it stops a flag.
   - **It is on one page** (`ripplePages`), whoever is in it, though the last may only leave after the
     flag. Not stored: of the pages the first to leave moves over, the one whose first count it leaves
-    nearest to, and never one where anyone in it has a page's own move. Ripples that share
-    performers are on pages of their own in the order they leave, read together so that all are as
-    near as can be: one that leaves late stays on its page when the next is rippled too. A ripple is never a page's own move (UI-25), even over exactly its counts.
+    nearest to, and never one where anyone in it has a page's own move, or one the ripple runs into.
+    Ripples that share performers are on pages of their own in the order they leave, read together so
+    that all are as near as can be: one that leaves late stays on its page when the next is rippled too. A ripple is never a page's own move (UI-25), even over exactly its counts.
     So one dragged so late that it starts near the end of its page and finishes in the next, where
     its performers have no other move, is the next page's (project owner, 2026-12-27): its spots
-    are taught as that page's. Only moving the ripple does that. Any other edit that would is
-    refused _(default)_, since deleting that page would then delete the ripple: taking the first
-    ones out, rippling them again or clearing them off the page; clearing the next page under a late
-    ripple, or dragging, splitting or deleting its move; and splitting off its last ones. It's asked
-    of every edit at once (`keepRipplesOnTheirPages` in `transactionWithHistory`). Deleting the first
-    ones from the show isn't refused: those left then close up, and leave from when the first did.
+    are taught as that page's. Only moving the ripple does that, since deleting that page would then
+    delete the ripple. After any other edit that would _(default)_:
+    - With the first ones taken out, cleared off the page or deleted from the show, those left close
+      up: they leave from when the first did. Not when one of them is locked.
+    - When the first ones are rippled again, those left stay in the same ripple with their counts.
+    - Anything else is refused, and names both pages: deleting the next page's move under a late
+      ripple, splitting off its last ones, or deleting the flag before it.
+
+    A page that grew, shrank or was cut in two by a flag is still the same page. It's asked of every
+    edit at once (`keepRipplesOnTheirPages` in `transactionWithHistory`).
+
   - **The order stays with the line (project owner, 2026-12-31).** Performers who trade spots where a
     ripple leaves from trade their counts in it too, in the same undo step: Swap marchers, a flip,
     and any other edit that leaves the same spots taken by other people (`keepingRippleOrder`). Only
