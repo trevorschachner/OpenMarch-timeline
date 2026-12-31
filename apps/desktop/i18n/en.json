@@ -1373,6 +1373,10 @@
             "tag": "Locked",
             "open": "Locked: click to unlock or edit it"
         },
+        "stackedProps": {
+            "title": "Select one of these",
+            "titleAdd": "Add or remove one of these"
+        },
         "audienceMark": "Audience"
     },
     "fieldDisplay": {
@@ -4649,6 +4653,7 @@
             "showNote": "Saved with this show. Undo in the editor reverts a change.",
             "computerNote": "Saved on this computer only. Not part of the show.",
             "shortcuts": "Keyboard shortcuts",
+            "highlightSelected": "Highlight selected marchers when paused",
             "followTurns": "Following: turn with the performer",
             "povShowsBody": "Point of view: show their arms and instrument",
             "customUniforms": "Custom uniforms (preview)",
