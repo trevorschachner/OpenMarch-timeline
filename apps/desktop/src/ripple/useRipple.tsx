@@ -58,6 +58,11 @@ import {
     canReverseRipple,
     canShuffleRipple,
     canStepRipple,
+    canGoInWaves,
+    canRepeatRipple,
+    goesInWaves,
+    repeatRipple,
+    toggleWaves,
     canStepPicked,
     dropRippleDraft,
     goesFromBothEnds,
@@ -445,6 +450,8 @@ export function RippleKeys() {
     useStep("rippleFewerCounts", "counts", -1);
     useStep("rippleMoreInAll", "inAll", 1);
     useStep("rippleFewerInAll", "inAll", -1);
+    useStep("rippleMoreInWave", "every", 1);
+    useStep("rippleFewerInWave", "every", -1);
     usePickedStep("rippleLeaveLater", "leave", 1);
     usePickedStep("rippleLeaveSooner", "leave", -1);
     usePickedStep("rippleArriveLater", "arrive", 1);
@@ -460,6 +467,16 @@ export function RippleKeys() {
         enabled: () => canGoEachLine(),
         checked: each,
     });
+    const waves = useRippleStore(() => goesInWaves());
+    useActionHandler("rippleWaves", toggleWaves, {
+        enabled: () => canGoInWaves(),
+        checked: waves,
+    });
+    useActionHandler(
+        "rippleNextPage",
+        () => void repeatRipple((ids) => selectById(queryClient, ids)),
+        { enabled: () => canRepeatRipple() },
+    );
     const both = useRippleStore(() => goesFromBothEnds());
     useActionHandler("rippleBothEnds", toggleBothEnds, {
         enabled: () => canGoFromBothEnds(),

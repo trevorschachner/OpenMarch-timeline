@@ -3,9 +3,11 @@
  * and redo run in, and played once so you see it.
  */
 import { toastTimelineError } from "@/timeline/timelineErrorMessages";
+import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
 import { db } from "@/global/database/db";
 import {
+    readRippleCandidates,
     removeRipple as removeStoredRipple,
     rippleMoves,
     type RippleMoveArgs,
@@ -39,7 +41,10 @@ import { SHOW_START_BEAT } from "@/timeline/timeMap";
 import { timelineResolverSettled } from "@/timeline/timelineStore";
 import { stopTimelinePlayback } from "@/timeline/timelineTransport";
 import { useIsPlayingStore } from "@/stores/IsPlayingStore";
-import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
+import {
+    useTimelineSelectionStore,
+    type PageBox,
+} from "@/stores/TimelineSelectionStore";
 import {
     atLeast,
     boxRound,
@@ -61,10 +66,12 @@ import {
     meetingSpots,
     middlesOf,
     partsOf,
+    sameSteps,
     waitOf,
     type MeetingSpot,
 } from "./bothEnds";
 import { atOnceIn, eachIn, linesOf, linesRead } from "./eachLine";
+import { inWaves, LEAST_TURNS, wavesRead } from "./waves";
 import {
     editWindow,
     keyOf,
@@ -288,7 +295,7 @@ export const LEVEL_STEPS = 0.5;
 
 /** What a ripple given a new order keeps. Everyone in one group tells no gap, and it starts even */
 const countsKept = (ripple: ShownRipple | null) => {
-    const { inAll, ends, atOnce } = (ripple && planOf(ripple)) ?? {};
+    const { inAll, ends, atOnce, every } = (ripple && planOf(ripple)) ?? {};
     return {
         gap:
             (ripple && ripple.order.length > 1 ? ripple.gap : null) ??
@@ -297,6 +304,7 @@ const countsKept = (ripple: ShownRipple | null) => {
         ...(atOnce === undefined ? {} : { atOnce }),
         ...(inAll === undefined ? {} : { inAll }),
         ...(ends === undefined ? {} : { ends: { meet: ends.meet } }),
+        ...(every === undefined ? {} : { every }),
     };
 };
 
@@ -325,11 +333,21 @@ const hasBothEnds = (plan: RipplePlan): boolean =>
     plan.ends !== undefined &&
     alongLines(plan).some((groups) => groups.length >= LEAST_GROUPS);
 
-/** Who leaves together in the ripple `plan` tells, in the order they leave */
-const leavingIn = (plan: RipplePlan): RipplePlan["steps"] =>
+/** Who leaves together in one wave through everyone, in the order they leave */
+const oneWave = (plan: LeavingPlan): RipplePlan["steps"] =>
     plan.lines
         ? atOnceIn(alongLines(plan).map((l) => fromBothEnds(l, plan.ends)))
-        : fromBothEnds(alongLine(plan), plan.ends);
+        : fromBothEnds(alongLines(plan).flat(), plan.ends);
+
+/** What of a plan tells who leaves together */
+type LeavingPlan = Pick<
+    RipplePlan,
+    "steps" | "lines" | "together" | "ends" | "every"
+>;
+
+/** Who leaves together in the ripple `plan` tells, in the order they leave */
+const leavingIn = (plan: LeavingPlan): RipplePlan["steps"] =>
+    inWaves(oneWave(plan), plan.every);
 
 /** `plan` with the lines `lines` going at once, each in the order it has now */
 const withLines = (
@@ -707,7 +725,14 @@ function inOrder(
 function planOf(ripple: ShownRipple): RipplePlan {
     const plan = madeAs(ripple);
     const { target } = useRippleStore.getState();
-    if (plan.gap === null || plan.lines || plan.ends || plan.rings) return plan;
+    if (
+        plan.gap === null ||
+        plan.lines ||
+        plan.ends ||
+        plan.rings ||
+        plan.every
+    )
+        return plan;
     if (!target?.lines || plan.drawn) return plan;
     const read = linesRead(target.lines, leavingIn(plan));
     if (!read) return plan;
@@ -727,6 +752,9 @@ function madeAs(ripple: ShownRipple): RipplePlan {
             : {}),
         ...(atOnce ? { atOnce } : {}),
     };
+    for (const made of orders)
+        if (made.every && sameSteps(leavingIn(made), order))
+            return { ...made, gap, counts, ...held };
     for (const { steps, drawn, rings, lines, eachLine } of orders) {
         if (lines) {
             const read = linesRead(
@@ -753,6 +781,13 @@ function madeAs(ripple: ShownRipple): RipplePlan {
         ]) {
             const read = fromEndsOf(steps, order);
             if (read) return { ...read, gap, counts, ...held };
+        }
+    // In waves is told by the line they stand in too, where it is one: files of a block one after
+    // another would read as ranks that go as one
+    if (gap !== null && target?.along?.every((ids) => ids.length === 1))
+        for (const steps of [target.along, [...target.along].reverse()]) {
+            const read = wavesRead(steps, order);
+            if (read) return { steps, ...read, gap, counts, ...held };
         }
     return { steps: order, together: null, gap, counts, ...held };
 }
@@ -840,7 +875,7 @@ export function shownThread(): {
 }
 
 /** The numbers of a whole ripple */
-export type RippleCount = "together" | "gap" | "counts" | "inAll";
+export type RippleCount = "together" | "gap" | "counts" | "inAll" | "every";
 
 /** The counts from the first one leaving to the last one arriving, those being stepped included */
 function countsInAll(): number {
@@ -874,6 +909,7 @@ export function shownCounts():
         gap: plan.gap,
         counts: plan.counts,
         inAll: countsInAll(),
+        every: hasWaves(plan) ? plan.every! * aTurn(plan) : null,
         workedOut:
             groups.length < 2 || plan.gap === null
                 ? null
@@ -882,6 +918,15 @@ export function shownCounts():
                   : "gap",
     };
 }
+
+/** How many performers a turn is, along each line, by which those in each wave are counted */
+const aTurn = (plan: RipplePlan): number => togetherIn(plan) ?? 1;
+
+/** Whether `plan` goes in several waves; one as long as the line is just the ripple */
+const hasWaves = (plan: RipplePlan): boolean =>
+    plan.every !== undefined &&
+    plan.gap !== null &&
+    plan.every < oneWave(plan).length;
 
 /** `plan` with the numbers that differ made the usual ones */
 const evened = (plan: RipplePlan): RipplePlan => ({
@@ -901,6 +946,7 @@ function nextCount(plan: RipplePlan, which: RippleCount, by: 1 | -1): number {
         const now = countsInAll();
         return by === 1 ? Math.floor(now) + 1 : Math.ceil(now) - 1;
     }
+    if (which === "every") return (plan.every! + by) * aTurn(plan);
     // Of groups of several sizes, as many as the largest, or one fewer
     const groups = groupsAt(plan);
     const now = plan.gap === null ? atATime(groups) : togetherIn(plan);
@@ -921,6 +967,10 @@ function rangeOf(
         );
         return everyone > 1 ? [1, everyone] : null;
     }
+    if (which === "every")
+        return hasWaves(plan)
+            ? [2 * aTurn(plan), (oneWave(plan).length - 1) * aTurn(plan)]
+            : null;
     // Everyone in all has to leave some time after the first, or they'd all go together
     if (which === "counts")
         return [
@@ -947,10 +997,20 @@ function withCount(
 ): RipplePlan {
     const { inAll, ...even } = evened(plan);
     if (which === "gap") return { ...even, gap: value };
+    // Each wave has as many performers, in more turns or fewer
+    const inEach = which === "together" && hasWaves(plan);
     return fitted({
         ...even,
         ...(inAll === undefined ? {} : { inAll }),
-        [which]: value,
+        ...(inEach
+            ? {
+                  every: Math.max(
+                      2,
+                      Math.round((plan.every! * aTurn(plan)) / value),
+                  ),
+              }
+            : {}),
+        [which]: which === "every" ? Math.round(value / aTurn(plan)) : value,
     });
 }
 
@@ -1061,7 +1121,7 @@ export const reverseRipple = (): void =>
                 ? { ...plan, steps: [...plan.steps].reverse() }
                 : {
                       ...plan,
-                      steps: [...groupsIn(plan)]
+                      steps: [...groupsAt(plan)]
                           .reverse()
                           .map((ids) => [...ids].reverse()),
                       together: null,
@@ -1111,7 +1171,7 @@ export const toggleEachLine = (): void =>
         }
         const { lines: own, eachLine: _, ...one } = plan;
         // Pulled across so that they went at once by themselves, they'd still do
-        const still = linesRead(lines, leavingIn(one)) !== null;
+        const still = linesRead(lines, oneWave(one)) !== null;
         draftPlan(fitted(still ? { ...one, steps: own!.flat() } : one));
     });
 
@@ -1186,6 +1246,84 @@ export const toggleBothEnds = (): void =>
             ),
         );
     });
+
+/** Whether the ripple shown goes in several waves, one after the other down the line */
+export const goesInWaves = (): boolean => {
+    const plan = shownPlan();
+    return !!plan && hasWaves(plan);
+};
+
+/** Whether the ripple shown is of enough turns for two waves, with some time between them */
+export const canGoInWaves = (): boolean => {
+    const plan = shownPlan();
+    return (
+        !!plan &&
+        plan.gap !== 0 &&
+        (plan.gap === null ? groupsIn(plan) : oneWave(plan)).length >=
+            LEAST_TURNS
+    );
+};
+
+/** Two waves go through them, the second setting off as the first is halfway; or one again */
+export const toggleWaves = (): void =>
+    whenRead(() => {
+        if (!canGoInWaves()) return;
+        const plan = shownPlan()!;
+        const { every: _, ...one } = evened(plan);
+        draftPlan(
+            fitted(
+                hasWaves(plan)
+                    ? one
+                    : { ...one, every: Math.ceil(oneWave(one).length / 2) },
+            ),
+        );
+    });
+
+/** The page after the one the tool is on, which the ripple shown can be repeated on */
+const pageAfter = (): PageBox | null => {
+    const { target } = useRippleStore.getState();
+    const { pageBoxes } = useTimelineSelectionStore.getState();
+    return (
+        (target && pageBoxes.find((b) => b.start === target.box.end)) ?? null
+    );
+};
+
+/** Whether there is a whole ripple shown, and a page after it to repeat it on */
+export const canRepeatRipple = (): boolean =>
+    shownPlan() !== null && pageAfter() !== null;
+
+/**
+ * Ripples the next page as this one: everyone who moves there leaves as many counts into it as they do
+ * here, so it may set off before this page's is done. The tool goes along to it.
+ */
+export async function repeatRipple(select: Select): Promise<void> {
+    const target = await targetNow();
+    const page = pageAfter();
+    if (!target?.ripple || !page || !canRepeatRipple()) return;
+    const candidates = await readRippleCandidates(db, page);
+    const later = firstCount(page) - firstCount(target.box);
+    const windows = new Map(
+        [...target.ripple.windows].flatMap(([id, { start, end }]) =>
+            candidates.get(id)?.blocked === null
+                ? [[id, { start: start + later, end: end + later }] as const]
+                : [],
+        ),
+    );
+    if (windows.size === 0) {
+        toast.info(tolgee.t("ripple.nobodyNext"));
+        return;
+    }
+    stopRipplePlayback();
+    await playbackEnded();
+    // As going to the page does, a loop goes along
+    const state = useTimelineSelectionStore.getState();
+    state.selectRange(page.start, page.end);
+    if (state.loop && !state.isolation)
+        state.setLoop({ start: page.start, end: page.end });
+    await rippleTargetRead();
+    if ((await ripplePerformers({ box: page, windows })) !== null)
+        select([...windows.keys()]);
+}
 
 /** What everyone in the ripple shown does together; `null` when they leave and arrive in turn */
 export const shownAtOnce = (): AtOnce | null => shownPlan()?.atOnce ?? null;
@@ -1263,13 +1401,13 @@ export const canReverseRipple = (): boolean => {
 export const shuffleRipple = (random: () => number = Math.random): void =>
     whenRead(() => {
         if (!canShuffleRipple()) return;
-        const { ends, lines, eachLine: _, ...shown } = shownPlan()!;
+        const { ends, lines, every, eachLine: _, ...shown } = shownPlan()!;
         // Dealt out, they go from no end: those of both ends who left together still do, others now
         const plan: RipplePlan =
-            ends || lines
+            ends || lines || every
                 ? {
                       ...shown,
-                      steps: leavingIn({ ...shown, ends, lines }),
+                      steps: leavingIn({ ...shown, ends, lines, every }),
                       together: null,
                   }
                 : shown;

@@ -86,6 +86,13 @@ export function countsSaid(counts: number): string {
     return String(Number(counts.toFixed(1)));
 }
 
+/**
+ * Whether counts `gap` apart are too close for anyone to count, so it's taught as a sight ripple: each
+ * goes just after the one a few down from them does. A half, "1 and 2 and", still can be.
+ */
+export const isSightRipple = (gap: number | null): boolean =>
+    gap !== null && gap > 0 && gap < 0.5;
+
 /** The count a moment falls on as it is counted out loud: 3, and "3&" halfway to 4 */
 export const countSaid = (count: number): string =>
     `${Math.floor(count)}${count % 1 === 0.5 ? "&" : ""}`;

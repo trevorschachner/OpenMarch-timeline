@@ -2107,6 +2107,20 @@ const STATIC_ACTIONS = {
         defaultBindings: [],
         hiddenFromPalette: true,
     },
+    rippleMoreInWave: {
+        labelKey: "actions.ripple.moreInWave",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
+    rippleFewerInWave: {
+        labelKey: "actions.ripple.fewerInWave",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+        hiddenFromPalette: true,
+    },
     rippleLeaveLater: {
         labelKey: "actions.ripple.leaveLater",
         category: "path",
@@ -2166,6 +2180,20 @@ const STATIC_ACTIONS = {
     },
     rippleEachLine: {
         labelKey: "actions.ripple.eachLine",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    rippleWaves: {
+        labelKey: "actions.ripple.waves",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+    },
+    rippleNextPage: {
+        labelKey: "actions.ripple.nextPage",
         keywordsKey: "actions.ripple.keywords",
         category: "path",
         scope: "canvas",

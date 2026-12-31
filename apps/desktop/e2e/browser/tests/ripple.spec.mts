@@ -920,6 +920,120 @@ test.describe("two lines", () => {
     });
 });
 
+test("change: a second wave sets off halfway down the line, and by as many as each wave has; a quick one is a sight ripple", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await rippleRight(page);
+    await expect(page.getByTestId("ripple-every")).toHaveCount(0);
+    await page.getByTestId("ripple-waves").click();
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 0, 1, 2, 3]);
+    await expect(page.getByTestId("ripple-every-value")).toHaveText("4");
+    await page.getByTestId("ripple-every-less").click();
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 0, 1, 2, 0, 1]);
+    await waitForIdle(page);
+
+    // Still so when opened again
+    await page.getByTestId("ripple-done").click();
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-every-value")).toHaveText("3");
+    await waitForIdle(page);
+    await page.getByTestId("ripple-waves").click();
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+
+    await expect(page.getByTestId("ripple-sight")).toHaveCount(0);
+    await page.getByTestId("ripple-in-all-value").click();
+    await page.getByTestId("ripple-in-all-value-input").fill("5");
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("ripple-sight")).toBeVisible();
+});
+
+test("change: two who swap spots where the ripple leaves from trade their counts, and undo takes both back", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await rippleRight(page);
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    await page.getByTestId("ripple-done").click();
+
+    await selectPage(show, "Page 1");
+    await waitForIdle(page);
+    await clickMarcher(page, "T2");
+    await clickMarcher(page, "T7", { add: true });
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual([2, 7]);
+    await page.keyboard.press("ControlOrMeta+Shift+s");
+    await expect.poll(() => leavesOf(show)).toEqual([0, 6, 2, 3, 4, 5, 1, 7]);
+    await waitForIdle(page);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    await expectCanvasMatchesShow(show);
+});
+
+test.describe("three pages", () => {
+    test.use({
+        seedSql: seedShowSql({
+            beats: 48,
+            pageStarts: [16, 24, 32],
+            measureStarts: Array.from({ length: 12 }, (_, i) => 1 + i * 4),
+            marchers: LINE.map((id) => ({
+                id,
+                section: "Trumpet",
+                prefix: "T",
+                order: id,
+            })),
+            positions: [lineAt(300), lineAt(300), lineAt(400), lineAt(500)],
+        }),
+    });
+    test("change: the next page ripples the same way, setting off before the last one is there", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        await rippleRight(page);
+        await expect(page.getByTestId("ripple-next-page")).toBeEnabled();
+        await waitForIdle(page);
+        await page.getByTestId("ripple-next-page").click();
+        const wave = LINE.map((_, i) => i);
+        const start = PAGE_2_START - 8;
+        await expect
+            .poll(async () =>
+                (
+                    await show.query<{ s: number }>(
+                        `SELECT start_beat AS s FROM timeline_assignments
+                         WHERE path_timing IS NOT NULL
+                         ORDER BY start_beat, marcher_id`,
+                    )
+                ).map((r) => r.s),
+            )
+            .toEqual([
+                ...wave.map((i) => start + i),
+                ...wave.map((i) => PAGE_2_START + i),
+            ]);
+        // The tool went along, to the last page: there's no other to repeat it on
+        await expect(page.getByTestId("ripple-gap-value")).toHaveText("1");
+        await expect(page.getByTestId("ripple-next-page")).toBeDisabled();
+        await waitForIdle(page);
+        await page.getByTestId("ripple-done").click();
+        await expectCanvasMatchesShow(show);
+    });
+});
+
 test("change: they leave in turn and arrive together, or leave together and arrive in turn, and it's still so when opened again", async ({
     show,
 }) => {

@@ -2193,6 +2193,16 @@
         "category": "path",
         "bindings": []
     },
+    "rippleMoreInWave": {
+        "label": "More marchers in each wave",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleFewerInWave": {
+        "label": "Fewer marchers in each wave",
+        "category": "path",
+        "bindings": []
+    },
     "rippleLeaveLater": {
         "label": "Leave a count later",
         "category": "path",
@@ -2235,6 +2245,16 @@
     },
     "rippleEachLine": {
         "label": "Ripple every line at once",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleWaves": {
+        "label": "Ripple in waves",
+        "category": "path",
+        "bindings": []
+    },
+    "rippleNextPage": {
+        "label": "Ripple the next page the same way",
         "category": "path",
         "bindings": []
     },

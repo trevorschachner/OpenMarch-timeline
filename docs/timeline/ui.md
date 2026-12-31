@@ -1540,6 +1540,18 @@ from it. The spec still wins on the model; this file decides presentation.
   - **Shuffle (project owner, 2026-12-27),** after the lights' flicker: who leaves when is dealt out
     at random, as many at a time and as far apart as before. Another press deals again. Unlike the
     flicker it is dealt once and stored, since performers have to learn it.
+  - **In waves (project owner, 2026-12-31),** a second one setting off before the first is done.
+    **Ripple in waves** starts a new wave down the line every so many turns, at first halfway, and
+    **in each wave** says how many performers that is, so the same button makes squads that each
+    ripple by fours _(default)_. It works with lines, both ends, rings and how many at a time. Not
+    stored: read back from who leaves together, where they stand in one line _(default)_.
+  - **On the next page too (project owner, 2026-12-31).** A ripple is one move each, so the same
+    performers going again, or out and back, is the next page's. **Ripple the next page the same
+    way** gives everyone who moves there the counts they have here, and goes to it. It may set off
+    before this page's is done, who then finish first. It moves nobody by itself _(default)_.
+  - **Sight ripple (project owner, 2026-12-31)** is what the bar calls one whose performers leave
+    under half a count apart, which nobody can count: each goes just after the one a few down from
+    them goes. Leaving on the ands still can be counted, and leaving together needs no name.
   - **Changing the whole ripple's numbers, or shuffling, evens out counts set by hand**, from where
     the first of them leaves now; undo brings them back. The order inside a group isn't stored: the
     tool remembers it while it is on, so by twos goes back to one by one, but one opened again needs

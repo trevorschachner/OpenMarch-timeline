@@ -88,6 +88,8 @@ export interface RipplePlan {
     readonly lines?: readonly (readonly (readonly number[])[])[];
     /** They were made to go at once, so they still do when a side is pulled over them again */
     readonly eachLine?: boolean;
+    /** A new wave sets off every this many turns, before the one ahead is through (`inWaves`) */
+    readonly every?: number;
     /** The order was drawn through them, or taken as suggested */
     readonly drawn?: boolean;
 }
@@ -167,7 +169,14 @@ interface RippleState {
     /** The last few orders ripples were made in, the latest first, to find again after an undo */
     readonly orders: readonly Pick<
         RipplePlan,
-        "steps" | "drawn" | "rings" | "lines" | "eachLine"
+        | "steps"
+        | "together"
+        | "ends"
+        | "drawn"
+        | "rings"
+        | "lines"
+        | "eachLine"
+        | "every"
     >[];
     /** The place both ends meet is being dragged */
     readonly meeting: boolean;
@@ -273,6 +282,9 @@ export const setRipplePlan = (plan: RipplePlan): void =>
                   orders: [
                       {
                           steps: plan.steps,
+                          together: plan.together,
+                          ends: plan.ends,
+                          every: plan.every,
                           drawn: plan.drawn,
                           rings: plan.rings,
                           lines: plan.lines,

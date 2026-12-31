@@ -23,9 +23,11 @@ import {
     BackspaceIcon,
     MinusIcon,
     PlusIcon,
+    RepeatIcon,
     RowsIcon,
     ShuffleIcon,
     TrashIcon,
+    WavesIcon,
 } from "@phosphor-icons/react";
 import {
     Divider,
@@ -55,7 +57,13 @@ import type { FieldMarchers } from "@/field/three/fieldMarchers";
 import { runAction } from "@/shortcuts/registry";
 import type { ActionId } from "@/shortcuts/definitions";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
-import { countOn, countSaid, countsSaid, turnOf } from "@/timeline/moveRipple";
+import {
+    countOn,
+    countSaid,
+    countsSaid,
+    isSightRipple,
+    turnOf,
+} from "@/timeline/moveRipple";
 import {
     aboutAt,
     editWindow,
@@ -74,6 +82,8 @@ import { RippleWaySwitch } from "./RippleWays";
 import {
     canGoEachLine,
     canGoFromBothEnds,
+    canGoInWaves,
+    canRepeatRipple,
     canReverseRipple,
     canShuffleRipple,
     canStepPicked,
@@ -865,20 +875,49 @@ function WholeCounts({
                     }
                 />
             </Stepper>
+            {counts.every !== null && (
+                <>
+                    <Divider />
+                    <Stepper
+                        {...said("every")}
+                        less="rippleFewerInWave"
+                        more="rippleMoreInWave"
+                        lessLabel={t("actions.ripple.fewerInWave")}
+                        moreLabel={t("actions.ripple.moreInWave")}
+                        testId="ripple-every"
+                    >
+                        <T keyName="ripple.inEachWave" />
+                    </Stepper>
+                </>
+            )}
             <Divider />
-            <Stepper
-                {...said("gap")}
-                less="rippleLessApart"
-                more="rippleMoreApart"
-                lessLabel={t("actions.ripple.lessApart")}
-                moreLabel={t("actions.ripple.moreApart")}
-                testId="ripple-gap"
-            >
-                <T
-                    keyName="ripple.countsApart"
-                    params={{ count: apart(counts.gap) }}
-                />
-            </Stepper>
+            <span className="flex items-center gap-6">
+                <Stepper
+                    {...said("gap")}
+                    less="rippleLessApart"
+                    more="rippleMoreApart"
+                    lessLabel={t("actions.ripple.lessApart")}
+                    moreLabel={t("actions.ripple.moreApart")}
+                    testId="ripple-gap"
+                >
+                    <T
+                        keyName="ripple.countsApart"
+                        params={{ count: apart(counts.gap) }}
+                    />
+                </Stepper>
+                {/* Leaving together, there's nobody to see go */}
+                {isSightRipple(counts.gap) && atOnce !== "leave" && (
+                    <Tip label={t("ripple.sightTip")}>
+                        <span
+                            tabIndex={0}
+                            className="bg-fg-2 text-sub rounded-4 px-6 py-2"
+                            data-testid="ripple-sight"
+                        >
+                            <T keyName="ripple.sight" />
+                        </span>
+                    </Tip>
+                )}
+            </span>
             <Divider />
             <Stepper
                 {...said("counts")}
@@ -962,6 +1001,17 @@ function WholeCounts({
                     <ArrowsInLineHorizontalIcon size={14} />
                 </IconButton>
                 <IconButton
+                    label={t("actions.ripple.waves")}
+                    action="rippleWaves"
+                    disabled={!canGoInWaves()}
+                    pressed={counts.every !== null}
+                    onClick={() => runAction("rippleWaves")}
+                    className={TOUCH}
+                    testId="ripple-waves"
+                >
+                    <WavesIcon size={14} />
+                </IconButton>
+                <IconButton
                     label={t("actions.ripple.reverse")}
                     action="reverseRipple"
                     disabled={!canReverseRipple()}
@@ -980,6 +1030,16 @@ function WholeCounts({
                     testId="ripple-shuffle"
                 >
                     <ShuffleIcon size={14} />
+                </IconButton>
+                <IconButton
+                    label={t("actions.ripple.nextPage")}
+                    action="rippleNextPage"
+                    disabled={!canRepeatRipple()}
+                    onClick={() => runAction("rippleNextPage")}
+                    className={TOUCH}
+                    testId="ripple-next-page"
+                >
+                    <RepeatIcon size={14} />
                 </IconButton>
                 <RemoveButton label={t("actions.ripple.remove")} />
             </span>

@@ -14,6 +14,8 @@ import {
     canGoAtOnce,
     canGoEachLine,
     canGoFromBothEnds,
+    canGoInWaves,
+    canRepeatRipple,
     canTurnLine,
     canReverseRipple,
     canStepPicked,
@@ -22,9 +24,11 @@ import {
     dragMeeting,
     finishRippleDrag,
     goesFromBothEnds,
+    goesInWaves,
     moveMeeting,
     pickByTap,
     pickEveryone,
+    repeatRipple,
     reverseRipple,
     RIPPLE_DRAFT_MS,
     rippleByThread,
@@ -43,6 +47,7 @@ import {
     toggleAtOnce,
     toggleBothEnds,
     toggleEachLine,
+    toggleWaves,
     turnLine,
     typeRipple,
     writeRippleDraft,
@@ -52,9 +57,13 @@ import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { groupsOf, readRipple, rippleWindows } from "@/timeline/moveRipple";
 import type { RippleWindow } from "@/timeline/moveRipple";
 
-const { rippleMoves } = vi.hoisted(() => ({ rippleMoves: vi.fn() }));
+const { rippleMoves, readRippleCandidates } = vi.hoisted(() => ({
+    rippleMoves: vi.fn(),
+    readRippleCandidates: vi.fn(),
+}));
 vi.mock("@/db-functions/moveRipple", () => ({
     rippleMoves,
+    readRippleCandidates,
     removeRipple: vi.fn(),
 }));
 vi.mock("@/global/database/db", async (original) => ({
@@ -1368,5 +1377,183 @@ describe("the counts of those picked", () => {
         setRippleTarget(onWindows(1, 9, new Map(), [2]));
         await pickEveryone(select);
         expect(select).toHaveBeenLastCalledWith([]);
+    });
+});
+
+describe("in waves", () => {
+    const eight = Array.from({ length: 8 }, (_, i) => [i + 1]);
+    /** The line they stand in, which tells it when it's opened again */
+    const read = (target: RippleTarget): RippleTarget => ({
+        ...target,
+        along: eight,
+    });
+    const leaves = () => {
+        const w = written();
+        return eight.map(([id]) => w[id!]![0]).join("");
+    };
+    const press = async (step: () => void) => {
+        step();
+        await settle();
+        const { windows } = rippleMoves.mock.lastCall![0] as {
+            windows: Windows;
+        };
+        setRippleTarget(read(onWindows(1, 9, windows)));
+        return leaves();
+    };
+    const reopen = () => {
+        const { target } = useRippleStore.getState();
+        closeRipple();
+        openRipple();
+        setRippleTarget(target);
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        readRippleCandidates.mockReset();
+        rippleMoves
+            .mockReset()
+            .mockImplementation(async ({ windows }: { windows: Windows }) => ({
+                timelineId: 1,
+                marcherIds: [...windows.keys()],
+                ripple: readRipple(
+                    [...windows].map(([marcherId, w]) => ({ marcherId, ...w })),
+                )!,
+            }));
+        useTimelineSelectionStore.setState({
+            selection: { kind: "range", start: 9, end: 25 },
+        });
+        openRipple();
+        setRippleTarget(read(onRipple(1, 9, eight.flat())));
+    });
+    afterEach(() => {
+        dropRippleDraft();
+        closeRipple();
+        vi.useRealTimers();
+    });
+
+    it("sends the second off as the first is halfway, by as many as each wave has", async () => {
+        expect(shownCounts()!.every).toBeNull();
+        expect(goesInWaves()).toBe(false);
+        expect(await press(toggleWaves)).toBe("12341234");
+        expect(shownCounts()).toMatchObject({
+            every: 4,
+            together: 1,
+            inAll: 7,
+        });
+        expect(await press(() => stepRipple("every", -1))).toBe("12312312");
+        expect(await press(() => stepRipple("every", -1))).toBe("12121212");
+        expect(canStepRipple("every", -1)).toBe(false);
+        expect(await press(() => typeRipple("every", 40))).toBe("12345671");
+        expect(canStepRipple("every", 1)).toBe(false);
+        expect(await press(toggleWaves)).toBe("12345678");
+    });
+
+    it("is still so when opened again, by twos too", async () => {
+        await press(toggleWaves);
+        reopen();
+        expect(shownCounts()).toMatchObject({ every: 4, together: 1 });
+        // As many in each wave
+        expect(await press(() => stepRipple("together", 1))).toBe("11221122");
+        expect(shownCounts()).toMatchObject({ every: 4, together: 2 });
+        reopen();
+        expect(shownCounts()).toMatchObject({ every: 4, together: 2 });
+        expect(await press(toggleWaves)).toBe("11223344");
+    });
+
+    it("turns round, goes from both ends, and holds the counts in all", async () => {
+        await press(toggleWaves);
+        await press(() => stepRipple("every", -1));
+        expect(await press(reverseRipple)).toBe("21321321");
+        expect(await press(reverseRipple)).toBe("12312312");
+        expect(await press(toggleBothEnds)).toBe("12311321");
+        expect(await press(toggleBothEnds)).toBe("12312312");
+        expect(await press(() => typeRipple("inAll", 8))).toBe("13513513");
+    });
+
+    it("shuffles into no waves, and needs three turns with time between", async () => {
+        await press(toggleWaves);
+        await press(() => shuffleRipple(() => 0.3));
+        expect(goesInWaves()).toBe(false);
+        typeRipple("gap", 0);
+        expect(canGoInWaves()).toBe(false);
+        dropRippleDraft();
+        setRippleTarget(onRipple(1, 9, [1, 2]));
+        expect(canGoInWaves()).toBe(false);
+    });
+
+    it("isn't read into a block that goes rank by rank", () => {
+        // Files of two, one after another in the order suggested; ranks of four go as one
+        const ranks = rippleWindows(
+            [
+                [1, 3, 5, 7],
+                [2, 4, 6, 8],
+            ],
+            {
+                start: 9,
+                gap: 1,
+                counts: 4,
+            },
+        );
+        setRippleTarget({
+            ...onWindows(1, 9, ranks),
+            along: [
+                [1, 2],
+                [3, 4],
+                [5, 6],
+                [7, 8],
+            ],
+        });
+        expect(shownCounts()).toMatchObject({ every: null, together: 4 });
+    });
+
+    describe("on the next page too", () => {
+        const boxes = [
+            { start: 9, end: 25 },
+            { start: 25, end: 33 },
+        ];
+        beforeEach(() => {
+            useTimelineSelectionStore.setState({
+                pageBoxes: boxes as ReturnType<
+                    typeof useTimelineSelectionStore.getState
+                >["pageBoxes"],
+            });
+        });
+        afterEach(() => useTimelineSelectionStore.setState({ pageBoxes: [] }));
+
+        it("ripples those who move there with the same counts, and goes along", async () => {
+            readRippleCandidates.mockResolvedValue(
+                new Map([
+                    [1, { blocked: null }],
+                    [2, { blocked: "still" }],
+                    [3, { blocked: null }],
+                ]),
+            );
+            const select = vi.fn();
+            expect(canRepeatRipple()).toBe(true);
+            const done = repeatRipple(select);
+            await vi.advanceTimersByTimeAsync(2_000);
+            await done;
+            expect(written(25)).toEqual({ 1: [1, 5], 3: [3, 7] });
+            expect(rippleMoves.mock.lastCall![0].box).toEqual(boxes[1]);
+            expect(useTimelineSelectionStore.getState().selection).toEqual({
+                kind: "range",
+                start: 25,
+                end: 33,
+            });
+            expect(select).toHaveBeenLastCalledWith([1, 3]);
+        });
+
+        it("stays where it is when nobody moves there, or there is no next page", async () => {
+            readRippleCandidates.mockResolvedValue(new Map());
+            await repeatRipple(vi.fn());
+            expect(rippleMoves).not.toHaveBeenCalled();
+            expect(
+                useTimelineSelectionStore.getState().selection,
+            ).toMatchObject({ start: 9 });
+            useTimelineSelectionStore.setState({
+                pageBoxes: [boxes[0]!] as never,
+            });
+            expect(canRepeatRipple()).toBe(false);
+        });
     });
 });
