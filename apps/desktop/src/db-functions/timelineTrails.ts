@@ -24,7 +24,7 @@ import {
     type XY,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { readTimelineTables } from "@/timeline/timelineRows";
+import { isWholeTiming, readTimelineTables } from "@/timeline/timelineRows";
 import {
     text,
     type TimelineText,
@@ -70,6 +70,9 @@ const FTL = "follow_the_leader";
 export const trailRefusal = {
     /** AP-T1: one marcher has nobody to follow */
     tooFew: () => text.t("timeline.refusals.trail.tooFew"),
+    /** The marcher is on its own counts (R-5′), and a trail's line leaves with the move */
+    ripples: (marcher: string) =>
+        text.t("timeline.refusals.trail.ripples", { marcher }),
     /** AP-T1: the marcher's row doesn't span the move */
     partWay: (marcher: string) =>
         text.t("timeline.refusals.trail.partWay", { marcher }),
@@ -480,6 +483,8 @@ async function planFollow(
         if (mine.length === 0)
             refuse(routeRefusal.notInMove(await marcherName(tx, id)));
         const row = mine[0]!;
+        if (isWholeTiming(row.assignment.path_timing))
+            refuse(trailRefusal.ripples(await marcherName(tx, id)));
         if (
             mine.length > 1 ||
             row.assignment.start_beat !== row.transition.start_beat ||

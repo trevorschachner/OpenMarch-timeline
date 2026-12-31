@@ -308,6 +308,7 @@ const ownMove = async (
             tx,
             timelineId,
             marcherIds,
+            keepPaths: true,
         })
     ).timeline.id;
 };

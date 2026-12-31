@@ -43,7 +43,11 @@ import {
     refuseRoutesInMoves,
     routeRefusal,
 } from "./timelineRoutes";
-import { lanesOfTransitions } from "./timelineLanes";
+import {
+    lanesOfRoute,
+    lanesOfTransitions,
+    type DatabaseTimelineLane,
+} from "./timelineLanes";
 import { isWholeTiming } from "@/timeline/timelineRows";
 import { rowInNewRange } from "@/timeline/rowRange";
 
@@ -148,7 +152,8 @@ const isTrail = (transition: {
  * that would take one into a move of its own come through here too. A marcher off the path may
  * leave a move whose other spots walk one: compaction carries their lanes (AP-R15). A transition
  * that moves whole takes its lanes with it, so one whose vacant spot still has a lane (owner Q1)
- * would split its path across two moves (I-LN5), and refuses too.
+ * would split its path across two moves (I-LN5), and refuses too. A ripple's split keeps the paths
+ * instead (`keepPaths`): the lanes go along, on a copy of a path others stay on.
  */
 const refuseLanesMovingWhole = async (
     tx: DbTransaction,
@@ -157,6 +162,118 @@ const refuseLanesMovingWhole = async (
 ): Promise<void> => {
     if ((await lanesOfTransitions(tx, whole)).length > 0)
         refuse(routeRefusal.notYet(await moveNameOf(tx, timelineId)));
+};
+
+/** A lane to write on slot 0 of a new transition, and the path it walks, both as stored */
+interface LaneWithPath {
+    lane: DatabaseTimelineLane;
+    path: Pick<
+        typeof schema.timeline_routes.$inferSelect,
+        "id" | "geometry" | "exact_path"
+    >;
+}
+
+const pathsOf = async (
+    tx: DbTransaction,
+    routeIds: readonly number[],
+): Promise<Map<number, LaneWithPath["path"]>> => {
+    const R = schema.timeline_routes;
+    const ids = [...new Set(routeIds)];
+    if (ids.length === 0) return new Map();
+    const rows = await tx
+        .select({ id: R.id, geometry: R.geometry, exact_path: R.exact_path })
+        .from(R)
+        .where(inArray(R.id, ids))
+        .all();
+    return new Map(rows.map((r) => [r.id, r]));
+};
+
+/** The lanes on the slots of `rows`, with their paths, read before the rows go (AP-R15) */
+const lanesWithPaths = async (
+    tx: DbTransaction,
+    rows: readonly MemberRow[],
+): Promise<(LaneWithPath & { row: MemberRow })[]> => {
+    const lanes = await lanesOfTransitions(
+        tx,
+        rows.map((r) => r.transition.id),
+    );
+    const paths = await pathsOf(
+        tx,
+        lanes.map((l) => l.route_id),
+    );
+    return lanes.flatMap((lane) => {
+        const row = rows.find(
+            (r) =>
+                r.transition.id === lane.transition_id &&
+                r.assignment.slot_index === lane.slot_index,
+        );
+        return row && !isTrail(row.transition)
+            ? [{ lane, path: paths.get(lane.route_id)!, row }]
+            : [];
+    });
+};
+
+/** A copy of path `path` for lanes in another move (I-LN5), its points' ids kept for Adjusts */
+const copyPath = async (
+    tx: DbTransaction,
+    { geometry, exact_path }: LaneWithPath["path"],
+): Promise<number> =>
+    (await tx
+        .insert(schema.timeline_routes)
+        .values({ geometry, exact_path })
+        .returning()
+        .get())!.id;
+
+/** Puts each lane on its new transition, walking a copy of its path; those who shared one still do */
+const writeLanes = async (
+    tx: DbTransaction,
+    lanes: readonly (LaneWithPath & { transitionId: number })[],
+): Promise<void> => {
+    const copies = new Map<number, number>();
+    await mapDbErrors(async () => {
+        for (const { lane, path, transitionId } of lanes) {
+            if (!copies.has(path.id))
+                copies.set(path.id, await copyPath(tx, path));
+            await tx.insert(schema.timeline_lanes).values({
+                transition_id: transitionId,
+                slot_index: 0,
+                route_id: copies.get(path.id)!,
+                offset_x: lane.offset_x,
+                offset_y: lane.offset_y,
+                adjust: lane.adjust,
+            });
+        }
+    });
+};
+
+/**
+ * Every lane of a path is in one move (I-LN5): where transitions `transitionIds`, just moved to
+ * another, share a path with ones left behind, theirs become a copy of it.
+ */
+const ownPathsInMove = async (
+    tx: DbTransaction,
+    transitionIds: readonly number[],
+): Promise<void> => {
+    const L = schema.timeline_lanes;
+    const lanes = await lanesOfTransitions(tx, transitionIds);
+    const paths = await pathsOf(
+        tx,
+        lanes.map((l) => l.route_id),
+    );
+    for (const [routeId, path] of paths) {
+        const moved = lanes.filter((l) => l.route_id === routeId);
+        if ((await lanesOfRoute(tx, routeId)).length === moved.length) continue;
+        const copy = await copyPath(tx, path);
+        await tx
+            .update(L)
+            .set({ route_id: copy })
+            .where(
+                inArray(
+                    L.id,
+                    moved.map((l) => l.id),
+                ),
+            );
+    }
 };
 
 /** Moves transitions to timeline `timelineId`, as they are (same range, C-11). */
@@ -309,10 +426,13 @@ export const splitMarchersIntoNewMoveInTransaction = async ({
     tx,
     timelineId,
     marcherIds,
+    keepPaths = false,
 }: {
     tx: DbTransaction;
     timelineId: number;
     marcherIds: readonly number[];
+    /** Marchers on drawn paths may leave, each still walking its path (a ripple); else refused */
+    keepPaths?: boolean;
 }): Promise<SplitMoveResult> => {
     const from = await readTimeline(tx, timelineId);
     if (!from) refuse(`timeline ${timelineId} does not exist`);
@@ -327,12 +447,13 @@ export const splitMarchersIntoNewMoveInTransaction = async ({
     });
     if (blocker) refuse(blocker);
     const chosen = new Set(marcherIds.filter((id) => members.has(id)));
-    await refuseLanedRows(
-        tx,
-        rows
-            .filter((r) => chosen.has(r.assignment.marcher_id))
-            .map((r) => r.assignment),
-    );
+    if (!keepPaths)
+        await refuseLanedRows(
+            tx,
+            rows
+                .filter((r) => chosen.has(r.assignment.marcher_id))
+                .map((r) => r.assignment),
+        );
     const notInMove = [...new Set(marcherIds)]
         .filter((id) => !members.has(id))
         .sort((a, b) => a - b);
@@ -372,7 +493,8 @@ export const splitMarchersIntoNewMoveInTransaction = async ({
         }
         peeled.push(...leaving);
     }
-    await refuseLanesMovingWhole(tx, timelineId, whole);
+    if (!keepPaths) await refuseLanesMovingWhole(tx, timelineId, whole);
+    const peeledLanes = await lanesWithPaths(tx, peeled);
 
     // Each peeled slot's new one-slot transition, read and checked before anything is written
     const d = schema.timeline_slot_destinations;
@@ -432,6 +554,7 @@ export const splitMarchersIntoNewMoveInTransaction = async ({
         allowSharedRanges: true,
     });
     await moveTransitionsTo(tx, whole, timeline!.id);
+    await ownPathsInMove(tx, whole);
     if (peeled.length > 0) {
         // Old rows go first, so the new ones don't overlap them at the same layer (I-A3). A
         // trail's line is left with gaps, not compacted (AP-T6)
@@ -460,6 +583,13 @@ export const splitMarchersIntoNewMoveInTransaction = async ({
                 pathTiming: assignment.path_timing,
             })),
         });
+        await writeLanes(
+            tx,
+            peeledLanes.map(({ row, ...lane }) => ({
+                ...lane,
+                transitionId: transitions[peeled.indexOf(row)]!.id,
+            })),
+        );
     }
     // The marchers' shapes (ADR 0006) follow them, as a merge's do
     await splitShapeRecipesInTransaction({

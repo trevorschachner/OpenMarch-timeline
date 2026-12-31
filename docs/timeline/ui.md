@@ -1454,6 +1454,11 @@ from it. The spec still wins on the model; this file decides presentation.
     it, each with the count it leaves on. Let go early and the rest follow; put the side back and
     nothing changes. With reduced motion only the counts appear. The playhead, and what is edited,
     stay at the flag.
+  - **On drawn paths (project owner, 2026-12-31).** Path works on performers in a ripple, one or
+    several, wherever they are at the playhead: on the page's flag each still has its move there,
+    arrived or not gone yet. Each walks the path in its own counts. Performers on a drawn path can be
+    rippled, and keep it when the ripple goes. Where some leave a path others stay on, they get a
+    copy of it _(default)_. Follow is refused, since a line on a trail leaves with the page.
   - **They always leave evenly**, however fast it is drawn (project owner, 2026-12-30). Timing them by
     the pace of the drag was built and taken out: it wasn't clear what it was for.
   - **Three numbers.** After the pull the bar has **at a time**, **counts apart** (1) and **counts

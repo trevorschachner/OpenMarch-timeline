@@ -46,6 +46,15 @@ import { deletePagesWithMoves } from "../pageDelete";
 import { isPageTimeline } from "@/timeline/timelineViewModel";
 import { readStoredTimelineMemberships } from "@/timeline/useTimelineSelectionHost";
 import { drawRoute } from "../timelineRoutes";
+import { drawGroupRoute } from "../timelineGroupRoutes";
+import { followTrail } from "../timelineTrails";
+import { editPathPoints, redrawPath } from "../timelinePathEdits";
+import {
+    findGroupDrawTarget,
+    findGroupTarget,
+    findPathTarget,
+    refitNeeded,
+} from "@/pathways/pathTarget";
 import type { BeatRange } from "../timelineMembership";
 
 // Refusals are translated: load English so they read as written
@@ -1041,6 +1050,196 @@ describeDbTests("rippling a page's moves (UI-29)", (it) => {
             await timelineResolverSettled();
             close(show.at(b, box.start + 1), from);
             close(show.at(b, box.start + 4), to);
+        });
+
+        it("on the page's flag everyone in it has their move to draw a path on: arrived, or not gone yet", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b, c] = ids(marchersAndPages) as [number, number, number];
+            await sendTo(db, show, 2, [a, b, c], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            const from = [a, b, c].map((id) => show.at(id, box.start));
+            // The last leaves on the flag itself, and the next page starts under it
+            const { timelineId } = await ripple(db, {
+                box,
+                order: [[a], [b], [c]],
+                timing: {
+                    start: box.start,
+                    gap: (box.end - box.start) / 2,
+                    counts: 2,
+                },
+            });
+            await timelineResolverSettled();
+            const { resolver } = useTimelineResolverStore.getState();
+            const spots = [a, b, c].map((_, k) => ({
+                x: 100 + k * 40,
+                y: 300,
+            }));
+            for (const [k, id] of [a, b, c].entries())
+                expect(
+                    await findPathTarget(db, resolver!, id, box.end),
+                ).toMatchObject({
+                    timelineId,
+                    marcherId: id,
+                    from: { x: from[k]![0], y: from[k]![1] },
+                    to: spots[k],
+                });
+            const together = await findGroupDrawTarget(
+                db,
+                resolver!,
+                [a, b, c],
+                new Map(),
+                box.end,
+            );
+            expect(together).toMatchObject({
+                timelineId,
+                group: {
+                    members: [a, b, c].map((marcherId, k) => ({
+                        marcherId,
+                        from: { x: from[k]![0], y: from[k]![1] },
+                        to: spots[k],
+                    })),
+                },
+            });
+            // The next page's flag is not theirs
+            expect(
+                (await findPathTarget(db, resolver!, a, show.box(3).end))
+                    ?.timelineId,
+            ).not.toBe(timelineId);
+        });
+
+        it("a path drawn for them all, edited and drawn again follows from where each one starts, whenever they leave", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { show, box, timelineId, a, b, c } = await rippled(
+                db,
+                marchersAndPages,
+            );
+            const all = [a, b, c].sort((x, y) => x - y);
+            const corner: [number, number] = [400, 200];
+            const { routeId } = await drawGroupRoute({
+                db,
+                timelineId,
+                marcherIds: all,
+                points: [{ at: corner }],
+            });
+            await timelineResolverSettled();
+            const geometry = async () =>
+                JSON.parse(
+                    (await db
+                        .select()
+                        .from(schema.timeline_routes)
+                        .where(eq(schema.timeline_routes.id, routeId))
+                        .get())!.geometry,
+                ) as { from: [number, number]; to: [number, number] };
+            const middle = await geometry();
+            // Every end is worked out afresh when the first and last points change
+            await editPathPoints({
+                db,
+                routeId,
+                points: [{ at: [300, 250] }, { at: [420, 260] }],
+            });
+            expect(await geometry()).toMatchObject({
+                from: middle.from,
+                to: middle.to,
+            });
+            await redrawPath({ db, routeId, points: [{ at: corner }] });
+            expect(await geometry()).toMatchObject({
+                from: middle.from,
+                to: middle.to,
+            });
+            await timelineResolverSettled();
+            const { resolver } = useTimelineResolverStore.getState();
+            const target = await findGroupTarget(
+                db,
+                resolver!,
+                all,
+                new Map(),
+                box.end,
+            );
+            expect(refitNeeded(target!)).toBe(false);
+        });
+
+        it("a line in a ripple can't follow a trail, and it says why", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const { timelineId, a, b } = await rippled(db, marchersAndPages);
+            await refused(
+                db,
+                () =>
+                    followTrail({
+                        db,
+                        timelineId,
+                        marcherIds: [a, b],
+                        points: [{ at: [400, 200] }],
+                    }),
+                /is in a ripple on this page. Remove the ripple/,
+            );
+        });
+
+        it("performers with a drawn path keep it as they start to ripple, and as they leave it", async ({
+            db,
+            marchersAndPages,
+        }) => {
+            const show = await setUp(db);
+            const [a, b, c] = ids(marchersAndPages) as [number, number, number];
+            await sendTo(db, show, 2, [a, b, c], (k) => [100 + k * 40, 300]);
+            const box = show.box(2);
+            const page = (await readRippleCandidates(db, box)).get(a)!;
+            const all = [a, b, c].sort((x, y) => x - y);
+            // One of their own, and one they walk together, one of whom stays with the page
+            await drawRoute({
+                db,
+                timelineId: page.timelineId,
+                marcherId: a,
+                points: [{ at: [50, 60] }],
+            });
+            await drawGroupRoute({
+                db,
+                timelineId: page.timelineId,
+                marcherIds: all.filter((id) => id !== a),
+                points: [{ at: [400, 200] }],
+            });
+            await timelineResolverSettled();
+            const length = box.end - box.start;
+            const walks = (id: number, start: number, counts: number) =>
+                [0, 0.25, 0.5, 0.75, 1].map((p) =>
+                    show.at(id, start + p * counts),
+                );
+            const before = new Map(
+                all.map((id) => [id, walks(id, box.start, length)]),
+            );
+            const { timelineId } = await ripple(db, {
+                box,
+                order: [[a], [b]],
+                timing: { start: box.start, gap: 1, counts: 4 },
+            });
+            await timelineResolverSettled();
+            const same = (id: number, start: number, counts: number) =>
+                walks(id, start, counts).forEach((p, i) =>
+                    close(p, before.get(id)![i]!),
+                );
+            same(a, box.start, 4);
+            same(b, box.start + 1, 4);
+            same(c, box.start, length);
+            expect(await violations(db)).toEqual([]);
+            // One of the two back with the page, then everyone
+            await removeRipple({ db, timelineId, only: [b] });
+            await timelineResolverSettled();
+            same(a, box.start, 4);
+            same(b, box.start, length);
+            await removeRipple({ db, timelineId });
+            await timelineResolverSettled();
+            for (const id of all) same(id, box.start, length);
+            expect(await violations(db)).toEqual([]);
+            for (let i = 0; i < 3; i++) await performUndo(db);
+            for (const id of all) same(id, box.start, length);
+            for (let i = 0; i < 3; i++) await performRedo(db);
+            for (const id of all) same(id, box.start, length);
         });
     });
 

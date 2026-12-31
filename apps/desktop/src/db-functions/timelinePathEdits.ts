@@ -18,7 +18,7 @@ import {
 } from "@openmarch/core";
 import { eq } from "drizzle-orm";
 import { schema } from "@/global/database/db";
-import { readTimelineTables } from "@/timeline/timelineRows";
+import { readTimelineTables, walkedOver } from "@/timeline/timelineRows";
 import type { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { mapDbErrors, refuse } from "./timelineErrors";
@@ -45,21 +45,16 @@ import {
     type RehomeReport,
 } from "./timelineRouteGeometry";
 
-/** Whether walker `w`'s row founds its span at its transition's start (R-14's A is real). */
+/** Whether walker `w`'s row founds its span, on its first beat (R-14's A is real). */
 const founds = (resolver: Resolver, w: Walker): boolean =>
     resolver
         .spanInfos(w.row.marcher_id)
-        .some(
-            (s) =>
-                s.assignmentId === w.row.id &&
-                s.start === w.transition.start_beat &&
-                s.kind === "founding",
-        );
+        .some((s) => s.assignmentId === w.row.id && s.kind === "founding");
 
 const originOf = (resolver: Resolver, w: Walker): XY => {
     const o = resolver.explain(
         w.row.marcher_id,
-        w.transition.start_beat,
+        walkedOver(w.row, w.transition).start,
     ).origin;
     return [o[0], o[1]];
 };
@@ -333,7 +328,7 @@ export async function refitPathInTransaction({
         seen.add(w.row.marcher_id);
         const end = resolver.positionAt(
             w.row.marcher_id,
-            w.transition.end_beat,
+            walkedOver(w.row, w.transition).end,
         );
         members.push({
             w,

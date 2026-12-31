@@ -171,7 +171,14 @@ function groupBigSteps(
 ): BigSteps | null {
     const { target } = session;
     const group = target.group!;
-    const counts = target.end - target.start;
+    // Each in its own counts in a ripple; what they all walk is judged by whoever has fewest
+    const over = new Map(
+        group.members.map((m) => [
+            m.marcherId,
+            m.counts ?? target.end - target.start,
+        ]),
+    );
+    const fewest = Math.min(...over.values());
     const schedule = scheduleOf(shapeOf(session));
     const points = shapeOf(session).points;
     const walks = group.members.map((m) => ({
@@ -185,6 +192,7 @@ function groupBigSteps(
     const threshold = fieldProperties.stepSizeWarningThresholdInches;
     const big: (BigSteps["legs"][number] & { inches: number })[] = [];
     for (const leg of groupLegDistances(schedule, walks)) {
+        const counts = over.get(leg.marcherId ?? -1) ?? fewest;
         const size = StepSize.fromDistance({
             marcher_id: leg.marcherId ?? target.marcherId,
             distance: Number.isFinite(leg.distance)

@@ -139,6 +139,22 @@ export const isWholeTiming = (pathTiming: string | null): boolean =>
     pathTiming !== null &&
     (JSON.parse(pathTiming) as { join?: unknown } | null)?.join === "whole";
 
+/**
+ * The beats a row's performer walks its path over: its own when it is on its own counts (R-5′, a
+ * ripple's), else its transition's. They stand where the path starts at the first, and on their
+ * spot from the last.
+ */
+export const walkedOver = (
+    row: Pick<AssignmentDbRow, "start_beat" | "end_beat" | "path_timing">,
+    transition: Pick<TransitionDbRow, "start_beat" | "end_beat" | "path_style">,
+): { start: number; end: number } => {
+    const own =
+        isWholeTiming(row.path_timing) &&
+        transition.path_style !== "follow_the_leader";
+    const { start_beat: start, end_beat: end } = own ? row : transition;
+    return { start, end };
+};
+
 export const assignmentFromRow = (row: AssignmentDbRow): AssignmentRow => ({
     id: row.id,
     marcher: row.marcher_id,

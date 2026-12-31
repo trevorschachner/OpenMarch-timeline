@@ -1982,11 +1982,8 @@ function groupParts(
         const on = new Set(selected);
         const mine = walks.filter((w) => on.has(w.marcherId));
         const offPath = group.outside.flatMap((m) => {
-            const line = walkedLine(
-                m.marcherId,
-                session.target.start,
-                session.target.end,
-            );
+            const { start, end } = m.over ?? session.target;
+            const line = walkedLine(m.marcherId, start, end);
             return line ? [{ marcherId: m.marcherId, line }] : [];
         });
         const lanes = [
@@ -2085,18 +2082,14 @@ function wholeGroupParts(
     rings: NonNullable<FieldModeDrawing["memberRings"]>,
 ): LaneParts {
     const group = session.target.group!;
-    const offIds = [
-        ...new Set([
-            ...group.outside.map((m) => m.marcherId),
-            ...(group.detachedMembers ?? []).map((m) => m.marcherId),
+    const off = new Map(
+        [...group.outside, ...(group.detachedMembers ?? [])].map((m) => [
+            m.marcherId,
+            m.over ?? session.target,
         ]),
-    ];
-    const offPath = offIds.flatMap((marcherId) => {
-        const line = walkedLine(
-            marcherId,
-            session.target.start,
-            session.target.end,
-        );
+    );
+    const offPath = [...off].flatMap(([marcherId, over]) => {
+        const line = walkedLine(marcherId, over.start, over.end);
         return line ? [{ marcherId, line }] : [];
     });
     return {

@@ -893,6 +893,7 @@
                 "notFitted": "These marchers don't stand in a line, curve or arc where the page starts, so the line's order can't be told. Set it with set_marcher_order, or place them in a line first.",
                 "notOneMove": "The line can't end in one move on that page, so nothing was changed.",
                 "partWay": "Some of these marchers are in this move for only some of its counts, so they can't follow a trail here.",
+                "ripples": "Some of these marchers are in a ripple on this page, so they can't follow a trail here.",
                 "sharedShape": "This move takes these marchers into a shape they share with marchers not named, so they can't follow a trail on their own. Name the whole shape's line.",
                 "spotShared": "Another marcher shares a spot with one of these in this move. Include the marchers who share it.",
                 "takenOver": "Some of these marchers are taken over at the start of this move, so they would never walk a path in it.",
@@ -4294,6 +4295,7 @@
             "trail": {
                 "tooFew": "Follow is for two or more marchers",
                 "partWay": "{marcher} is in this move for only some of its counts, so it can't follow a trail here",
+                "ripples": "{marcher} is in a ripple on this page. Remove the ripple, then choose Follow",
                 "hasPath": "{marcher} walks a drawn path in this move. Remove the path, then choose Follow",
                 "alreadyFollows": "{marcher} already follows a trail in this move. Select that whole line, and nobody else, to draw its trail again",
                 "sharedShape": "{move} takes these marchers into a shape they share with marchers who aren't selected, so they can't follow a trail on their own",

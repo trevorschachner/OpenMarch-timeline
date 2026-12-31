@@ -27,7 +27,7 @@ import {
     type XY,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { readTimelineTables } from "@/timeline/timelineRows";
+import { readTimelineTables, walkedOver } from "@/timeline/timelineRows";
 import type { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { assertValid, mapDbErrors, refuse } from "./timelineErrors";
@@ -462,15 +462,12 @@ export async function editGroupRoutePointsInTransaction({
             const founding = resolver
                 .spanInfos(w.row.marcher_id)
                 .some(
-                    (s) =>
-                        s.assignmentId === w.row.id &&
-                        s.start === w.transition.start_beat &&
-                        s.kind === "founding",
+                    (s) => s.assignmentId === w.row.id && s.kind === "founding",
                 );
             if (founding) {
                 const A = resolver.explain(
                     w.row.marcher_id,
-                    w.transition.start_beat,
+                    walkedOver(w.row, w.transition).start,
                 ).origin;
                 starts.push(sub([A[0], A[1]], o));
             }
@@ -756,15 +753,10 @@ async function backFromDetach(
         (await readTimelineTables(tx)).snapshot,
     ));
     const row = found.row.id;
-    const start = found.transition.start_beat;
+    const { start } = walkedOver(found.row, found.transition);
     const founds = res
         .spanInfos(marcherId)
-        .some(
-            (sp) =>
-                sp.assignmentId === row &&
-                sp.start === start &&
-                sp.kind === "founding",
-        );
+        .some((sp) => sp.assignmentId === row && sp.kind === "founding");
     const A = res.explain(marcherId, start).origin;
     // R's `from` as it was at Detach: the offset recorded then, so a round trip moves nobody even
     // when the marcher's start had moved before Detach with a Re-fit pending (review of #900)

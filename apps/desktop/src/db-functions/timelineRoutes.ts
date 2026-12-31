@@ -40,12 +40,17 @@ import {
     type XY,
 } from "@openmarch/core";
 import { schema } from "@/global/database/db";
-import { isWholeTiming, readTimelineTables } from "@/timeline/timelineRows";
+import {
+    isWholeTiming,
+    readTimelineTables,
+    walkedOver,
+} from "@/timeline/timelineRows";
 import { moveName } from "@/timeline/timelineRangeWords";
 import { text, type TimelineTextArg } from "@/timeline/timelineText";
 import type { DbConnection, DbTransaction } from "./types";
 import { transactionWithHistory } from "./history";
 import { assertValid, mapDbErrors, refuse } from "./timelineErrors";
+import { readRipplePages } from "./ripplePages";
 import { readMoveWords } from "./timelineMoveNames";
 import { sampleShape } from "./timelineMoveHelpers";
 import { createTimelineTransitionsInTransaction } from "./timelineTransitionsInTransaction";
@@ -267,8 +272,13 @@ export interface MoveRoute {
     slot: number;
     timelineId: number;
     marcherId: number;
+    /** The beats the marcher walks it over: the move's, or its own in a ripple (`walkedOver`) */
     start: number;
     end: number;
+    /** The move's beats, where the marcher walks over its own (a ripple's) */
+    move?: { start: number; end: number };
+    /** The page box its ripple is on (`readRipplePages`), whose flag shows it too */
+    page?: { start: number; end: number };
     /** The lane's start offset (a group path's), or null for an own path */
     offset: XY | null;
     /** The spot's Adjust, or null (spec J.2) */
@@ -303,8 +313,8 @@ export async function readRoutes(
             transitionId: T.id,
             slot: L.slot_index,
             timelineId: T.timeline_id,
-            start: T.start_beat,
-            end: T.end_beat,
+            transition: T,
+            row: A,
             marcherId: A.marcher_id,
             offsetX: L.offset_x,
             offsetY: L.offset_y,
@@ -331,16 +341,46 @@ export async function readRoutes(
         )
         .orderBy(asc(R.id), asc(A.marcher_id), asc(A.start_beat))
         .all();
-    return rows.map(({ offsetX, offsetY, geometry, adjust, exact, ...r }) => ({
-        ...r,
-        exact: Boolean(Number(exact)),
-        laneCount: Number(r.laneCount),
-        detachedFrom: r.detachedFrom === null ? null : Number(r.detachedFrom),
-        offset:
-            offsetX === null || offsetY === null ? null : [offsetX, offsetY],
-        adjust: adjust === null ? null : (JSON.parse(adjust) as AdjustProfile),
-        geometry: JSON.parse(geometry) as RouteGeometry,
-    }));
+    const pages = rows.some((r) => isWholeTiming(r.row.path_timing))
+        ? await readRipplePages(db)
+        : null;
+    return rows.map(
+        ({
+            offsetX,
+            offsetY,
+            geometry,
+            adjust,
+            exact,
+            transition,
+            row,
+            ...r
+        }) => ({
+            ...r,
+            ...walkedOver(row, transition),
+            ...(isWholeTiming(row.path_timing)
+                ? {
+                      move: {
+                          start: transition.start_beat,
+                          end: transition.end_beat,
+                      },
+                  }
+                : {}),
+            ...(pages?.has(r.timelineId)
+                ? { page: pages.get(r.timelineId)! }
+                : {}),
+            exact: Boolean(Number(exact)),
+            laneCount: Number(r.laneCount),
+            detachedFrom:
+                r.detachedFrom === null ? null : Number(r.detachedFrom),
+            offset:
+                offsetX === null || offsetY === null
+                    ? null
+                    : [offsetX, offsetY],
+            adjust:
+                adjust === null ? null : (JSON.parse(adjust) as AdjustProfile),
+            geometry: JSON.parse(geometry) as RouteGeometry,
+        }),
+    );
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { test, expect, type Show } from "../fixtures.mjs";
 import {
+    clickMarcher,
     drawnMarchers,
     expectCanvasMatchesShow,
     readField,
@@ -305,6 +306,71 @@ test("change: a path's bar makes way for Ripple's, and is back once Ripple is pu
     await waitForIdle(page);
     await openOver(page, "path-editor");
     await closeOver(page, "path-editor");
+});
+
+/** Draws a path for the marchers selected with one corner at `corner`, and saves it */
+const drawPath = async (page: Page, corner: Point) => {
+    await page.keyboard.press("p");
+    await expect(page.getByTestId("path-pen-banner")).toBeVisible();
+    await page.mouse.move(corner.x, corner.y, { steps: 4 });
+    await page.mouse.click(corner.x, corner.y);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("path-pen-banner")).toBeHidden();
+    await waitForIdle(page);
+};
+
+/** Who walks a drawn path */
+const onPaths = async (show: Show) =>
+    (
+        await show.query<{ id: number }>(
+            `SELECT a.marcher_id AS id FROM timeline_lanes l
+             JOIN timeline_assignments a
+               ON a.transition_id = l.transition_id AND a.slot_index = l.slot_index
+             ORDER BY a.marcher_id`,
+        )
+    ).map((r) => r.id);
+
+test("change: performers in a ripple can be given a drawn path, alone or together, and performers on one can ripple", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await rippleRight(page);
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    await played(page);
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-bar")).toBeHidden();
+
+    // T1 is there long before the flag
+    const [t1] = await drawnMarchers(page);
+    await clickMarcher(page, "T1");
+    await drawPath(page, { x: t1!.screen.x - 40, y: t1!.screen.y - 60 });
+    await expect.poll(() => onPaths(show)).toEqual([1]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => onPaths(show)).toEqual([]);
+
+    // Everyone at once
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(LINE);
+    await drawPath(page, { x: t1!.screen.x, y: t1!.screen.y - 60 });
+    await expect.poll(() => onPaths(show)).toEqual(LINE);
+    expect(await counts(show)).toEqual(rippled(1, 4));
+
+    // Out of the ripple with their paths, and into a new one
+    await page.keyboard.press("i");
+    await page.getByTestId("ripple-remove").click();
+    await expect.poll(() => counts(show)).toEqual([]);
+    expect(await onPaths(show)).toEqual(LINE);
+    await pull(page, "left", "right");
+    await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
+    expect(await onPaths(show)).toEqual(LINE);
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
 });
 
 /** Picks how the ripple is drawn, in the bar beside the marchers */

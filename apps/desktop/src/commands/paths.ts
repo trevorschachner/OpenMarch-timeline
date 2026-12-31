@@ -227,6 +227,10 @@ const AGENT_REASONS: Record<string, { reason: string; param: string }> = {
         reason: "commands.paths.refusals.alreadyFollows",
         param: "performers",
     },
+    "timeline.refusals.trail.ripples": {
+        reason: "commands.paths.refusals.ripples",
+        param: "performers",
+    },
     "timeline.refusals.trail.partWay": {
         reason: "commands.paths.refusals.partWay",
         param: "performers",
@@ -390,10 +394,7 @@ async function takenOverRefusal(
         return !resolver
             .spanInfos(id)
             .some(
-                (s) =>
-                    s.assignmentId === move.row.id &&
-                    s.start === move.transition.start_beat &&
-                    s.kind === "founding",
+                (s) => s.assignmentId === move.row.id && s.kind === "founding",
             );
     });
     return taken.length > 0

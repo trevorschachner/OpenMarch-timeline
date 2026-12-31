@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, lte } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, lte, or } from "drizzle-orm";
 import {
     routeEndsChanged,
     type AdjustProfile,
@@ -11,6 +11,8 @@ import { withTimelineWriteLock } from "@/db-functions/history";
 import { readRoutes, type MoveRoute } from "@/db-functions/timelineRoutes";
 import { meanOf, readGroupPaths } from "@/db-functions/timelineGroupRoutes";
 import { lanesOfTransitions } from "@/db-functions/timelineLanes";
+import { readRipplePages } from "@/db-functions/ripplePages";
+import { isWholeTiming, walkedOver } from "@/timeline/timelineRows";
 import { assert } from "@/utilities/assert";
 import {
     followOrder,
@@ -35,7 +37,7 @@ export interface PathTarget {
     timelineId: number;
     transitionId: number;
     marcherId: number;
-    /** The move's counts, in beats */
+    /** The move's counts, in beats; an own path's in a ripple, its marcher's own */
     start: number;
     end: number;
     /** Where the marcher stands at the move's start (R-14's A) */
@@ -156,6 +158,8 @@ export interface GroupMember {
     from: XY;
     /** Its end spot (R-14's B) */
     to: XY;
+    /** The counts it walks in, where they are its own (a ripple's), not the move's */
+    counts?: number;
     /** Its lane's row, slot and Adjust (step 3b); absent while a new group path is drawn */
     laneId?: number;
     slot?: number;
@@ -170,6 +174,8 @@ export interface GroupTarget {
         marcherId: number;
         drill: string;
         from: XY;
+        /** The beats it moves over, where they are its own (a ripple's), not the move's */
+        over?: { start: number; end: number };
         ownPath: boolean;
         /** Walks a copy Detached from this group path (AP-R9), which Rejoin brings back */
         detached?: boolean;
@@ -179,7 +185,12 @@ export interface GroupTarget {
      * who is off it whenever it shows (interaction system, rule 5). Absent when none is, and for
      * paths read without it (Paths All's)
      */
-    detachedMembers?: readonly { marcherId: number; drill: string; from: XY }[];
+    detachedMembers?: readonly {
+        marcherId: number;
+        drill: string;
+        from: XY;
+        over?: { start: number; end: number };
+    }[];
     /**
      * A loose path (interaction round 7): the selected marchers each walk their own copy of one
      * path (identical, made together and edited together since), shown as one line to edit
@@ -324,6 +335,10 @@ export function sourceOfCopies<
 
 const xy = (p: readonly [number, number]): XY => ({ x: p[0], y: p[1] });
 
+/** `GroupMember.counts` of a member on route `r` */
+const ownCounts = (r: MoveRoute): { counts?: number } =>
+    r.move ? { counts: r.end - r.start } : {};
+
 type MoveRow = {
     row: typeof schema.timeline_assignments.$inferSelect;
     transition: typeof schema.timeline_transitions.$inferSelect;
@@ -334,7 +349,8 @@ const MOVES_AT_CHUNK = 500;
 
 /**
  * Each of `marcherIds`' move at `beat`, or null: the row holding the beat or arriving on it
- * (`moveIsAt`), the top layer when rows overlap. A row leaving from the beat never is: the
+ * (`moveIsAt`), the top layer when rows overlap; else its ripple on the page the beat is in, where
+ * it arrived sooner or hasn't left yet. A row leaving from the beat never is: the
  * playhead on a page flag is that page's, so the next page's move isn't at it even when nothing
  * arrives there (owner, 2026-11-18: a trail showed with the page before it selected).
  *
@@ -349,6 +365,7 @@ async function movesAt(
     const T = schema.timeline_transitions;
     const ids = [...new Set(marcherIds)];
     const moves = new Map<number, MoveRow | null>(ids.map((id) => [id, null]));
+    const rippling: MoveRow[] = [];
     for (let i = 0; i < ids.length; i += MOVES_AT_CHUNK) {
         const rows = await db
             .select({ row: A, transition: T })
@@ -357,8 +374,13 @@ async function movesAt(
             .where(
                 and(
                     inArray(A.marcher_id, ids.slice(i, i + MOVES_AT_CHUNK)),
-                    lte(A.start_beat, beat),
-                    gt(A.end_beat, beat - 1e-9),
+                    or(
+                        and(
+                            lte(A.start_beat, beat),
+                            gt(A.end_beat, beat - 1e-9),
+                        ),
+                        isNotNull(A.path_timing),
+                    ),
                 ),
             )
             .orderBy(desc(A.layer), desc(A.start_beat))
@@ -370,6 +392,14 @@ async function movesAt(
                 moveIsAt({ start: r.row.start_beat, end: r.row.end_beat }, beat)
             )
                 moves.set(r.row.marcher_id, r);
+        rippling.push(...rows.filter((r) => isWholeTiming(r.row.path_timing)));
+    }
+    const waiting = rippling.filter((r) => !moves.get(r.row.marcher_id));
+    if (waiting.length === 0) return moves;
+    const pages = await readRipplePages(db);
+    for (const r of waiting) {
+        const page = pages.get(r.transition.timeline_id);
+        if (page && moveIsAt(page, beat)) moves.set(r.row.marcher_id, r);
     }
     return moves;
 }
@@ -529,10 +559,15 @@ async function outsideMarchers(
         const lane = at
             ? await reads.laneOn(at.transition.id, at.row.slot_index)
             : undefined;
+        const over =
+            at && isWholeTiming(at.row.path_timing)
+                ? walkedOver(at.row, at.transition)
+                : null;
         outside.push({
             marcherId: id,
             drill: drills.get(id) ?? `${id}`,
-            from: xy(resolver.explain(id, moveStart).origin),
+            ...(over ? { over } : {}),
+            from: xy(resolver.explain(id, over?.start ?? moveStart).origin),
             ownPath: lane !== undefined && lane.offset_x === null,
             ...(detached.has(id) ? { detached: true } : {}),
         });
@@ -591,6 +626,7 @@ export async function findGroupTarget(
             offset: { x: o[0], y: o[1] },
             from: xy(resolver.explain(r.marcherId, r.start).origin),
             to: xy(resolver.positionAt(r.marcherId, r.end)),
+            ...ownCounts(r),
             laneId: r.laneId,
             slot: r.slot,
             adjust: r.adjust,
@@ -611,11 +647,15 @@ export async function findGroupTarget(
         .flatMap((g) => g.marcherIds)
         .filter((id, i, all) => all.indexOf(id) === i)
         .sort((a, b) => a - b)
-        .map((id) => ({
-            marcherId: id,
-            drill: drills.get(id) ?? `${id}`,
-            from: xy(resolver.explain(id, move.start).origin),
-        }));
+        .map((id) => {
+            const own = routes.find((r) => r.marcherId === id && r.move);
+            return {
+                marcherId: id,
+                drill: drills.get(id) ?? `${id}`,
+                ...(own ? { over: { start: own.start, end: own.end } } : {}),
+                from: xy(resolver.explain(id, (own ?? move).start).origin),
+            };
+        });
     const g = route[0]!.geometry;
     const target: PathTarget = {
         timelineId: move.timelineId,
@@ -697,6 +737,7 @@ async function looseTarget(
             offset: { x: o[0], y: o[1] },
             from: xy(resolver.explain(r.marcherId, r.start).origin),
             to: xy(resolver.positionAt(r.marcherId, r.end)),
+            ...ownCounts(r),
             laneId: r.laneId,
             slot: r.slot,
             adjust: r.adjust,
@@ -786,16 +827,21 @@ export async function findGroupDrawTarget(
     const move = await groupMoveAt(db, marcherIds, beat, reads);
     if (move.kind !== "move") return move;
     const ids = [...new Set(marcherIds)].sort((a, b) => a - b);
+    const moves = await reads.movesAt(ids);
+    const over = ids.map((m) => {
+        const { row, transition } = moves.get(m)!;
+        return walkedOver(row, transition);
+    });
     const starts = ids.map(
-        (m) => resolver.explain(m, move.start).origin as [number, number],
+        (m, i) =>
+            resolver.explain(m, over[i]!.start).origin as [number, number],
     );
     const ends = ids.map(
-        (m) => resolver.positionAt(m, move.end) as [number, number],
+        (m, i) => resolver.positionAt(m, over[i]!.end) as [number, number],
     );
     const F = meanOf(starts);
     const G = meanOf(ends);
     const members: GroupMember[] = [];
-    const moves = await reads.movesAt(ids);
     for (const [i, m] of ids.entries()) {
         const at = moves.get(m)!;
         members.push({
@@ -805,6 +851,9 @@ export async function findGroupDrawTarget(
             offset: { x: starts[i]![0] - F[0], y: starts[i]![1] - F[1] },
             from: xy(starts[i]!),
             to: xy(ends[i]!),
+            ...(isWholeTiming(at.row.path_timing)
+                ? { counts: over[i]!.end - over[i]!.start }
+                : {}),
         });
     }
     const groups = await reads.groupPaths(move.timelineId);
@@ -1096,6 +1145,7 @@ export async function findPathTarget(
     const pick = await reads.moveAt(marcherId);
     if (!pick) return null;
     const { transition } = pick;
+    const over = walkedOver(pick.row, transition);
     // A member of a group path has no path of its own (step 15): drawing gives it one (AP-R1)
     const lane = await reads.laneOn(transition.id, pick.row.slot_index);
     const ownRouteId =
@@ -1110,10 +1160,9 @@ export async function findPathTarget(
         timelineId: transition.timeline_id,
         transitionId: transition.id,
         marcherId,
-        start: transition.start_beat,
-        end: transition.end_beat,
-        from: xy(resolver.explain(marcherId, transition.start_beat).origin),
-        to: xy(resolver.positionAt(marcherId, transition.end_beat)),
+        ...over,
+        from: xy(resolver.explain(marcherId, over.start).origin),
+        to: xy(resolver.positionAt(marcherId, over.end)),
         routeId: ownRouteId,
         points: route?.geometry.points ?? [],
         ...(route ? toBulgeOf(route.geometry) : {}),
@@ -1154,9 +1203,10 @@ export function targetOfRoute(
     const first = entries[0];
     if (!first) return null;
     const g = first.geometry;
+    const shown = entries.flatMap((r) => (r.page ? [r, r.page] : [r]));
     const span = {
-        start: Math.min(...entries.map((r) => r.start)),
-        end: Math.max(...entries.map((r) => r.end)),
+        start: Math.min(...shown.map((r) => r.start)),
+        end: Math.max(...shown.map((r) => r.end)),
     };
     const byMarcher = [...entries].sort(
         (a, b) => a.marcherId - b.marcherId || a.start - b.start,
@@ -1193,6 +1243,7 @@ export function targetOfRoute(
             offset: { x: o[0], y: o[1] },
             from: xy(resolver.explain(r.marcherId, r.start).origin),
             to: xy(resolver.positionAt(r.marcherId, r.end)),
+            ...ownCounts(r),
             laneId: r.laneId,
             slot: r.slot,
             adjust: r.adjust,
@@ -1202,8 +1253,8 @@ export function targetOfRoute(
         timelineId: first.timelineId,
         transitionId: members[0]!.transitionId,
         marcherId: members[0]!.marcherId,
-        start: first.start,
-        end: first.end,
+        start: (first.move ?? first).start,
+        end: (first.move ?? first).end,
         from: xy(g.from),
         to: xy(g.to),
         routeId: first.routeId,
@@ -1303,7 +1354,9 @@ export function pathObjectsAt(
     const out: PathTarget[] = [];
     let all: MoveRoute[] | undefined;
     for (const [routeId, entries] of index.routes) {
-        const at = entries.some((r) => moveIsAt(r, beat));
+        const at = entries.some(
+            (r) => moveIsAt(r, beat) || (r.page && moveIsAt(r.page, beat)),
+        );
         if (!at) continue;
         let target = index.targets.get(routeId);
         if (target === undefined) {
