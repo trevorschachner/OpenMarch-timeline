@@ -1445,9 +1445,22 @@ from it. The spec still wins on the model; this file decides presentation.
   - **An order suggested** _(default)_. With Order, performers selected and in no ripple yet have
     one outlined through them with its counts, and **Use this order** on the bar takes it: the order
     they have from Set order or an earlier Follow, else along the line, arc or ring they stand in,
-    else file by file. Ripple reads Set order's order and never changes it. With Box and Shape the
+    else along any other curve whose neighbors make one line (a spiral, a horseshoe), else file by
+    file. Ripple reads Set order's order and never changes it. With Box and Shape the
     bar has leave on and arrive on for them instead. **Turn the ripple around** makes the last to
     leave the first.
+  - **From both ends (project owner, 2026-12-31).** A ripple can leave from both sides, at the same time
+    or at different times, and meet in the middle or anywhere along the line or shape. **Ripple from
+    both ends** on the bar turns it on for a ripple made any of the three ways, and off again. Both
+    ends set off together and meet in the middle at first _(default)_. A dashed line across the form
+    shows where they meet, and its handle is dragged along the line, or moved with the arrow keys.
+    Off the middle, the nearer end waits: both ends leave as far apart as each other, rather than one
+    faster than the other _(default)_. Counts in all hold as they do from one end. **Turn the ripple
+    around** has it start where they'd meet and go out to both ends _(default)_, and Shuffle deals
+    everyone out, from no end. With Order the line is drawn as two, each from the first to leave, and
+    as it plays both sides of the box come in. It needs three groups or more.
+    Nothing more is stored: opened again, it's known by the line they stand in or the order they
+    have. One from both ends of an order drawn another way reads as ranks that leave together.
   - **It is seen while it is pulled.** With Ripple on at a page's flag the field shows the
     performers where they leave from, with hollow circles where they arrive _(default)_: the box is
     over the form that is about to go. Those the side has reached set off on their real paths under

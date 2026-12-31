@@ -23,6 +23,7 @@ import {
 } from "./rippleBox";
 import type { OrderSweep } from "@/pathways/marcherOrderStore";
 import type { XY } from "./rippleLoop";
+import type { BothEnds } from "./bothEnds";
 
 /** A stored ripple, as the tool shows it */
 export interface ShownRipple extends ReadRipple {
@@ -49,6 +50,8 @@ export interface RippleTarget {
      * order, a placed line, a trail), or a guess from where they stand
      */
     readonly suggested: readonly (readonly number[])[] | null;
+    /** The order the ripple's performers would be suggested, by which one from both ends is known */
+    readonly along: readonly (readonly number[])[] | null;
     /** The counts everyone who moves on the page moves over, and whether in a ripple */
     readonly windows: ReadonlyMap<
         number,
@@ -70,6 +73,8 @@ export interface RipplePlan {
      * `gap` is worked out from it. Without it `gap` holds, and the ripple takes the counts it needs
      */
     readonly inAll?: number;
+    /** `steps` are the line from one end to the other, and it goes from both */
+    readonly ends?: BothEnds;
     /** The order was drawn through them, or taken as suggested */
     readonly drawn?: boolean;
 }
@@ -147,6 +152,8 @@ interface RippleState {
     readonly plan: RipplePlan | null;
     /** The last few orders ripples were made in, the latest first, to find again after an undo */
     readonly orders: readonly Pick<RipplePlan, "steps" | "drawn">[];
+    /** The place both ends meet is being dragged */
+    readonly meeting: boolean;
     /** Who was last circled or tapped, by `keyOf`: their own counts are what the bar changes */
     readonly picked: string | null;
 }
@@ -164,6 +171,7 @@ const OFF: Omit<RippleState, "way"> = {
     writing: null,
     plan: null,
     orders: [],
+    meeting: false,
     picked: null,
 };
 
@@ -229,7 +237,7 @@ export const rippleTargetRead = (): Promise<RippleTarget | null> =>
         });
     });
 
-type Shown = "drag" | "sweep" | "drawn" | "swept" | "hover";
+type Shown = "drag" | "sweep" | "drawn" | "swept" | "hover" | "meeting";
 
 /** What the tool shows on the field, which the show knows nothing of */
 export const showRipple = (now: Partial<Pick<RippleState, Shown>>): void =>

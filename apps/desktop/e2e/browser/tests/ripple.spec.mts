@@ -797,6 +797,61 @@ test("change: the order suggested is taken with a button and turned around, and 
     await expect.poll(() => counts(show)).toEqual(rippled(1, 4));
 });
 
+/** The middle of the handle where both ends meet */
+const meeting = async (page: Page): Promise<Point> => {
+    const box = (await page.getByTestId("ripple-meeting").boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+};
+
+test("change: it goes from both ends to meet in the middle, or where the handle is dragged to, and is still so when opened again", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("i");
+    await rippleRight(page);
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    await expect(page.getByTestId("ripple-meeting")).toHaveCount(0);
+
+    await page.getByTestId("ripple-both-ends").click();
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 3, 2, 1, 0]);
+    await played(page);
+    await expect(page.getByTestId("ripple-in-all")).toContainText("7");
+
+    // Over T7: the first end goes on to it, and the last waits
+    const [t7] = await dotsOf(page, [7]);
+    const from = await meeting(page);
+    await drag(page, from, { x: t7!.x, y: from.y });
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 5]);
+    // One undo step for the whole drag
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 3, 2, 1, 0]);
+    await waitForIdle(page);
+
+    // The arrows move it by halves of a place, and nobody on the field
+    await page.getByTestId("ripple-meeting").focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => leavesOf(show)).toEqual([1, 2, 3, 4, 3, 2, 1, 0]);
+
+    // Put away and opened again, it's read back from the line they stand in
+    await page.getByTestId("ripple-done").click();
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-meeting")).toBeVisible();
+    await expect(page.getByTestId("ripple-together")).toContainText("1");
+
+    // Turned around, out from where they'd meet
+    await page.getByTestId("ripple-reverse").click();
+    await expect.poll(() => leavesOf(show)).toEqual([3, 2, 1, 0, 1, 2, 3, 4]);
+
+    // And from one end again
+    await page.getByTestId("ripple-both-ends").click();
+    await expect.poll(() => leavesOf(show)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    await expect(page.getByTestId("ripple-meeting")).toHaveCount(0);
+});
+
 test("change: with nobody selected, a drag from performer to performer ripples those it goes through", async ({
     show,
 }) => {
@@ -902,6 +957,80 @@ test.describe("a ring", () => {
             .poll(() => leavesOf(show))
             .toEqual(RING.map((id) => round.indexOf(id)));
         await expect(orderLine(page)).toHaveAttribute("data-lines", "1");
+    });
+});
+
+test.describe("a spiral", () => {
+    /** Evenly along it, dealt out so nobody stands beside the next number */
+    const SPIRAL = Array.from({ length: 24 }, (_, i) => i + 1);
+    const PLACE = new Map(SPIRAL.map((id) => [id, (id * 7) % 24]));
+    const TURNS = SPIRAL.reduce<number[]>(
+        (at) => {
+            const last = at[at.length - 1]!;
+            return [...at, last + 30 / (14 * last)];
+        },
+        [2.5],
+    );
+    const spiralAt = (y: number): SeedPosition[] =>
+        SPIRAL.map((id) => {
+            const turn = TURNS[PLACE.get(id)!]!;
+            return [
+                id,
+                700 + 14 * turn * Math.cos(turn),
+                y + 14 * turn * Math.sin(turn),
+            ];
+        });
+    test.use({
+        seedSql: seedShowSql({
+            beats: 48,
+            pageStarts: [16, 32],
+            measureStarts: Array.from({ length: 12 }, (_, i) => 1 + i * 4),
+            marchers: SPIRAL.map((id) => ({
+                id,
+                section: "Trumpet",
+                prefix: "T",
+                order: id,
+            })),
+            positions: [spiralAt(280), spiralAt(280), spiralAt(400)],
+        }),
+    });
+    test("change: goes along the curve from both ends, a line from each", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        const { from, to } = await cornersOver(page, SPIRAL);
+        await drag(page, from, to);
+        await expect(page.getByTestId("ripple-side-left")).toBeVisible();
+        await drawWith(page, "order");
+        await page.getByTestId("ripple-in-order").click();
+        /** Who leaves when, by their place along the spiral */
+        const along = async () => {
+            const leaves = await leavesOf(show);
+            return SPIRAL.map(
+                (_, place) =>
+                    leaves[SPIRAL.findIndex((id) => PLACE.get(id) === place)],
+            );
+        };
+        const one = SPIRAL.map((_, i) => i);
+        await expect
+            .poll(async () => {
+                const now = await along();
+                return now[0] === 0 ? now : [...now].reverse();
+            })
+            .toEqual(one);
+        await played(page);
+        await expect(orderLine(page)).toHaveAttribute("data-lines", "1");
+        await page.getByTestId("ripple-both-ends").click();
+        await expect
+            .poll(along)
+            .toEqual(one.map((i) => Math.min(i, SPIRAL.length - 1 - i)));
+        await expect(orderLine(page)).toHaveAttribute("data-lines", "2");
+        await expect(page.getByTestId("ripple-meeting")).toBeVisible();
     });
 });
 

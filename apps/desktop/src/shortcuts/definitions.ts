@@ -2142,6 +2142,13 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    rippleBothEnds: {
+        labelKey: "actions.ripple.bothEnds",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     shuffleRipple: {
         labelKey: "actions.ripple.shuffle",
         keywordsKey: "actions.ripple.shuffleKeywords",

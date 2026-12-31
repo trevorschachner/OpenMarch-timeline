@@ -25,6 +25,7 @@ import { useSelectedPage } from "@/context/SelectedPageContext";
 import { useTimingObjects } from "../useTimingObjects";
 import { toast } from "sonner";
 import tolgee from "@/global/singletons/Tolgee";
+import { staysWholeRipple } from "@/ripple/rippleCommands";
 import { dropRippleSweep } from "@/ripple/rippleSweep";
 import { useMarcherOrderStore } from "@/pathways/marcherOrderStore";
 import { undoInOrderSweep } from "@/pathways/orderSweepRoom";
@@ -149,6 +150,8 @@ const selectHistoryMarchers = (
     // stays the selection: selecting the marchers an undo moved would deselect it and end
     // picking after every pair taken back
     if (pickSubject()?.about === "placed") return;
+    // One end of a ripple changed: it stays about everyone in it
+    if (staysWholeRipple(ids)) return;
     // The marchers as fetched again after the action, so restored marchers can be selected
     const current =
         qc.getQueryData(allMarcherRowsQueryOptions().queryKey) ??

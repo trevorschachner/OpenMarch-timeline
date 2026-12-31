@@ -52,11 +52,13 @@ import {
 } from "./rippleStore";
 import {
     canRemoveRipple,
+    canGoFromBothEnds,
     canReverseRipple,
     canShuffleRipple,
     canStepRipple,
     canStepPicked,
     dropRippleDraft,
+    goesFromBothEnds,
     removeShownRipple,
     reverseRipple,
     rippleInOrder,
@@ -66,11 +68,13 @@ import {
     shuffleRipple,
     stepPicked,
     stepRipple,
+    toggleBothEnds,
     writeRippleDraft,
     type PickedCount,
     type RippleCount,
 } from "./rippleCommands";
 import type { XY } from "./rippleLoop";
+import { alongCurve } from "./bothEnds";
 import { boxRound, sweepFrom, sweepSteps } from "./rippleBox";
 import { selectById } from "./rippleSelect";
 import {
@@ -116,7 +120,8 @@ const USUAL_COUNT_MS = 500;
 
 /**
  * Who would go when, for performers `ids` in no ripple yet: the order they have on the page's move
- * (Follow's, DL-34), else along the line, arc or ring they stand in, else file by file from the left.
+ * (Follow's, DL-34), else along the line, arc, ring or curve they stand in, else file by file from
+ * the left.
  */
 async function suggestedOrder(
     ids: readonly number[],
@@ -132,8 +137,10 @@ async function suggestedOrder(
     );
     if (known?.length === ids.length) return known.map((id) => [id]);
     const stand = ids.map((id) => at.get(id)!);
-    const line = followSource(stand.map(({ x, y }) => [x, y]));
-    if (line) return line.order.map((i) => [ids[i]!]);
+    const line =
+        followSource(stand.map(({ x, y }) => [x, y]))?.order ??
+        alongCurve(stand);
+    if (line) return line.map((i) => [ids[i]!]);
     const round = boxRound(stand, 0)!;
     return sweepSteps(
         sweepFrom(round, "left"),
@@ -202,6 +209,13 @@ export async function readRippleTarget(
         noneCan: selected.length > 0 && ids.length === 0,
         ripple,
         suggested: ripple ? null : await suggestedOrder(ids, at, box),
+        along: ripple
+            ? await suggestedOrder(
+                  [...ripple.windows.keys()].filter((id) => at.has(id)),
+                  at,
+                  box,
+              )
+            : null,
         join: await only(onPage),
         windows: new Map(
             [...candidates].map(([id, { start, end, rippled }]) => [
@@ -429,6 +443,11 @@ export function RippleKeys() {
     });
     useActionHandler("reverseRipple", () => reverseRipple(), {
         enabled: () => canReverseRipple(),
+    });
+    const both = useRippleStore(() => goesFromBothEnds());
+    useActionHandler("rippleBothEnds", toggleBothEnds, {
+        enabled: () => canGoFromBothEnds(),
+        checked: both,
     });
     useActionHandler(
         "rippleInOrder",

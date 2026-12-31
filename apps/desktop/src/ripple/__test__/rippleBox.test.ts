@@ -247,6 +247,9 @@ describe("the marker as the ripple plays", () => {
         expect(markerAt(stops, sweep.length, 10)).toBe(35);
         expect(markerAt(stops, sweep.length, 10.5)).toBe(45);
         expect(markerAt(stops, sweep.length, 20)).toBe(sweep.length);
+        // One of two that meet stays there, and one that goes out starts there
+        expect(markerAt(stops, sweep.length, 20, "last")).toBe(115);
+        expect(markerAt(stops, sweep.length, 7, "first")).toBe(15);
     });
 
     it("goes over threes too, but not a shuffled order, or everyone at once", () => {

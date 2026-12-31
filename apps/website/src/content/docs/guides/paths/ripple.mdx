@@ -24,6 +24,7 @@ covers:
   - action:rippleArriveSooner
   - action:rippleInOrder
   - action:reverseRipple
+  - action:rippleBothEnds
   - action:shuffleRipple
   - action:removeRipple
   - i18n:ripple
@@ -39,7 +40,13 @@ import Term from "@/components/docs/Term.astro";
 import InShort from "@/components/docs/InShort.astro";
 import { Steps } from "@astrojs/starlight/components";
 
-<InShort>Place the marchers at their next set, select **Ripple** in the toolbar's Paths tab, or press I. Draw a box around them on the field, then pull one side of the box across. Each marcher leaves as the side reaches it. Select **Shape** or **Order** beside it to draw any shape, or to drag from marcher to marcher in the order they should leave.</InShort>
+<InShort>
+  Place the marchers at their next set, select **Ripple** in the toolbar's Paths
+  tab, or press I. Draw a box around them on the field, then pull one side of
+  the box across. Each marcher leaves as the side reaches it. Select **Shape**
+  or **Order** beside it to draw any shape, or to drag from marcher to marcher
+  in the order they should leave.
+</InShort>
 
 In a ripple, the marchers of a line don't all step off with the page. The first leaves on count 1, the next on count 2, and so on down the line, and each one takes the same number of counts to reach its spot.
 
@@ -74,9 +81,12 @@ Marchers who stand still on the page, follow a leader, or are locked aren't part
 
 There are three ways to draw a ripple. Their pictures are beside <Ui k="actions.ripple.ripple" plain /> in the toolbar's <Ui k="toolbar.pathsTab" plain /> tab, and again at the start of the bar beside the marchers, so you can change from one to another at any time:
 
-- <Ui k="ripple.ways.box" />: draw a box around the marchers, then pull a side across.
-- <Ui k="ripple.ways.shape" />: draw any shape around them, then pull a side across.
-- <Ui k="ripple.ways.order" />: drag through the marchers in the order they leave.
+- <Ui k="ripple.ways.box" />: draw a box around the marchers, then pull a side
+  across.
+- <Ui k="ripple.ways.shape" />: draw any shape around them, then pull a side
+  across.
+- <Ui k="ripple.ways.order" />: drag through the marchers in the order they
+  leave.
 
 The one that's lit decides what a drag on the field does. <Ui k="actions.ripple.ripple" plain /> opens with the one you used last. Changing it doesn't change a ripple you've already made.
 
@@ -97,9 +107,19 @@ To draw who goes when, select <Ui k="ripple.ways.order" />. Press on the marcher
 
 - If you selected the marchers first, or they already ripple, the ones you skip follow after, in the order they had.
 - Press <kbd>Backspace</kbd> to take back the last marcher you picked, or <kbd>Esc</kbd> to start over.
-- With <Ui k="ripple.ways.order" plain /> on, selected marchers show an outlined line with an order to start from. It's the order you gave them with [Set order](/guides/paths/follow-the-leader/), if there is one, or the order they stand in. Select <Ui k="ripple.inOrder" /> on the bar to use it.
+- With <Ui k="ripple.ways.order" plain /> on, selected marchers show an outlined line with an order to start from. It's the order you gave them with [Set order](/guides/paths/follow-the-leader/), if there is one, or the order they stand in, along any curve. Select <Ui k="ripple.inOrder" /> on the bar to use it.
 
 To make the last marcher the first, select <Ui k="actions.ripple.reverse" /> on the bar.
+
+## Ripple from both ends
+
+Select <Ui k="actions.ripple.bothEnds" /> on the bar to have both ends of the line leave at the same time and meet in the middle. It works for a ripple made with a box, a shape or an order. For a spiral or any other curve, use <Ui k="ripple.ways.order" plain />, so the ends are the ends of the curve.
+
+A dashed line with a round handle shows where the two ends meet. Drag the handle along the line to have them meet somewhere else. The end it's nearer to waits, and leaves later. The numbers on the dots show the count each marcher leaves on.
+
+- To start in the middle and go out to both ends, select <Ui k="actions.ripple.reverse" />.
+- To ripple from one end again, select <Ui k="actions.ripple.bothEnds" /> again.
+- A ripple needs at least three groups for this.
 
 ## Change the counts
 
@@ -170,7 +190,12 @@ Select <Ui k="actions.ripple.remove" /> on the bar. The marchers go to the same 
 
 ## On a tablet
 
-<Ui k="actions.ripple.ripple" plain /> and its three ways to draw are buttons in the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box or shape, turn it, pull its sides and draw the order with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts. You can also tap the marchers one at a time in the order they leave, then tap <Ui k="ripple.doneButton" plain />.
+<Ui k="actions.ripple.ripple" plain /> and its three ways to draw are buttons in
+the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box or shape, turn it, pull
+its sides and draw the order with a finger or Apple Pencil, tap one to change it
+alone, and tap the buttons on the bar to change the counts. You can also tap the
+marchers one at a time in the order they leave, then tap
+<Ui k="ripple.doneButton" plain />.
 
 ## Related
 

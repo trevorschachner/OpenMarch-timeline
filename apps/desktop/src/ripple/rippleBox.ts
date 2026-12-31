@@ -26,7 +26,7 @@ const turned = (p: XY, by: number): XY =>
           };
 
 /** `p` along the box's own axes */
-const toBox = (box: Box, p: XY): XY => turned(p, -(box.turn ?? 0));
+export const toBox = (box: Box, p: XY): XY => turned(p, -(box.turn ?? 0));
 
 /** A point along the box's own axes, on the field */
 export const fromBox = (box: Box, p: XY): XY => turned(p, box.turn ?? 0);
@@ -48,6 +48,20 @@ export const BOX_SIDES = [
     "bottomRight",
 ] as const;
 export type BoxSide = (typeof BOX_SIDES)[number];
+
+const OPPOSITE: Readonly<Record<BoxSide, BoxSide>> = {
+    left: "right",
+    right: "left",
+    top: "bottom",
+    bottom: "top",
+    topLeft: "bottomRight",
+    topRight: "bottomLeft",
+    bottomLeft: "topRight",
+    bottomRight: "topLeft",
+};
+
+/** The side or corner across the box from `side` */
+export const oppositeTo = (side: BoxSide): BoxSide => OPPOSITE[side];
 
 /** The box with corners `a` and `b` */
 export const boxBetween = (a: XY, b: XY): Box => ({
@@ -408,22 +422,26 @@ export function markerStops(
         : null;
 }
 
-/** How far across the marker is at `beat`: in from the side over the count before the first goes */
+/**
+ * How far across the marker is at `beat`: in from the side over the count before the first goes, and on
+ * to the far side after the last. One of two that meet (`meets`) stays there, or starts from there.
+ */
 export function markerAt(
     stops: readonly MarkerStop[],
     length: number,
     beat: number,
+    meets?: "first" | "last",
 ): number {
     const first = stops[0]!;
     const last = stops[stops.length - 1]!;
     const all = [
-        { beat: first.beat - 1, at: 0 },
+        { beat: first.beat - 1, at: meets === "first" ? first.at : 0 },
         ...stops,
-        { beat: last.beat + 1, at: length },
+        { beat: last.beat + 1, at: meets === "last" ? last.at : length },
     ];
-    if (beat <= all[0]!.beat) return 0;
+    if (beat <= all[0]!.beat) return all[0]!.at;
     const next = all.findIndex((stop) => beat <= stop.beat);
-    if (next === -1) return length;
+    if (next === -1) return all[all.length - 1]!.at;
     const [a, b] = [all[next - 1]!, all[next]!];
     return a.at + ((b.at - a.at) * (beat - a.beat)) / (b.beat - a.beat);
 }

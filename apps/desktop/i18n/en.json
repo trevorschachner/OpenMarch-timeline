@@ -485,6 +485,7 @@
             "order": "Ripple in an order you draw",
             "inOrder": "Ripple in the suggested order",
             "reverse": "Turn the ripple around",
+            "bothEnds": "Ripple from both ends",
             "shuffle": "Shuffle who leaves when",
             "shuffleKeywords": "ripple random organic scatter mix order leave",
             "remove": "Remove ripple"
@@ -7519,6 +7520,8 @@
         "countsEach": "{count, plural, one {count each} other {counts each}}",
         "countsInAll": "{count, plural, one {count in all} other {counts in all}}",
         "typeCount": "Type a number",
+        "meet": "Where both ends meet. Drag it along the line",
+        "meetOut": "Where the ripple starts. Drag it along the line",
         "done": "Finish rippling",
         "doneButton": "Done",
         "tip": "Ripple: marchers leave one after another. Draw it with a box, a shape or an order",

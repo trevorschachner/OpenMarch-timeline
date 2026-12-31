@@ -758,11 +758,13 @@ export default function MarcherOrderOverlay({
             // Done keeps as it is (fork #1189)
             const start = sweep.picked.length === 0 ? sweep.before : null;
             if (start) {
-                const points = start.flatMap((id) => {
-                    const p = sweep.at.get(id);
-                    return p ? [onScreen(p)] : [];
-                });
-                return [
+                const parts = (sweep.beforeParts ?? [start]).map((ids) =>
+                    ids.flatMap((id) => {
+                        const p = sweep.at.get(id);
+                        return p ? [onScreen(p)] : [];
+                    }),
+                );
+                return parts.map((points) =>
                     drawLine({
                         points,
                         marchers: points.length,
@@ -778,7 +780,7 @@ export default function MarcherOrderOverlay({
                         floorAt,
                         labels: allLabels,
                     }),
-                ];
+                );
             }
             const points = sweep.picked.flatMap((id) => {
                 const p = sweep.at.get(id);

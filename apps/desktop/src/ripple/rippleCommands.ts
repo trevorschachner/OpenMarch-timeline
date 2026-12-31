@@ -51,6 +51,17 @@ import {
 import { loopedBy, nearestTo, straightened, type XY } from "./rippleLoop";
 import { reversedWindows } from "./rippleOrder";
 import {
+    endsRead,
+    fromBothEnds,
+    LEAST_GROUPS,
+    meetFor,
+    meetingSpots,
+    middlesOf,
+    partsOf,
+    waitOf,
+    type MeetingSpot,
+} from "./bothEnds";
+import {
     editWindow,
     keyOf,
     membersOf,
@@ -273,19 +284,28 @@ export const LEVEL_STEPS = 0.5;
 
 /** What a ripple given a new order keeps. Everyone in one group tells no gap, and it starts even */
 const countsKept = (ripple: ShownRipple | null) => {
-    const { inAll } = (ripple && planOf(ripple)) ?? {};
+    const { inAll, ends } = (ripple && planOf(ripple)) ?? {};
     return {
         gap:
             (ripple && ripple.order.length > 1 ? ripple.gap : null) ??
             DEFAULT_RIPPLE.gap,
         counts: ripple?.counts ?? DEFAULT_RIPPLE.counts,
         ...(inAll === undefined ? {} : { inAll }),
+        ...(ends === undefined ? {} : { ends: { meet: ends.meet } }),
     };
 };
 
+/** Who goes together along the line `plan` tells, from one end to the other */
+const alongLine = ({ steps, together }: RipplePlan): RipplePlan["steps"] =>
+    groupsOf(steps, together);
+
+/** Who leaves together in the ripple `plan` tells, in the order they leave */
+const leavingIn = (plan: RipplePlan): RipplePlan["steps"] =>
+    fromBothEnds(alongLine(plan), plan.ends);
+
 /** `plan` with its counts apart worked out again where the counts in all hold (`inAll`) */
 function fitted(plan: RipplePlan): RipplePlan {
-    const groups = groupsOf(plan.steps, plan.together).length;
+    const groups = leavingIn(plan).length;
     if (plan.inAll === undefined || plan.counts === null || groups < 2)
         return plan;
     return {
@@ -324,12 +344,7 @@ export function threadedRipple(
         selected: [...picked, ...had],
     });
     const together =
-        known &&
-        atATime(
-            known.gap === null
-                ? ripple.order
-                : groupsOf(known.steps, known.together),
-        );
+        known && atATime(known.gap === null ? ripple.order : alongLine(known));
     const start = (ripple ?? target.ripple)?.start ?? firstCount(target.box);
     const plan = fitted({
         steps: order.map((id) => [id]),
@@ -399,7 +414,7 @@ async function rippleAsMade(
 ): Promise<void> {
     const result = await ripplePerformers({
         box: target.box,
-        order: groupsOf(plan.steps, plan.together),
+        order: leavingIn(plan),
         timing: {
             start: Math.min(...[...windows.values()].map((w) => w.start)),
             gap: plan.gap ?? DEFAULT_RIPPLE.gap,
@@ -498,6 +513,17 @@ const aboutPicked = (target: RippleTarget): boolean => {
     );
 };
 
+/**
+ * Whether the bar is about a whole ripple that has all of `changed` in it, so an undo that changed only
+ * some of them leaves it about everyone
+ */
+export function staysWholeRipple(changed: ReadonlySet<number>): boolean {
+    const { on, target } = useRippleStore.getState();
+    if (!on || !target?.ripple || aboutPicked(target)) return false;
+    const { windows } = target.ripple;
+    return changed.size > 0 && [...changed].every((id) => windows.has(id));
+}
+
 /** What the bar's counts are for, by which a draft is told from another's */
 const aboutOf = (target: RippleTarget): string | null =>
     aboutPicked(target)
@@ -550,13 +576,13 @@ const ownDraft = (): RippleDraft | null => {
 };
 
 const windowsOf = (
-    { steps, together, gap, counts }: RipplePlan,
+    plan: RipplePlan,
     start: number,
 ): Map<number, RippleWindow> =>
-    rippleWindows(groupsOf(steps, together), {
+    rippleWindows(leavingIn(plan), {
         start,
-        gap: gap ?? DEFAULT_RIPPLE.gap,
-        counts: counts ?? DEFAULT_RIPPLE.counts,
+        gap: plan.gap ?? DEFAULT_RIPPLE.gap,
+        counts: plan.counts ?? DEFAULT_RIPPLE.counts,
     });
 
 const sameWindows = (
@@ -585,6 +611,24 @@ function groupedBy(
     return false;
 }
 
+/** The line `steps` as a ripple in the order `order` goes along it from both ends; `null` when not so */
+function fromEndsOf(
+    steps: RipplePlan["steps"],
+    order: ShownRipple["order"],
+): Pick<RipplePlan, "steps" | "together" | "ends"> | null {
+    // The first and last to leave are a group each, or one of each end
+    const sizes = [order[0], order[order.length - 1]].flatMap((ids) => [
+        ids?.length ?? 1,
+        Math.ceil((ids?.length ?? 1) / 2),
+    ]);
+    for (const together of [null, ...new Set(sizes)]) {
+        const ends = endsRead(groupsOf(steps, together), order);
+        if (ends)
+            return { steps, together: together === 1 ? null : together, ends };
+    }
+    return null;
+}
+
 /** Whether those of `windows` are the ones in `steps`, and none leaves before one ahead of them */
 function inOrder(
     steps: RipplePlan["steps"],
@@ -600,7 +644,7 @@ function inOrder(
 
 /** How `ripple` was made: as the tool remembers, while the show still says so; else as it reads */
 function planOf(ripple: ShownRipple): RipplePlan {
-    const { plan, orders } = useRippleStore.getState();
+    const { plan, orders, target } = useRippleStore.getState();
     if (plan && sameWindows(windowsOf(plan, ripple.start), ripple.windows))
         return plan;
     const { gap, counts, order } = ripple;
@@ -617,6 +661,15 @@ function planOf(ripple: ShownRipple): RipplePlan {
         if (gap === null && inOrder(steps, ripple.windows))
             return { steps, together: null, gap, counts, drawn };
     }
+    // One from both ends is told by the line they stand in, or an order it was made in
+    if (gap !== null)
+        for (const steps of [
+            ...orders.map((o) => o.steps),
+            ...(target?.along ? [target.along] : []),
+        ]) {
+            const read = fromEndsOf(steps, order);
+            if (read) return { ...read, gap, counts, ...held };
+        }
     return { steps: order, together: null, gap, counts, ...held };
 }
 
@@ -636,13 +689,30 @@ const shownPlan = (): RipplePlan | null => {
 const groupsIn = (plan: RipplePlan): RipplePlan["steps"] =>
     plan.gap === null
         ? useRippleStore.getState().target!.ripple!.order
-        : groupsOf(plan.steps, plan.together);
+        : leavingIn(plan);
+
+/** As `groupsIn`, but one end's and the other's as the two groups they are */
+const groupsAt = (plan: RipplePlan): RipplePlan["steps"] =>
+    plan.gap === null ? groupsIn(plan) : alongLine(plan);
 
 /** Who leaves together in the whole ripple the bar is about; `null` when it's about some picked */
 export const shownGroups = (): RipplePlan["steps"] | null => {
     const plan = shownPlan();
-    return plan && groupsIn(plan);
+    return plan && groupsAt(plan);
 };
+
+/** Both parts of the line of a ripple that goes from both ends, each in the order it leaves */
+export function shownParts():
+    | (ReturnType<typeof partsOf> & { readonly outward: boolean })
+    | null {
+    const plan = shownPlan();
+    const groups = plan && alongLine(plan);
+    if (!plan?.ends || groups!.length < LEAST_GROUPS) return null;
+    return {
+        ...partsOf(groups!, plan.ends),
+        outward: plan.ends.outward === true,
+    };
+}
 
 /**
  * The line through the performers in the order they go, for the ripple shown or the order suggested.
@@ -652,6 +722,8 @@ export const shownGroups = (): RipplePlan["steps"] | null => {
 export function shownThread(): {
     readonly order: readonly number[];
     readonly suggested: boolean;
+    /** The two lines of one from both ends, each from the first to leave */
+    readonly parts?: readonly (readonly number[])[];
 } | null {
     const { target, way } = useRippleStore.getState();
     if (!target || way !== "order") return null;
@@ -663,9 +735,13 @@ export function shownThread(): {
     const ordered =
         plan.together !== null || plan.steps.every((ids) => ids.length === 1);
     const order = plan.steps.flat();
-    return ordered && (plan.drawn || runsThrough(order, target.at))
-        ? { order, suggested: false }
-        : null;
+    if (!ordered || !(plan.drawn || runsThrough(order, target.at))) return null;
+    const parts = shownParts();
+    return {
+        order,
+        suggested: false,
+        ...(parts ? { parts: [parts.first, parts.last] } : {}),
+    };
 }
 
 /** The numbers of a whole ripple */
@@ -698,7 +774,7 @@ export function shownCounts():
     if (!plan) return null;
     const groups = groupsIn(plan);
     return {
-        together: atATime(groups),
+        together: atATime(groupsAt(plan)),
         gap: plan.gap,
         counts: plan.counts,
         inAll: countsInAll(),
@@ -727,7 +803,7 @@ function nextCount(plan: RipplePlan, which: RippleCount, by: 1 | -1): number {
         return by === 1 ? Math.floor(now) + 1 : Math.ceil(now) - 1;
     }
     // Of groups of several sizes, as many as the largest, or one fewer
-    const groups = groupsIn(plan);
+    const groups = groupsAt(plan);
     const now = atATime(groups);
     if (now !== null) return now + by;
     const most = Math.max(...groups.map((ids) => ids.length));
@@ -868,17 +944,25 @@ export const reverseRipple = (): void =>
         const plan = shownPlan();
         const { target } = useRippleStore.getState();
         if (!plan || !canReverseRipple()) return;
-        // Cut up again from the other end, twos of an odd number would change partners
-        const next =
-            plan.steps.every((ids) => ids.length === 1) && divides(plan)
-                ? { ...plan, steps: [...plan.steps].reverse() }
-                : {
-                      ...plan,
-                      steps: [...groupsIn(plan)]
-                          .reverse()
-                          .map((ids) => [...ids].reverse()),
-                      together: null,
-                  };
+        // From both ends, it turns to go from where they meet. Of one cut up again from the other
+        // end, twos of an odd number would change partners
+        const next = shownParts()
+            ? {
+                  ...plan,
+                  ends: {
+                      meet: plan.ends!.meet,
+                      outward: !plan.ends!.outward,
+                  },
+              }
+            : plan.steps.every((ids) => ids.length === 1) && divides(plan)
+              ? { ...plan, steps: [...plan.steps].reverse() }
+              : {
+                    ...plan,
+                    steps: [...groupsIn(plan)]
+                        .reverse()
+                        .map((ids) => [...ids].reverse()),
+                    together: null,
+                };
         // Even counts are worked out again, so a turned ripple's are to the tick what it would be made with
         if (plan.gap !== null && plan.counts !== null) draftPlan(next);
         else
@@ -886,6 +970,97 @@ export const reverseRipple = (): void =>
                 reversedWindows(ownDraft()?.windows ?? target!.ripple!.windows),
                 next,
             );
+    });
+
+/**
+ * Whether the line `plan` tells runs through them, from one neighbor to the next, so it has two ends.
+ * One dealt out at random doesn't.
+ */
+function hasEnds(plan: RipplePlan, target: RippleTarget): boolean {
+    if (plan.drawn !== undefined) return plan.drawn;
+    const middles = middlesOf(alongLine(plan), target.at);
+    return runsThrough([...middles.keys()], new Map(middles.entries()));
+}
+
+/** `plan` along the line they stand in, where its own order has no ends */
+function withEnds(plan: RipplePlan, target: RippleTarget): RipplePlan {
+    if (!target.along || hasEnds(plan, target)) return plan;
+    const together = atATime(groupsAt(plan));
+    return {
+        ...plan,
+        steps: target.along,
+        together: atATime(target.along) === together ? null : together,
+    };
+}
+
+/** Whether the ripple shown goes from both ends of its line, in or out */
+export const goesFromBothEnds = (): boolean => shownParts() !== null;
+
+/** Whether the ripple shown is of enough groups to go from both ends, with some time between them */
+export function canGoFromBothEnds(): boolean {
+    const plan = shownPlan();
+    if (!plan || plan.gap === 0) return false;
+    const { target } = useRippleStore.getState();
+    return alongLine(withEnds(plan, target!)).length >= LEAST_GROUPS;
+}
+
+/** The ripple goes from both ends at once, to meet in the middle; or from one end again */
+export const toggleBothEnds = (): void =>
+    whenRead(() => {
+        if (!canGoFromBothEnds()) return;
+        const { ends, ...plan } = evened(shownPlan()!);
+        const { target } = useRippleStore.getState();
+        draftPlan(
+            fitted(
+                ends
+                    ? plan
+                    : { ...withEnds(plan, target!), ends: { meet: 0.5 } },
+            ),
+        );
+    });
+
+/** Where both ends of the ripple shown meet, among everywhere they can; `null` from one end */
+export function shownMeeting(): {
+    readonly spots: readonly MeetingSpot[];
+    readonly now: number;
+    readonly outward: boolean;
+} | null {
+    const plan = shownPlan();
+    const { target } = useRippleStore.getState();
+    if (!plan?.ends) return null;
+    const groups = alongLine(plan);
+    const spots = meetingSpots(groups, target!.at);
+    if (spots.length === 0) return null;
+    const wait = waitOf(plan.ends, groups.length);
+    return {
+        spots,
+        now: spots.findIndex((spot) => spot.wait === wait),
+        outward: plan.ends.outward === true,
+    };
+}
+
+/** `plan` with its ends meeting where the last waits `wait` groups for the first */
+const meetingAt = (plan: RipplePlan, wait: number): RipplePlan =>
+    fitted({
+        ...plan,
+        ends: { ...plan.ends, meet: meetFor(wait, alongLine(plan).length) },
+    });
+
+/** The ends meet at `spot`: shown as it's dragged, and written once let go (`writeRippleDraft`) */
+export function dragMeeting({ wait }: MeetingSpot): void {
+    const plan = shownPlan();
+    if (!plan?.ends || shownMeeting()?.spots.every((s) => s.wait !== wait))
+        return;
+    draftPlan(meetingAt(plan, wait));
+    if (writing) clearTimeout(writing);
+    writing = null;
+}
+
+/** The ends meet at `spot`, written once the presses stop */
+export const moveMeeting = ({ wait }: MeetingSpot): void =>
+    whenRead(() => {
+        const plan = shownPlan();
+        if (plan?.ends) draftPlan(meetingAt(plan, wait));
     });
 
 /** Whether `plan` cut into groups leaves nobody over */
@@ -902,7 +1077,15 @@ export const canReverseRipple = (): boolean => {
 export const shuffleRipple = (random: () => number = Math.random): void =>
     whenRead(() => {
         if (!canShuffleRipple()) return;
-        const plan = shownPlan()!;
+        const { ends, ...shown } = shownPlan()!;
+        // Dealt out, they go from no end: those of both ends who left together still do, others now
+        const plan: RipplePlan = ends
+            ? {
+                  ...shown,
+                  steps: leavingIn({ ...shown, ends }),
+                  together: null,
+              }
+            : shown;
         const now = windowsOf(plan, 0);
         let next = plan;
         // As it was isn't shuffled. Only a few performers come out so, and not often

@@ -16,6 +16,7 @@ import { useShallow } from "zustand/react/shallow";
 import { T, useTranslate } from "@tolgee/react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+    ArrowsInLineHorizontalIcon,
     ArrowsLeftRightIcon,
     BackspaceIcon,
     MinusIcon,
@@ -64,18 +65,22 @@ import {
     type ShownBox,
 } from "./rippleStore";
 import { KNOB_PX } from "./rippleMode";
+import { placedMeeting, RippleMeeting } from "./RippleMeeting";
 import { RippleWaySwitch } from "./RippleWays";
 import {
+    canGoFromBothEnds,
     canReverseRipple,
     canShuffleRipple,
     canStepPicked,
     canStepRipple,
     draftOf,
+    goesFromBothEnds,
     LEVEL_STEPS,
     pickEveryone,
     pulledRipple,
     shownCounts,
     shownGroups,
+    shownParts,
     shownPicked,
     shownSuggestion,
     suggestedWindows,
@@ -93,6 +98,7 @@ import {
     markerAt,
     markerIn,
     markerStops,
+    oppositeTo,
     sweepFrom,
     type Box,
     type BoxSide,
@@ -147,7 +153,15 @@ export function RippleOverlay({
     stepPx: number;
     isPlaying: boolean;
 }) {
-    const { on, way, target, drag, sweep, draft: stepped } = useRippleStore();
+    const {
+        on,
+        way,
+        target,
+        drag,
+        sweep,
+        meeting,
+        draft: stepped,
+    } = useRippleStore();
     // The order drawn so far: Set order's line shows it (`MarcherOrderOverlay`)
     const picked = sweep?.picked;
     const thread = picked && picked.length > 0 ? picked : null;
@@ -257,7 +271,10 @@ export function RippleOverlay({
                         </g>
                     ))}
             </svg>
-            {!drag && (!sweep?.pointer || sweep.following) && (
+            {!drag && !isPlaying && !thread && (
+                <RippleMeeting view={view} stepPx={stepPx} />
+            )}
+            {!drag && !meeting && (!sweep?.pointer || sweep.following) && (
                 <RippleBar
                     target={target}
                     marchers={marchers}
@@ -416,35 +433,60 @@ function PlayingBox({
     stepPx: number;
     beat: number | null;
 }) {
-    const { target, swept } = useRippleStore(
-        useShallow(({ target, swept }) => ({ target, swept })),
+    const { target, swept, plan } = useRippleStore(
+        useShallow(({ target, swept, plan }) => ({ target, swept, plan })),
     );
-    const stops = useMemo(() => {
+    const markers = useMemo(() => {
+        // Read again once the ripple is another
+        void plan;
         if (!target?.ripple || !swept || swept.on !== editWindow()) return null;
         const leaves = new Map(
             [...target.ripple.windows]
                 .filter(([id]) => target.at.has(id))
                 .map(([id, w]) => [id, w.start]),
         );
-        return markerStops(
-            sweepFrom(swept.shape.box, swept.side, swept.shape.outline),
-            target.at,
-            leaves,
-            stepPx * LEVEL_STEPS,
-        );
-    }, [target, swept, stepPx]);
-    if (!stops || !swept || beat === null) return null;
-    const { shape, side } = swept;
-    const { length } = sweepFrom(shape.box, side, shape.outline);
+        const { shape, side } = swept;
+        const across = (
+            from: BoxSide,
+            sent: ReadonlyMap<number, number>,
+            meets?: "first" | "last",
+        ) => {
+            const sweep = sweepFrom(shape.box, from, shape.outline);
+            const level = stepPx * LEVEL_STEPS;
+            const stops = markerStops(sweep, target.at, sent, level);
+            return stops
+                ? [{ side: from, stops, length: sweep.length, meets }]
+                : [];
+        };
+        const parts = shownParts();
+        if (!parts) return across(side, leaves);
+        const of = (ids: readonly number[]) =>
+            new Map(ids.map((id) => [id, leaves.get(id) ?? NaN]));
+        // Two sides, in to where they meet, or out from there
+        const [near, far] = parts.outward
+            ? [oppositeTo(side), side]
+            : [side, oppositeTo(side)];
+        const meets = parts.outward ? "first" : "last";
+        return [
+            ...across(near, of(parts.first), meets),
+            ...across(far, of(parts.last), meets),
+        ];
+    }, [target, swept, plan, stepPx]);
+    if (!markers || markers.length === 0 || !swept || beat === null)
+        return null;
+    const { shape } = swept;
     return (
         <>
             <BoxFrame view={view} shape={shape} />
-            <Marker
-                view={view}
-                shape={shape}
-                side={side}
-                at={markerAt(stops, length, beat)}
-            />
+            {markers.map(({ side, stops, length, meets }) => (
+                <Marker
+                    key={side}
+                    view={view}
+                    shape={shape}
+                    side={side}
+                    at={markerAt(stops, length, beat, meets)}
+                />
+            ))}
         </>
     );
 }
@@ -669,6 +711,7 @@ function useBesideThem(
     const at = (p: XY) => fieldToElement(view, p.x, p.y);
     const shape = shownBox({ target, drawn, way }, stepPx, view.zoom);
     const about = target ? aboutAt(target) : new Map<number, XY>();
+    const meeting = placedMeeting(stepPx, view.zoom);
     if (about.size === 0) {
         const { left, top, clear } = clearSpot(
             { left: (fw - width) / 2, top: EDGE_GAP_PX, width, height },
@@ -689,6 +732,9 @@ function useBesideThem(
             ).map(at),
             knob: shape
                 ? at(knobOf(shape.box, KNOB_PX / view.zoom).at)
+                : undefined,
+            handles: meeting
+                ? [at(meeting.handles[meeting.now]!.at)]
                 : undefined,
             width,
             height,
@@ -833,6 +879,17 @@ function WholeCounts({
             </Stepper>
             <Divider />
             <span className="flex items-center gap-2">
+                <IconButton
+                    label={t("actions.ripple.bothEnds")}
+                    action="rippleBothEnds"
+                    disabled={!canGoFromBothEnds()}
+                    pressed={goesFromBothEnds()}
+                    onClick={() => runAction("rippleBothEnds")}
+                    className={TOUCH}
+                    testId="ripple-both-ends"
+                >
+                    <ArrowsInLineHorizontalIcon size={14} />
+                </IconButton>
                 <IconButton
                     label={t("actions.ripple.reverse")}
                     action="reverseRipple"

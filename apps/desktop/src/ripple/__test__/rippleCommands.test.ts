@@ -11,11 +11,15 @@ import {
 } from "../rippleStore";
 import { boxRound, sweepFrom } from "../rippleBox";
 import {
+    canGoFromBothEnds,
     canReverseRipple,
     canStepPicked,
     canStepRipple,
     dropRippleDraft,
+    dragMeeting,
     finishRippleDrag,
+    goesFromBothEnds,
+    moveMeeting,
     pickByTap,
     pickEveryone,
     reverseRipple,
@@ -23,12 +27,15 @@ import {
     rippleByThread,
     rippleInOrder,
     shownCounts,
+    shownMeeting,
     shownPicked,
     shownSuggestion,
     shownThread,
     shuffleRipple,
+    staysWholeRipple,
     stepPicked,
     stepRipple,
+    toggleBothEnds,
     typeRipple,
     writeRippleDraft,
 } from "../rippleCommands";
@@ -83,6 +90,7 @@ const onWindows = (
         ids,
         noneCan: false,
         suggested: null,
+        along: null,
         ripple:
             ripple && (ids.length === 0 || ids.some((id) => windows.has(id)))
                 ? ripple
@@ -353,6 +361,168 @@ describe("stepping a ripple's counts", () => {
     });
 });
 
+describe("from both ends", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        rippleMoves.mockReset().mockResolvedValue({
+            timelineId: 1,
+            marcherIds: [1],
+            ripple: { start: 9, end: 17, windows: new Map() },
+        });
+        openRipple();
+        setRippleTarget(onRipple(1, 9, [1, 2, 3, 4, 5, 6, 7]));
+    });
+    afterEach(() => {
+        dropRippleDraft();
+        closeRipple();
+        vi.useRealTimers();
+    });
+
+    /** The count each of those written last leaves on, by performer */
+    const leaves = () => Object.values(written()).map(([leave]) => leave);
+    /** Written, and the show read again */
+    const landed = async () => {
+        await settle();
+        const { windows } = rippleMoves.mock.lastCall![0];
+        const along = useRippleStore.getState().target?.along ?? null;
+        setRippleTarget({ ...onWindows(1, 9, windows), along });
+    };
+    /** The show read again as written, with the line they stand in known, by a tool just opened */
+    const reopened = async (along: number[][] | null) => {
+        await settle();
+        const { windows } = rippleMoves.mock.lastCall![0];
+        closeRipple();
+        openRipple();
+        setRippleTarget({ ...onWindows(1, 9, windows), along });
+    };
+    const LINE = [1, 2, 3, 4, 5, 6, 7].map((id) => [id]);
+    /** Has the last end leave `wait` groups after the first */
+    const meetAt = (wait: number) =>
+        moveMeeting(shownMeeting()!.spots.find((s) => s.wait === wait)!);
+
+    it("sends both at once to meet in the middle, and one end again", async () => {
+        toggleBothEnds();
+        expect(goesFromBothEnds()).toBe(true);
+        expect(shownCounts()).toMatchObject({ together: 1, gap: 1, inAll: 7 });
+        await landed();
+        expect(leaves()).toEqual([1, 2, 3, 4, 3, 2, 1]);
+        toggleBothEnds();
+        await landed();
+        expect(leaves()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    it("has one end wait for the other as the place they meet is moved", async () => {
+        toggleBothEnds();
+        meetAt(2);
+        await landed();
+        expect(leaves()).toEqual([1, 2, 3, 4, 5, 4, 3]);
+        meetAt(-2);
+        await landed();
+        expect(leaves()).toEqual([3, 4, 5, 4, 3, 2, 1]);
+    });
+
+    it("writes the place dragged only once it's let go", async () => {
+        toggleBothEnds();
+        await landed();
+        rippleMoves.mockClear();
+        for (const wait of [1, 2, 3])
+            dragMeeting(shownMeeting()!.spots.find((s) => s.wait === wait)!);
+        await vi.advanceTimersByTimeAsync(5 * RIPPLE_DRAFT_MS);
+        expect(rippleMoves).not.toHaveBeenCalled();
+        await writeRippleDraft();
+        expect(rippleMoves).toHaveBeenCalledTimes(1);
+        expect(leaves()).toEqual([1, 2, 3, 4, 5, 5, 4]);
+    });
+
+    it("keeps everyone there by the counts in all", async () => {
+        typeRipple("inAll", 7);
+        toggleBothEnds();
+        expect(shownCounts()).toMatchObject({ gap: 1, inAll: 7 });
+        meetAt(2);
+        expect(shownCounts()).toMatchObject({ gap: 0.75, inAll: 7 });
+        toggleBothEnds();
+        expect(shownCounts()).toMatchObject({ gap: 0.5, inAll: 7 });
+    });
+
+    it("goes from both by twos, and meets as near the same place", async () => {
+        toggleBothEnds();
+        stepRipple("together", 1);
+        expect(shownCounts()).toMatchObject({ together: 2 });
+        await landed();
+        expect(leaves()).toEqual([1, 1, 2, 2, 2, 2, 1]);
+        stepRipple("together", -1);
+        await landed();
+        expect(leaves()).toEqual([1, 2, 3, 4, 3, 2, 1]);
+    });
+
+    it("turned around goes from the middle out to both ends", async () => {
+        toggleBothEnds();
+        reverseRipple();
+        await landed();
+        expect(leaves()).toEqual([4, 3, 2, 1, 2, 3, 4]);
+        expect(shownMeeting()?.outward).toBe(true);
+        reverseRipple();
+        await landed();
+        expect(leaves()).toEqual([1, 2, 3, 4, 3, 2, 1]);
+    });
+
+    it("is about everyone still when an undo changes one end of it", () => {
+        const { target } = useRippleStore.getState();
+        expect(staysWholeRipple(new Set([5, 6, 7]))).toBe(true);
+        expect(staysWholeRipple(new Set([7, 8]))).toBe(false);
+        // Some picked for counts of their own: those the undo changed, as ever
+        setRippleTarget({ ...target!, ids: [2, 3] });
+        expect(staysWholeRipple(new Set([2]))).toBe(false);
+    });
+
+    it("is known again by the line they stand in", async () => {
+        toggleBothEnds();
+        meetAt(1);
+        await reopened(null);
+        expect(goesFromBothEnds()).toBe(false);
+        await reopened(LINE);
+        expect(goesFromBothEnds()).toBe(true);
+        expect(shownCounts()).toMatchObject({ together: 1, gap: 1 });
+        toggleBothEnds();
+        await landed();
+        expect(leaves()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    });
+
+    it("is known again by twos too", async () => {
+        toggleBothEnds();
+        stepRipple("together", 1);
+        await reopened(LINE);
+        expect(goesFromBothEnds()).toBe(true);
+        expect(shownCounts()).toMatchObject({ together: 2 });
+    });
+
+    it("shuffled goes from no end, and finds the ends of the line again", async () => {
+        setRippleTarget({
+            ...onRipple(1, 9, [1, 2, 3, 4, 5, 6, 7]),
+            along: LINE,
+        });
+        toggleBothEnds();
+        shuffleRipple(() => 0);
+        expect(goesFromBothEnds()).toBe(false);
+        await landed();
+        expect([...leaves()].sort()).toEqual([1, 1, 2, 2, 3, 3, 4]);
+        toggleBothEnds();
+        expect(goesFromBothEnds()).toBe(true);
+        const { spots } = shownMeeting()!;
+        const x = spots.map((s) => s.at.x);
+        expect(x).toEqual([...x].sort((a, b) => a - b));
+    });
+
+    it("needs three groups, with some time between them", () => {
+        expect(canGoFromBothEnds()).toBe(true);
+        typeRipple("gap", 0);
+        expect(canGoFromBothEnds()).toBe(false);
+        dropRippleDraft();
+        setRippleTarget(onRipple(1, 9, [1, 2]));
+        expect(canGoFromBothEnds()).toBe(false);
+    });
+});
+
 describe("pulling the box", () => {
     /** What was written last, as the show would read it back */
     const landed = async (args: {
@@ -571,6 +741,21 @@ describe("pulling the box", () => {
         expect(rippleMoves.mock.lastCall![0].order).toEqual([
             [1, 2, 3],
             [4, 5, 6],
+        ]);
+    });
+
+    it("still goes from both ends when a side is pulled again", async () => {
+        const all = [1, 2, 3, 4, 5];
+        await finishRippleDrag(pull(all), 10, select);
+        await asWritten();
+        toggleBothEnds();
+        await settle();
+        await asWritten();
+        await finishRippleDrag(pull(all), 10, select);
+        expect(rippleMoves.mock.lastCall![0].order).toEqual([
+            [1, 5],
+            [2, 4],
+            [3],
         ]);
     });
 

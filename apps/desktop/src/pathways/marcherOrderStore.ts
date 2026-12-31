@@ -43,6 +43,8 @@ export interface OrderSweep {
      * it as the order. A remembered one is already kept, so Done then writes nothing
      */
     readonly beforeGuessed: boolean;
+    /** `before` as the lines it's drawn in: a ripple's that goes from both ends. Absent: just one */
+    readonly beforeParts?: readonly (readonly number[])[];
     /** Picked so far, leader first */
     readonly picked: readonly number[];
     /** The pointer while a drag is held, or while the sweep follows it: the line grows behind it */

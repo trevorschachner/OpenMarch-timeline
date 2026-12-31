@@ -6,7 +6,6 @@
  */
 import {
     withoutLastPick,
-    type OrderSweep,
     type SweepChange,
 } from "@/pathways/marcherOrderStore";
 import type { SweepPorts } from "@/pathways/orderSweepMode";
@@ -39,6 +38,7 @@ export function syncRippleSweep(): void {
         beat: target.box.start,
         before: shown?.order ?? null,
         beforeGuessed: shown?.suggested ?? false,
+        beforeParts: shown?.parts,
         among: (first: number) => threadAbout(target, first).ids,
     };
     // The show is read again as a press stops what plays: what is picked so far stays
