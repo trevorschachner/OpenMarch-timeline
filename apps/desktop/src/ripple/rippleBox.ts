@@ -203,7 +203,7 @@ export interface BoxSweep {
     readonly round?: "out" | "in";
 }
 
-const apart = (a: XY, b: XY): number => Math.hypot(a.x - b.x, a.y - b.y);
+export const apart = (a: XY, b: XY): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** How far past the last performer a ring goes, in field units: clear of their dot */
 const RING_PAST = 6;

@@ -1470,6 +1470,16 @@ from it. The spec still wins on the model; this file decides presentation.
     as it plays both sides of the box come in. It needs three groups or more.
     Nothing more is stored: opened again, it's known by the line they stand in or the order they
     have. One from both ends of an order drawn another way reads as ranks that leave together.
+  - **Several lines at once** _(ours; the owner asked for them, 2026-12-31)_. Performers with a gap
+    between them, more than about one and a half times the way to a neighbor, stand in separate
+    lines. **Ripple every line at once**, on the bar only where there are such lines, has each go from
+    its own first to its own last, all setting off together; off, they go one line after another. One
+    set of numbers goes for all, "at a time" is per line, and a shorter line is done sooner. An
+    arrow where each line sets off turns that line round alone; **Turn the ripple around** turns all.
+    From both ends each line meets in its own middle, without a handle. A side pulled over them again
+    keeps it, each going the way the side does; a line the side reaches all at once goes along itself.
+    Read back from the counts, so ranks with room between them that a side sent off file by file read
+    as lines going at once, which they are. Not where the counts apart differ.
   - **How it starts and ends (project owner, 2026-12-31).** Performers leave and arrive one after
     another, or do either one together: **Everyone arrives together** has them leave in turn and all
     reach their spots with the last, **Everyone leaves together** has them arrive in turn _(two

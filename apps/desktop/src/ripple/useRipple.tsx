@@ -53,6 +53,7 @@ import {
 import {
     canRemoveRipple,
     canGoAtOnce,
+    canGoEachLine,
     canGoFromBothEnds,
     canReverseRipple,
     canShuffleRipple,
@@ -71,13 +72,16 @@ import {
     stepPicked,
     stepRipple,
     toggleAtOnce,
+    shownLines,
     toggleBothEnds,
+    toggleEachLine,
     writeRippleDraft,
     type PickedCount,
     type RippleCount,
 } from "./rippleCommands";
 import type { XY } from "./rippleLoop";
 import { alongCurve } from "./bothEnds";
+import { linesOf } from "./eachLine";
 import { boxRound, sweepFrom, sweepSteps } from "./rippleBox";
 import { selectById } from "./rippleSelect";
 import {
@@ -218,6 +222,9 @@ export async function readRippleTarget(
                   at,
                   box,
               )
+            : null,
+        lines: ripple
+            ? linesOf(new Map([...at].filter(([id]) => ripple.windows.has(id))))
             : null,
         join: await only(onPage),
         windows: new Map(
@@ -447,6 +454,11 @@ export function RippleKeys() {
     });
     useActionHandler("reverseRipple", () => reverseRipple(), {
         enabled: () => canReverseRipple(),
+    });
+    const each = useRippleStore(() => shownLines() !== null);
+    useActionHandler("rippleEachLine", toggleEachLine, {
+        enabled: () => canGoEachLine(),
+        checked: each,
     });
     const both = useRippleStore(() => goesFromBothEnds());
     useActionHandler("rippleBothEnds", toggleBothEnds, {

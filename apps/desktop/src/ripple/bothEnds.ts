@@ -61,7 +61,7 @@ export function fromBothEnds(
 const keyOf = (ids: readonly number[]): string =>
     [...ids].sort((a, b) => a - b).join(",");
 
-const sameSteps = (a: Groups, b: Groups): boolean =>
+export const sameSteps = (a: Groups, b: Groups): boolean =>
     a.length === b.length && a.every((ids, i) => keyOf(ids) === keyOf(b[i]!));
 
 /** The ends `groups` along the line go from when they leave in the order `order`; `null` when not so */

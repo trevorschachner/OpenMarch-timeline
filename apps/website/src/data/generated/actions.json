@@ -2233,6 +2233,11 @@
         "category": "path",
         "bindings": []
     },
+    "rippleEachLine": {
+        "label": "Ripple every line at once",
+        "category": "path",
+        "bindings": []
+    },
     "rippleBothEnds": {
         "label": "Ripple from both ends",
         "category": "path",

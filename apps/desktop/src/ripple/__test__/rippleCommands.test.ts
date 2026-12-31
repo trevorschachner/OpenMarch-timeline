@@ -12,7 +12,9 @@ import {
 import { boxRound, RING_SIDE, sweepFrom, sweepOf } from "../rippleBox";
 import {
     canGoAtOnce,
+    canGoEachLine,
     canGoFromBothEnds,
+    canTurnLine,
     canReverseRipple,
     canStepPicked,
     canStepRipple,
@@ -29,6 +31,7 @@ import {
     rippleInOrder,
     shownAtOnce,
     shownCounts,
+    shownLines,
     shownMeeting,
     shownPicked,
     shownSuggestion,
@@ -39,9 +42,12 @@ import {
     stepRipple,
     toggleAtOnce,
     toggleBothEnds,
+    toggleEachLine,
+    turnLine,
     typeRipple,
     writeRippleDraft,
 } from "../rippleCommands";
+import { linesOf } from "../eachLine";
 import { useTimelineSelectionStore } from "@/stores/TimelineSelectionStore";
 import { groupsOf, readRipple, rippleWindows } from "@/timeline/moveRipple";
 import type { RippleWindow } from "@/timeline/moveRipple";
@@ -845,6 +851,184 @@ describe("pulling the box", () => {
         await asWritten();
         stepRipple("gap", 1);
         expect(shownCounts()).toMatchObject({ gap: 2, counts: 5 });
+    });
+});
+
+describe("several lines at once", () => {
+    /** Two lines across, 1 to 5 and then, well to the right, 6 to 8, on one level */
+    const AT = new Map(
+        [0, 40, 80, 120, 160, 400, 440, 480].map((x, i) => [
+            i + 1,
+            { x, y: 0 },
+        ]),
+    );
+    const on = (windows: Windows): RippleTarget => ({
+        ...onWindows(1, 9, windows),
+        at: AT,
+        lines: linesOf(AT),
+    });
+    const select = vi.fn();
+    const pullFrom = (side: "left" | "right") => {
+        const box = boxRound([...AT.values()], 20)!;
+        const sweep = sweepFrom(box, side);
+        return finishRippleDrag(
+            {
+                kind: "pull",
+                shape: { box, at: AT },
+                side,
+                sweep,
+                across: sweep.length,
+                hits: new Map([[1, 0]]),
+                countMs: 500,
+            },
+            10,
+            select,
+        );
+    };
+    /** The tool reads what was written last */
+    const read = async () => {
+        await settle();
+        const { ripple } = await rippleMoves.mock.results.at(-1)!.value;
+        setRippleTarget(on(ripple.windows));
+    };
+    /** The count each of the eight leaves on */
+    const leaves = () => {
+        const { windows } = useRippleStore.getState().target!.ripple!;
+        return AT.size === windows.size
+            ? [...AT.keys()].map((id) => windows.get(id)!.start - 8).join("")
+            : null;
+    };
+    const press = async (step: () => void) => {
+        step();
+        await read();
+        return leaves();
+    };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        rippleMoves
+            .mockReset()
+            .mockImplementation(
+                async (args: {
+                    order?: readonly (readonly number[])[];
+                    timing?: { start: number; gap: number; counts: number };
+                    windows?: Windows;
+                }) => {
+                    const windows =
+                        args.windows ??
+                        rippleWindows(args.order!, args.timing!);
+                    return {
+                        timelineId: 1,
+                        marcherIds: [...windows.keys()],
+                        ripple: readRipple(
+                            [...windows].map(([marcherId, w]) => ({
+                                marcherId,
+                                ...w,
+                            })),
+                        )!,
+                    };
+                },
+            );
+        useTimelineSelectionStore.setState({
+            selection: { kind: "range", start: 9, end: 25 },
+        });
+        setRippleWay("box");
+        openRipple();
+        setRippleTarget(on(new Map()));
+    });
+    afterEach(() => {
+        dropRippleDraft();
+        closeRipple();
+        vi.useRealTimers();
+    });
+
+    /** The tool put away and opened again: only the counts tell it */
+    const reopen = () => {
+        const { target } = useRippleStore.getState();
+        closeRipple();
+        openRipple();
+        setRippleTarget(target);
+    };
+
+    it("has each go from its own first, or one line after the other again", async () => {
+        await pullFrom("left");
+        await read();
+        expect(leaves()).toBe("12345678");
+        expect(shownLines()).toBeNull();
+        expect(await press(toggleEachLine)).toBe("12345123");
+        expect(shownLines()).toHaveLength(2);
+        expect(shownCounts()).toMatchObject({ together: 1, gap: 1, inAll: 8 });
+        expect(await press(toggleEachLine)).toBe("12345678");
+    });
+
+    it("turns one of them round, or all, and is still so when opened again", async () => {
+        await pullFrom("left");
+        await read();
+        await press(toggleEachLine);
+        expect(await press(() => turnLine(1))).toBe("12345321");
+        reopen();
+        expect(shownLines()).toHaveLength(2);
+        expect(await press(reverseRipple)).toBe("54321123");
+        expect(await press(() => turnLine(0))).toBe("12345123");
+        reopen();
+        expect(await press(toggleEachLine)).toBe("12345678");
+    });
+
+    it("goes by twos, from both ends, and to a number of counts in all, in every line", async () => {
+        await pullFrom("left");
+        await read();
+        await press(toggleEachLine);
+        expect(await press(() => stepRipple("together", 1))).toBe("11223112");
+        expect(shownCounts()).toMatchObject({ together: 2 });
+        reopen();
+        expect(shownCounts()).toMatchObject({ together: 2 });
+        // No more at a time than the longest line has
+        typeRipple("together", 30);
+        expect(shownCounts()).toMatchObject({ together: 5 });
+        expect(await press(() => stepRipple("together", -1))).toBe("11112111");
+        expect(await press(() => typeRipple("together", 1))).toBe("12345123");
+
+        expect(await press(toggleBothEnds)).toBe("12321121");
+        expect(canTurnLine()).toBe(false);
+        expect(shownMeeting()).toBeNull();
+        reopen();
+        expect(goesFromBothEnds()).toBe(true);
+        expect(await press(reverseRipple)).toBe("32123212");
+        expect(await press(toggleBothEnds)).toMatch(/^(12345|54321)(123|321)$/);
+        expect(await press(() => typeRipple("inAll", 6))).toMatch(/^1/);
+        const { end } = useRippleStore.getState().target!.ripple!;
+        expect(end).toBe(15);
+    });
+
+    it("keeps going at once when a side is pulled again, the way that side goes", async () => {
+        await pullFrom("left");
+        await read();
+        await press(toggleEachLine);
+        await pullFrom("right");
+        await read();
+        expect(leaves()).toBe("54321321");
+    });
+
+    it("isn't there in one line, or where they all leave together", async () => {
+        await pullFrom("left");
+        await read();
+        expect(canGoEachLine()).toBe(true);
+        typeRipple("gap", 0);
+        expect(canGoEachLine()).toBe(false);
+        dropRippleDraft();
+        setRippleTarget({
+            ...useRippleStore.getState().target!,
+            lines: null,
+        });
+        expect(canGoEachLine()).toBe(false);
+    });
+
+    it("shuffled, goes in no line", async () => {
+        await pullFrom("left");
+        await read();
+        await press(toggleEachLine);
+        await press(() => shuffleRipple(() => 0.3));
+        expect(shownLines()).toBeNull();
     });
 });
 

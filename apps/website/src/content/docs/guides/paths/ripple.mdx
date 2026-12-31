@@ -27,6 +27,7 @@ covers:
   - action:reverseRipple
   - action:rippleLeaveTogether
   - action:rippleArriveTogether
+  - action:rippleEachLine
   - action:rippleBothEnds
   - action:shuffleRipple
   - action:removeRipple
@@ -47,9 +48,9 @@ import { Steps } from "@astrojs/starlight/components";
   Place the marchers at their next set, select **Ripple** in the toolbar's Paths
   tab, or press I. Draw a box around them on the field, then pull one side of
   the box across. Each marcher leaves as the side reaches it. Select **Shape**,
-  **Point** or **Order** beside it to draw any shape, to spread out from a
-  point like a drop in water, or to drag from marcher to marcher in the order
-  they should leave.
+  **Point** or **Order** beside it to draw any shape, to spread out from a point
+  like a drop in water, or to drag from marcher to marcher in the order they
+  should leave.
 </InShort>
 
 In a ripple, the marchers of a line don't all step off with the page. The first leaves on count 1, the next on count 2, and so on down the line, and each one takes the same number of counts to reach its spot.
@@ -89,8 +90,8 @@ There are four ways to draw a ripple. Their pictures are beside <Ui k="actions.r
   across.
 - <Ui k="ripple.ways.shape" />: draw any shape around them, then pull a side
   across.
-- <Ui k="ripple.ways.point" />: press where it starts and drag out, and it spreads
-  in rings.
+- <Ui k="ripple.ways.point" />: press where it starts and drag out, and it
+  spreads in rings.
 - <Ui k="ripple.ways.order" />: drag through the marchers in the order they
   leave.
 
@@ -136,12 +137,24 @@ A dashed line with a round handle shows where the two ends meet. Drag the handle
 - To ripple from one end again, select <Ui k="actions.ripple.bothEnds" /> again.
 - A ripple needs at least three groups for this.
 
+## Ripple several lines at once
+
+When the marchers stand in separate lines with room between them, the bar has a button for it too. Select <Ui k="actions.ripple.eachLine" /> to have every line ripple at the same time, each from its own first marcher. Without it, the ripple goes through one line and then the next.
+
+- An arrow stands where each line starts. Select one to start that line from its other end, and leave the others as they are.
+- One set of numbers goes for all of the lines. A shorter line finishes first.
+- Both ends, leaving together and arriving together work in every line at once.
+
 ## Leave together, or arrive together
 
 At first the marchers leave one after another and arrive one after another. Two buttons on the bar change that:
 
-- <Ui k="actions.ripple.arriveTogether" />: they still leave one after another, but all reach their spots on the same count. The first to leave takes the smallest steps.
-- <Ui k="actions.ripple.leaveTogether" />: they all leave on the same count, and reach their spots one after another. The numbers on the dots then show the count each marcher arrives on.
+- <Ui k="actions.ripple.arriveTogether" />: they still leave one after another,
+  but all reach their spots on the same count. The first to leave takes the
+  smallest steps.
+- <Ui k="actions.ripple.leaveTogether" />: they all leave on the same count, and
+  reach their spots one after another. The numbers on the dots then show the
+  count each marcher arrives on.
 
 Select the button again to have them do both one after another. The ripple takes as many counts in all either way.
 
@@ -221,7 +234,12 @@ Select <Ui k="actions.ripple.remove" /> on the bar. The marchers go to the same 
 
 ## On a tablet
 
-<Ui k="actions.ripple.ripple" plain /> and its four ways to draw are buttons in the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box or shape, turn it, pull its sides, drag out from a point and draw the order with a finger or Apple Pencil, tap one to change it alone, and tap the buttons on the bar to change the counts. You can also tap the marchers one at a time in the order they leave, then tap <Ui k="ripple.doneButton" plain />.
+<Ui k="actions.ripple.ripple" plain /> and its four ways to draw are buttons in
+the <Ui k="toolbar.pathsTab" plain /> tab. Draw the box or shape, turn it, pull
+its sides, drag out from a point and draw the order with a finger or Apple
+Pencil, tap one to change it alone, and tap the buttons on the bar to change the
+counts. You can also tap the marchers one at a time in the order they leave,
+then tap <Ui k="ripple.doneButton" plain />.
 
 ## Related
 

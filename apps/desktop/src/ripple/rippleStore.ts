@@ -52,6 +52,8 @@ export interface RippleTarget {
     readonly suggested: readonly (readonly number[])[] | null;
     /** The order the ripple's performers would be suggested, by which one from both ends is known */
     readonly along: readonly (readonly number[])[] | null;
+    /** The separate lines the ripple's performers stand in (`linesOf`); `null` in one */
+    readonly lines?: readonly (readonly number[])[] | null;
     /** The counts everyone who moves on the page moves over, and whether in a ripple */
     readonly windows: ReadonlyMap<
         number,
@@ -79,6 +81,13 @@ export interface RipplePlan {
     readonly atOnce?: AtOnce;
     /** It goes in rings out from a point, so there's no line with two ends */
     readonly rings?: boolean;
+    /**
+     * Separate lines that go at once, each with its own steps from its first to its last; `together`
+     * and `ends` are then each line's. `steps` are how they'd go one after another
+     */
+    readonly lines?: readonly (readonly (readonly number[])[])[];
+    /** They were made to go at once, so they still do when a side is pulled over them again */
+    readonly eachLine?: boolean;
     /** The order was drawn through them, or taken as suggested */
     readonly drawn?: boolean;
 }
@@ -156,7 +165,10 @@ interface RippleState {
     readonly writing: RippleDraft | null;
     readonly plan: RipplePlan | null;
     /** The last few orders ripples were made in, the latest first, to find again after an undo */
-    readonly orders: readonly Pick<RipplePlan, "steps" | "drawn" | "rings">[];
+    readonly orders: readonly Pick<
+        RipplePlan,
+        "steps" | "drawn" | "rings" | "lines" | "eachLine"
+    >[];
     /** The place both ends meet is being dragged */
     readonly meeting: boolean;
     /** Who was last circled or tapped, by `keyOf`: their own counts are what the bar changes */
@@ -263,6 +275,8 @@ export const setRipplePlan = (plan: RipplePlan): void =>
                           steps: plan.steps,
                           drawn: plan.drawn,
                           rings: plan.rings,
+                          lines: plan.lines,
+                          eachLine: plan.eachLine,
                       },
                       ...s.orders.filter((o) => o.steps !== plan.steps),
                   ].slice(0, KEPT_ORDERS),

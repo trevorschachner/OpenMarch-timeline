@@ -23,6 +23,7 @@ import {
     BackspaceIcon,
     MinusIcon,
     PlusIcon,
+    RowsIcon,
     ShuffleIcon,
     TrashIcon,
 } from "@phosphor-icons/react";
@@ -67,9 +68,11 @@ import {
     type ShownBox,
 } from "./rippleStore";
 import { KNOB_PX } from "./rippleMode";
+import { placedLines, RippleLines } from "./RippleLines";
 import { placedMeeting, RippleMeeting } from "./RippleMeeting";
 import { RippleWaySwitch } from "./RippleWays";
 import {
+    canGoEachLine,
     canGoFromBothEnds,
     canReverseRipple,
     canShuffleRipple,
@@ -78,12 +81,14 @@ import {
     canGoAtOnce,
     draftOf,
     goesFromBothEnds,
+    hasLines,
     LEVEL_STEPS,
     pickEveryone,
     pulledRipple,
     shownAtOnce,
     shownCounts,
     shownGroups,
+    shownLines,
     shownParts,
     shownPicked,
     shownSuggestion,
@@ -278,7 +283,10 @@ export function RippleOverlay({
                     ))}
             </svg>
             {!drag && !isPlaying && !thread && (
-                <RippleMeeting view={view} stepPx={stepPx} />
+                <>
+                    <RippleMeeting view={view} stepPx={stepPx} />
+                    <RippleLines view={view} stepPx={stepPx} />
+                </>
             )}
             {!drag && !meeting && (!sweep?.pointer || sweep.following) && (
                 <RippleBar
@@ -722,6 +730,9 @@ function useBesideThem(
     const shape = shownBox({ target, drawn, way }, stepPx, view.zoom);
     const about = target ? aboutAt(target) : new Map<number, XY>();
     const meeting = placedMeeting(stepPx, view.zoom);
+    const starts = placedLines(stepPx, view.zoom).flatMap((s) =>
+        s ? [at(s.at)] : [],
+    );
     if (about.size === 0) {
         const { left, top, clear } = clearSpot(
             { left: (fw - width) / 2, top: EDGE_GAP_PX, width, height },
@@ -745,7 +756,9 @@ function useBesideThem(
                 : undefined,
             handles: meeting
                 ? [at(meeting.handles[meeting.now]!.at)]
-                : undefined,
+                : starts.length > 0
+                  ? starts
+                  : undefined,
             width,
             height,
             fieldWidth: fw,
@@ -846,7 +859,11 @@ function WholeCounts({
                 moreLabel={t("actions.ripple.moreTogether")}
                 testId="ripple-together"
             >
-                <T keyName="ripple.atATime" />
+                <T
+                    keyName={
+                        shownLines() ? "ripple.atATimeEach" : "ripple.atATime"
+                    }
+                />
             </Stepper>
             <Divider />
             <Stepper
@@ -920,6 +937,19 @@ function WholeCounts({
                 >
                     <AlignRightIcon size={14} />
                 </IconButton>
+                {hasLines() && (
+                    <IconButton
+                        label={t("actions.ripple.eachLine")}
+                        action="rippleEachLine"
+                        disabled={!canGoEachLine()}
+                        pressed={shownLines() !== null}
+                        onClick={() => runAction("rippleEachLine")}
+                        className={TOUCH}
+                        testId="ripple-each-line"
+                    >
+                        <RowsIcon size={14} />
+                    </IconButton>
+                )}
                 <IconButton
                     label={t("actions.ripple.bothEnds")}
                     action="rippleBothEnds"

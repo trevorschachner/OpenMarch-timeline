@@ -852,6 +852,74 @@ test("change: it goes from both ends to meet in the middle, or where the handle 
     await expect(page.getByTestId("ripple-meeting")).toHaveCount(0);
 });
 
+test.describe("two lines", () => {
+    // One across, and a shorter one well off to its right
+    const twoAt = (y: number): SeedPosition[] =>
+        LINE.map((id) =>
+            id <= 5 ? [id, 420 + id * 40, y] : [id, 860, y - 240 + id * 40],
+        );
+    test.use({
+        seedSql: seedShowSql({
+            beats: 48,
+            pageStarts: [16, 32],
+            measureStarts: Array.from({ length: 12 }, (_, i) => 1 + i * 4),
+            marchers: LINE.map((id) => ({
+                id,
+                section: "Trumpet",
+                prefix: "T",
+                order: id,
+            })),
+            positions: [twoAt(300), twoAt(300), twoAt(520)],
+        }),
+    });
+    test("change: go one after the other, then at once, and an arrow turns one of them round", async ({
+        show,
+    }) => {
+        const { page } = show;
+        await page.emulateMedia({ reducedMotion: "reduce" });
+        await expectCanvasMatchesShow(show);
+        await selectPage(show, "Page 2");
+        await waitForIdle(page);
+        await page.keyboard.press("i");
+        await rippleRight(page);
+        await expect
+            .poll(() => leavesOf(show))
+            .toEqual([0, 1, 2, 3, 4, 5, 5, 5]);
+        await expect(page.getByTestId("ripple-line")).toHaveCount(0);
+
+        await page.getByTestId("ripple-each-line").click();
+        await expect
+            .poll(() => leavesOf(show))
+            .toEqual([0, 1, 2, 3, 4, 0, 1, 2]);
+        await expect(page.getByTestId("ripple-line")).toHaveCount(2);
+        await expect(page.getByTestId("ripple-together")).toContainText(
+            "per line",
+        );
+        await played(page);
+
+        await page.getByTestId("ripple-line").nth(1).click();
+        await expect
+            .poll(() => leavesOf(show))
+            .toEqual([0, 1, 2, 3, 4, 2, 1, 0]);
+
+        // Read back from the counts when opened again; one undo step each
+        await page.getByTestId("ripple-done").click();
+        await page.keyboard.press("i");
+        await expect(page.getByTestId("ripple-line")).toHaveCount(2);
+        await waitForIdle(page);
+        await page.keyboard.press("ControlOrMeta+z");
+        await expect
+            .poll(() => leavesOf(show))
+            .toEqual([0, 1, 2, 3, 4, 0, 1, 2]);
+        await waitForIdle(page);
+        await page.getByTestId("ripple-each-line").click();
+        await expect(page.getByTestId("ripple-line")).toHaveCount(0);
+        await expect
+            .poll(() => leavesOf(show))
+            .toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    });
+});
+
 test("change: they leave in turn and arrive together, or leave together and arrive in turn, and it's still so when opened again", async ({
     show,
 }) => {

@@ -2164,6 +2164,13 @@ const STATIC_ACTIONS = {
         scope: "canvas",
         defaultBindings: [],
     },
+    rippleEachLine: {
+        labelKey: "actions.ripple.eachLine",
+        keywordsKey: "actions.ripple.keywords",
+        category: "path",
+        scope: "canvas",
+        defaultBindings: [],
+    },
     rippleBothEnds: {
         labelKey: "actions.ripple.bothEnds",
         keywordsKey: "actions.ripple.keywords",
