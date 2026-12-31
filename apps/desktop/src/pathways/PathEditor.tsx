@@ -1,7 +1,6 @@
 import {
     useCallback,
     useEffect,
-    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -41,12 +40,8 @@ import { useShortcutOverridesStore } from "@/stores/ShortcutOverridesStore";
 import { getActionShortcutKeys } from "@/shortcuts/labels";
 import { fieldToElement, useFieldViewStore } from "@/field/three/fieldView";
 import {
-    fieldLayersIn,
     noteFieldLayersChanged,
-    subscribeFieldLayers,
-    PATH_BAR_AVOIDS,
     useFieldLayerRef,
-    type Rect,
 } from "@/components/canvas/fieldLayers";
 import { pathBarPlacement } from "./pathBarPlacement";
 import { useBarSize, useMarchersAt } from "./fieldBar";
@@ -71,6 +66,7 @@ import {
 import type { XY } from "@/shapes/types";
 import { prefersReducedMotion } from "@/components/timeline/reducedMotion";
 import { refitNeeded } from "./pathTarget";
+import { useRippleStore } from "@/ripple/rippleStore";
 import { useShapeToolStore } from "@/shapes/tool/shapeToolStore";
 import { selectOnField } from "@/shapes/placed/boxSelection";
 import { setInsideBox } from "@/shapes/placed/boxSelectionStore";
@@ -167,6 +163,10 @@ export function PathEditor({
     const shapeToolOpen = useShapeToolStore((s) => s.tool !== null);
     const ownLines = usePathPenStore((s) => s.ownLines);
     const trailMarks = !!session?.target.trail;
+    // Ripple has the field while it's on, and its own bar goes beside the same marchers (UI-29).
+    // Opening a path closes it (`useShapeFieldModes`)
+    const rippling = useRippleStore((s) => s.on);
+    if (rippling) return null;
     if (!session) {
         // Several marchers each on their own path (after Detach all, sim round 3): the bar
         // stays, saying so, instead of going away as if the selection had lost its paths

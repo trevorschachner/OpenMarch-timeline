@@ -235,6 +235,78 @@ test("change: Ripple is in the Paths tab beside Follow, and in the menu of the p
     await expect(page.getByTestId("ripple-gap")).toContainText("1");
 });
 
+/** Opens Ripple with the bar `other` beside those selected: only Ripple's shows */
+const openOver = async (page: Page, other: string) => {
+    await expect(page.getByTestId(other)).toBeVisible();
+    await page.keyboard.press("i");
+    await expect(page.getByTestId("ripple-bar")).toBeVisible();
+    await expect(page.getByTestId(other)).toHaveCount(0);
+};
+
+/** Puts Ripple away: the bar it stood in for is back */
+const closeOver = async (page: Page, other: string) => {
+    await page.getByTestId("ripple-done").click();
+    await expect(page.getByTestId("ripple-bar")).toHaveCount(0);
+    await expect(page.getByTestId(other)).toBeVisible();
+};
+
+test("change: the editor of a placed shape makes way for Ripple's bar, and is back once Ripple is put away", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(LINE);
+    const at = (await drawnMarchers(page)).map((m) => m.screen);
+    const x = at.map((p) => p.x);
+    await page.keyboard.press("b");
+    await drag(
+        page,
+        { x: Math.min(...x), y: at[0]!.y - 40 },
+        { x: Math.max(...x), y: at[0]!.y + 40 },
+    );
+    await expect(page.getByTestId("shape-tool-readout")).toBeVisible();
+    await page.keyboard.press("Enter");
+    await waitForIdle(page);
+    await openOver(page, "placed-box-readout");
+    // Rippled, they are still the ones selected. Two at a time, all are in the shape by the flag
+    await rippleRight(page);
+    await played(page);
+    await page.getByTestId("ripple-together-more").click();
+    await expect(clip(page)).toContainText("Ripple, 7 counts");
+    await played(page);
+    await expect(page.getByTestId("placed-box-readout")).toHaveCount(0);
+    await closeOver(page, "placed-box-readout");
+});
+
+test("change: a path's bar makes way for Ripple's, and is back once Ripple is put away", async ({
+    show,
+}) => {
+    const { page } = show;
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectCanvasMatchesShow(show);
+    await selectPage(show, "Page 2");
+    await waitForIdle(page);
+    await page.keyboard.press("ControlOrMeta+a");
+    await expect
+        .poll(async () => (await readField(page)).selection)
+        .toEqual(LINE);
+    const [t1] = await drawnMarchers(page);
+    await page.keyboard.press("p");
+    await expect(page.getByTestId("path-pen-banner")).toBeVisible();
+    await page.mouse.move(t1!.screen.x, t1!.screen.y - 60, { steps: 4 });
+    await page.mouse.click(t1!.screen.x, t1!.screen.y - 60);
+    await page.keyboard.press("Enter");
+    await waitForIdle(page);
+    await openOver(page, "path-editor");
+    await closeOver(page, "path-editor");
+});
+
 /** Picks how the ripple is drawn, in the bar beside the marchers */
 const drawWith = async (page: Page, way: "box" | "shape" | "order") => {
     const button = page.getByTestId(`ripple-way-${way}`);

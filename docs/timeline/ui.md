@@ -1464,6 +1464,8 @@ from it. The spec still wins on the model; this file decides presentation.
     clear of the box, its knob, everyone on the field and the spots these ones go to, where there is
     room. It stays put while the ripple plays, and is at the top of the field with nobody
     selected, and while an order is drawn _(default)_.
+    It is the only bar there: with Ripple on, the editor of a placed shape and a path's bar, which go
+    beside the same marchers, wait until it is put away.
   - **Groups (project owner, 2026-12-27),** after the lights, whose effects are given to groups.
     **At a time** is how many performers go together, through the whole form: by threes, a block is
     dealt out in threes along the pull, up one file and down the next, and a tint joins each three
